@@ -497,15 +497,58 @@
     $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. Ones marked “In the game” are in ${esc(name(hood))}'s Sim Bin.</p>`
       + `<div class="ph-list">` + sims.map(x => {
         const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];
-        return `<div class="ph-row" data-ph="${esc(x.id)}"><div class="ph-who"><b>${esc(x.name || "A photo Sim")}</b>`
-          + `<small>${esc(PHOTO_AGES_WORDS[x.age] || x.age || "Adult")}${x.made ? ` · made ${esc(when(x.made))}` : ""}</small>`
-          + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""} <button class="btn link small" type="button" data-studio-changes title="Undo for everything the tracker put in the game">Undo in Tracker's changes</button>` : "Not in the game"}</small></div>`
-          + `<div class="ph-acts"><button class="btn small" type="button" data-ph-edit>Change…</button>`
-          + (last ? "" : `<button class="btn small" type="button" data-ph-game>Put in the game…</button>`)
-          + `<button class="btn small" type="button" data-ph-share>Share…</button><button class="btn small" type="button" data-ph-pose>Pose in Scene</button>`
-          + (PARENT_AGES.test(x.age || "Adult") ? `<button class="btn small" type="button" data-ph-partner title="Single Sims here who could be their partner">Find a partner</button><button class="btn small" type="button" data-ph-kids title="Their possible children, in Babies">See their children</button>` : "") + `</div></div>`;
+        // one line a Sim: their face, who they are, the two things done most, and the rest under ⋯
+        const item = (attr, label, small) => `<button type="button" class="menu-item" ${attr}>${label}<small>${small}</small></button>`, called = esc(x.name || "A photo Sim");
+        return `<div class="ph-row" data-ph="${esc(x.id)}"><span class="face ${x.sex === "m" ? "Male" : "Female"} ph-face" aria-hidden="true">${esc((x.name || "?").slice(0, 1).toUpperCase())}</span>`
+          + `<div class="ph-who"><b title="${called}">${called}</b><small>${esc(PHOTO_AGES_WORDS[x.age] || x.age || "Adult")}${x.made ? ` · <span title="Made ${esc(when(x.made))}">made ${esc(when(x.made).split(",")[0])}</span>` : ""}</small>`
+          + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""}` : "Not in the game"}</small></div>`
+          + `<div class="ph-acts"><button class="btn small subtle" type="button" data-ph-edit>Change…</button><button class="btn small subtle" type="button" data-ph-pose>Pose in Scene</button>`
+          + `<details class="menu"><summary class="btn small subtle" aria-label="More for ${called}" title="More">${ic("more_horizontal")}</summary><div class="menu-panel">`
+          + (last ? item("data-studio-changes", "Undo in Tracker's changes", "Undo for everything the tracker put in the game") : item("data-ph-game", "Put in the game…", "Into this neighbourhood's Sim Bin"))
+          + item("data-ph-share", "Share…", "One file to send to a friend with the tracker")
+          + (PARENT_AGES.test(x.age || "Adult") ? item("data-ph-partner", "Find a partner", "Single Sims here who could be their partner") + item("data-ph-kids", "See their children", "Their possible children, in Babies") : "") + `</div></details></div></div>`;
       }).join("") + `</div>`;
+    photoFaces(sims, hood);
   };
+  // Their faces, drawn as the game would show them (most have no photo kept, and none has a portrait): one at a time, only
+  // the rows in sight, each kept until its Sim is changed. Until a face is drawn, or where it can't be, the row has their initial.
+  const facePics = new Map();
+  let faceWatch = null;
+  async function photoFace(x, hood) {
+    const got = await api(`/api/studio/photo/face.json?view=face&lists=0&hood=${encodeURIComponent(hood)}&age=${encodeURIComponent(x.age || "Adult")}&id=${encodeURIComponent(x.id)}`);
+    if (got?.error || !got?.face) throw new Error(got?.error || "no face");
+    if (got.portrait?.lights?.length) F3D_LOOK = got.portrait;
+    const cv = document.createElement("canvas"), view = f3dView(cv, got.face, null, null, {size: [160, 194]});
+    try {
+      if (!view) throw new Error("no 3D here");
+      await Promise.race([view.loaded, new Promise((_, no) => setTimeout(() => no(new Error("its textures didn't arrive")), 20000))]);
+      return cv.toDataURL("image/jpeg", 0.9);
+    } finally { view?.close(); }
+  }
+  function photoFaces(sims, hood) {
+    faceWatch?.disconnect();
+    const key = x => hood + JSON.stringify(x), shown = panel, wait = [];
+    const put = (el, src) => { if (el.isConnected) el.outerHTML = `<img class="${el.className}" alt="" src="${src}">`; };
+    let busy = false;
+    const next = async () => {
+      if (busy) return;
+      busy = true;
+      for (let job; panel === shown && (job = wait.shift());) {
+        const [el, x] = job;
+        if (!el.isConnected) continue;
+        try { const src = await photoFace(x, hood); facePics.set(key(x), src); put(el, src); } catch (e) { console.warn("a photo Sim's face", e); }
+      }
+      busy = false;
+    };
+    faceWatch = new IntersectionObserver(list => {
+      for (const v of list) if (v.isIntersecting) { faceWatch.unobserve(v.target); wait.push([v.target, sims.find(x => x.id === v.target.closest("[data-ph]").dataset.ph)]); }
+      next();
+    }, {root: $("#dBody"), rootMargin: "80px"});
+    for (const el of $("#dBody").querySelectorAll("span.ph-face")) {
+      const x = sims.find(v => v.id === el.closest("[data-ph]").dataset.ph), had = facePics.get(key(x));
+      if (had) put(el, had); else faceWatch.observe(el);
+    }
+  }
   // (audit of 8.47, item 47) back from Studio's window, which may have made, renamed or put one in the game: read again
   const photosAgain = () => { if (panel?.kind === "photos" && !panel.partner && !$("#ask").open) keepFocus(() => Studio.photosPanel()); };
   for (const ev of ["focus", "studio-scene-closed"]) addEventListener(ev, photosAgain);

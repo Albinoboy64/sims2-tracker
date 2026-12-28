@@ -279,7 +279,8 @@ stages, when each Sim grows up, zodiac, aspirations, Lifetime Wants, careers,
 jobs, hobbies, Family Funds and partners, all straight from your save.
 
 - **Click a Sim's name** for everything about them, in tabs: *Overview* (their
-  goals first, then everything from the save, with links to jump to each part),
+  goals first, then what you play with, like work, skills and wants, and their story
+  last, with links to jump to each part),
   *Relationships*, *Notes* and *Timeline*. The Timeline's *Story view* shows every
   life-stage portrait, their family, the game's own memories and milestones,
   which you can save as a picture. A heart and a thumb by their name
@@ -1155,9 +1156,9 @@ it, and at the top of the Studio guide). Every Studio tool has a **Guide** butto
 Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB,
 for its face and pose models). **Faces** opens in the side drawer (Babies is with
 it under Family & love), **Scene**, **Videos** and **Make for the game** fill the
-window, and **Photo Sims** lists every Sim made from a photo, each with
-Change, Put in the game, Share, Pose in Scene and Undo, Find a partner and See their
-children (teens and older), and **New photo Sim**. The **Lot maker** (in
+window, and **Photo Sims** lists every Sim made from a photo with
+their face, each with Change and Pose in Scene, and Put in the game (or Undo), Share,
+Find a partner and See their children (teens and older) under ⋯, and **New photo Sim**. The **Lot maker** (in
 Studio's side bar) builds lots for the game's lot bin. Its tools for bringing in a
 plan, photo or scan, and a family and a Sims2Pack, are folded until you open them; a
 floor plan picture and its scale are kept with the lot (in this browser) and come back

@@ -5768,7 +5768,8 @@
       await api("/api/studio/edit/delete", {id: r.id});
     });
     await check("8.38: a chosen Sim's own clothes in Make for the game, the chosen lot in the Lot maker, and a photo Sim's partner and children", async () => {
-      const real = window.api, able = data.sims.filter(s => s.playable && !s.dead && s.age === "Adult"), me = able[0], asked = [];
+      const real = window.api, able = data.sims.filter(s => s.playable && !s.dead && s.age === "Adult"), me = able[0], asked = [], faces = [], realView = window.f3dView;
+      let drawn = 0, shut = 0;
       const worn = [{kind: "hair", key: "0000000a:0000000b", label: "Bob, red", when: "Everyday", what: "hair", file: ""},
                     {kind: "clothes", key: "0000000c:0000000d", label: "Suit <b>, blue", when: "Formal", what: "outfit", file: ""}];
       window.api = async (path, body) => {
@@ -5776,6 +5777,7 @@
         if (path.startsWith("/api/studio/make/worn.json")) { asked.push(path); return {worn}; }
         if (path.startsWith("/api/studio/make/card.json")) return {png: ""};
         if (path === "/api/studio/make/plan") { asked.push(body); return {error: "Not this time."}; }
+        if (path.startsWith("/api/studio/photo/face.json")) { const id = new URLSearchParams(path.split("?")[1]).get("id"); faces.push(id[0]); return id[0] === "b" ? {error: "Not this one."} : {face: {}}; }
         if (path === "/api/studio/photosims") return {sims: [{id: "a".repeat(16), name: "Rosa <b>", sex: "f", age: "Adult", hair: "red"}, {id: "b".repeat(16), name: "Tom", sex: "m", age: "Child", hair: "red"}]};
         return real(path, body);
       };
@@ -5797,7 +5799,15 @@
         await StudioLots.close(); await StudioLots.open({});
         ok(!q("#lmChosen"), "a plain open has no chosen lot"); await StudioLots.close();
         // Photo Sims
+        let go; const gate = new Promise(r => go = r);
+        window.f3dView = () => { drawn++; return {loaded: gate, close() { shut++; }}; };
         openPanel({kind: "photos"}); await until(() => qa(".ph-row").length === 2, "the photo Sims");
+        eq(qa(".ph-row .ph-face").map(e => e.textContent), ["R", "T"], "an initial until a face is drawn");
+        go();
+        await until(() => faces.length === 2 && q("img.ph-face"), "their faces");
+        eq([drawn, shut, qa("img.ph-face").length, q("span.ph-face").textContent], [1, 1, 1, "T"], "one drawn and let go, and the one that can't be keeps its initial");
+        eq(qa(".ph-row")[0].querySelectorAll(".ph-acts > .btn").length, 2, "two buttons on a row");
+        eq([...qa(".ph-row")[0].querySelectorAll(".menu-item")].map(b => b.firstChild.textContent), ["Put in the game…", "Share…", "Find a partner", "See their children"], "the rest under ⋯");
         eq([qa("[data-ph-partner]").length, qa("[data-ph-kids]").length], [1, 1], "partner and children for the adult, not the child");
         q("[data-ph-partner]").click(); await until(() => q("[data-ph-all]"), "Find a partner");
         ok(q("#dName").textContent === "A partner for Rosa <b>", q("#dName").textContent);
@@ -5809,9 +5819,10 @@
           eq([panel.pa, panel.b], ["a".repeat(16), g], "both parents in Babies");
         }
         openPanel({kind: "photos"}); await until(() => q("[data-ph-kids]"), "the photo Sims again");
+        eq([qa("img.ph-face").length, drawn], [1, 1], "a face drawn once is kept");
         q("[data-ph-kids]").click(); await until(() => panel?.kind === "baby", "Babies from See their children");
         eq(panel.pa, "a".repeat(16), "the photo Sim is a parent");
-      } finally { window.api = real; closePanel(true); }
+      } finally { window.api = real; window.f3dView = realView; closePanel(true); }
     });
     await check("(Phase 5, P18) a made item waiting is on Today with Put in the game: Make for the game's question first", async () => {
       const real = window.api, realAsk = window.ask, put = [];

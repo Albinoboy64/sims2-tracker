@@ -859,11 +859,15 @@ body.studio-videos-open { overflow: hidden; }
 }
 
 /* (Phase 5, P20) the Photo Sims page: a row each, what's done to them on the row */
-.ph-list { display: flex; flex-direction: column; gap: 8px; }
-.ph-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm, 6px); }
-.ph-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ph-list { display: flex; flex-direction: column; }
+.ph-row { display: flex; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.ph-row .face { width: 3rem; height: 3rem; object-position: 50% 30%; }
+.ph-row .menu { box-shadow: none; }
+.ph-row .menu-panel { right: 0; left: auto; }
+.ph-who { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ph-who b, .ph-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-who small { color: var(--muted); }
-.ph-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ph-acts { display: flex; flex: none; gap: 2px; }
 /* (Phase 7) the Studio guide: Help's Studio pages in a box over any Studio part, the pages scrolling under a fixed search and Close */
 dialog.studio-guide[open] { width: min(760px, calc(100vw - 32px)); height: calc(100vh - 64px); padding: 18px 20px 16px; box-sizing: border-box; display: flex; flex-direction: column; }
 dialog.studio-guide .help { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }

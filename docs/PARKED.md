@@ -21,6 +21,8 @@ Everything waiting here before went out in 8.91 to 8.96 (28 Dec 2026).
 - Back says where it goes, there's only one of it, and the Family tree no longer opens under a Sim's page.
 - Your ratings are a heart and a thumb down, filled in once you rate a Sim and easy to see in the light theme.
 - With larger text, portraits and the side bar's icons grow too.
+- Photo Sims: a face on every row, and about nine Sims on a screen instead of three. Put in the game, Share, Find a partner and See their children are under ⋯.
+- A Sim's page starts with what you play with: work, skills, wants and family. Their story and fan memes are at the end.
 - In a short window, Scene's controls sit beside the picture instead of under it.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)

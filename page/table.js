@@ -907,14 +907,14 @@ function renderSimPanel() {
           + (partner && babyLine(s, partner) ? fact(`Children with ${esc(partner.first)} (chances)`, babyLine(s, partner), true) : "")
           + fact("Genes", genesText(s), true));
     const skills = skillsHtml(s) + personalityHtml(s), wants = wantsHtml(s), hidden = hiddenHtml(s);
-    const jumps = [["life", "Life & aims", life], ["work", "Work & money", work], ["love", "Love & family", love], ["skills", "Skills & personality", skills],
-      ["wants", "Wants & fears", wants], ["hidden", "Hidden skills", hidden]].filter(x => x[2]);
+    const about = group("about", "Background", fact("About", s.bio, true) + iconicFact(s));
+    // what's played with first; their story and what fans make of them last (owner, 28 Dec 2026)
+    const jumps = [["work", "Work & money", work], ["skills", "Skills & personality", skills], ["wants", "Wants & fears", wants], ["love", "Love & family", love],
+      ["life", "Life & aims", life], ["hidden", "Hidden skills", hidden], ["about", "Background", about]].filter(x => x[2]);
     const school = fact("School", s.school ? `${s.school} school` : "") + fact("School grade", s.grade ? `${s.grade}${GRADE_WORD[s.grade] ? " · " + GRADE_WORD[s.grade] : ""}` : "")
           + (s.college ? fact("College", [s.college.major ? s.college.major + " major" : "", s.college.semester ? `${YEARS[Math.ceil(s.college.semester / 2) - 1] || "College"} year, semester ${s.college.semester} of 8` : ""].filter(Boolean).join(" · "), true) : "");
     body.innerHTML = lookalikeHtml(s) + simCcHtml(s) + goalCardHtml(s) + liveHtml(s) + `<div class="facts">`
       + diedHtml(s)
-      + iconicFact(s)
-      + fact("About", s.bio, true)
       + fact("Health", statusText(s), true)
       + fact("In their inventory", (s.status?.carrying || []).join(", "), true)
       + fact("Age", simDaysText(s))
@@ -922,10 +922,10 @@ function renderSimPanel() {
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
       + `</div>`
       + (jumps.length > 2 ? `<nav class="jump" aria-label="Sections">${jumps.map(([id, t]) => `<a href="#sec-${id}" data-jump="sec-${id}">${esc(t)}</a>`).join("")}</nav>` : "")
-      + life + work + love
-      + (skills ? `<div id="sec-skills"></div>${skills}` : "") + (wants ? `<div id="sec-wants"></div>${wants}` : "") + (hidden ? `<div id="sec-hidden"></div>${hidden}` : "")
+      + work + (skills ? `<div id="sec-skills"></div>${skills}` : "") + (wants ? `<div id="sec-wants"></div>${wants}` : "") + love + life + (hidden ? `<div id="sec-hidden"></div>${hidden}` : "")
       + fold("School &amp; college", school ? `<div class="facts">${school}</div>` : "")
       + fold("Interests", interestsHtml(s))
+      + about
       + fold("Tracker info", `<div class="facts">${fact("First seen", when(s.first_seen))}${fact(s.gone ? "Last seen" : "Status", s.gone ? when(s.last_seen) : "In your latest save")}</div>`);
     wireGoal(s);
     if (s.dead) diedWhen(s);

@@ -615,6 +615,15 @@
       await until(() => q("#goalCard"), "the Sim's Overview");
       eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["overview", "rels", "notes", "history"], "the tabs");
       ok(!q("#heirChk") && !/Latest note/.test(q("#dBody").textContent), "the Heir tick box or Latest note is still on Overview");
+      // what's played with first, their story last (owner, 28 Dec 2026)
+      const told = data.sims.find(x => x.bio && !x.dead && x.career) || data.sims.find(x => x.bio);
+      if (told) {
+        openPanel({kind: "sim", guid: told.guid, tab: "overview"}); await until(() => q("#sec-about"), "their background");
+        const order = ["work", "skills", "wants", "love", "life", "hidden", "about"], at = order.map(k => q("#sec-" + k)).filter(Boolean);
+        eq(at.map(e => e.id), qa("#dBody > *, #dBody [id^=sec-]").filter(e => at.includes(e)).map(e => e.id).filter((v, i, l) => l.indexOf(v) === i), "the parts in the order they're played with");
+        ok(at.length > 2 && [...q("#sec-about").nextElementSibling.querySelectorAll("b")].some(b => b.textContent === "About"), "About is in Background, at the end");
+        openPanel({kind: "sim", guid: s.guid, tab: "overview"}); await until(() => q("#goalCard"), "the Sim again");
+      }
       ok(q(".d-chips")?.textContent.includes(s.age), "the life stage chip is missing");
       ok(q("#dActions [data-lookalikes]") && q("#dActions [data-act='tree']"), "Similar faces or Family tree went missing from the ⋯ menu");
       const was = isHeir(s), prefs = data.prefs;
