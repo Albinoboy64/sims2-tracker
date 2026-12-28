@@ -34,7 +34,7 @@
   // (Part 7) who a move plays on: every Sim selected who can (not a pet, a child of Babies' or a locked Sim)
   const movers = si => (Array.isArray(si) ? si : [si]).filter(i => { const a = act(i); return a?.sk && a.sim && !isPet(a) && !isKid(a) && !simRec(i).locked && !a.busy; });
   // (1402) said to someone on a seat, with the way to go on: up off it, then what was asked for
-  const standFirst = (sat, why, then) => toast(`${andList(sat.map(i => who(i)))} ${sat.length === 1 ? "is" : "are"} on a seat, and ${why}.`, false, 10000, {one: "seated", action: {label: "Stand them up", run: async () => {
+  const standFirst = (sat, why, then) => toast(`${andList(sat.map(i => who(i)))} ${sat.length === 1 ? "is" : "are"} ${sat.every(i => S.items[simRec(i).seat.item]?.use === "tub") ? "in a hot tub" : "on a seat"}, and ${why}.`, false, 10000, {one: "seated", action: {label: "Stand them up", run: async () => {
     if (!S.open || sat.some(i => !simRec(i)?.seat)) return;
     if (await change(sat.map(i => "s" + i), async () => { sat.forEach(offSeat); await refresh(); })) then();
   }}});
@@ -209,6 +209,7 @@
       const it = await newItem(key, model, key === "plant" ? stationName(i, model) : "");   // (round 2: a crib in the style chosen)
       if (!it) return;
       const r = simRec(i), k = S.scene.items.length - 1, sl = it.slots?.[0];
+      if (S.items[r.seat?.item]?.use === "tub") climbOut(r);   // (2022: looked for from in the water, there was no clear place, so a piano stood in it)
       upFrom(r);   // (1941: from a sunken hot tub, or the new piece went in under the floor with them)
       if (sl) {   // (its first seat where the Sim stands, so they stay put and face the same way)
         const t = (r.place.turn || 0) - (sl[3] || 0), c = Math.cos(t), sn = Math.sin(t);

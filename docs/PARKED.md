@@ -7,7 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 8.99 (28 Dec 2026).
+Everything waiting here went out in 8.91 to 9.00 (28 Dec 2026).
 
 - Photo Sims: hair from Downloads goes into the game with them, in its own colour too, and so does a new shape of hair you made.
 - Make for the game: wardrobes whose doors open and chests of drawers, to your own sizes.
@@ -31,9 +31,6 @@ and not mended: the launcher only changes when it has to.
 A chosen bottom, a made hair colour and accents in made items' names are on since the release after 8.66 (owner, 25 Dec; tested on the Legacy
 copy, below). Still to do:
 
-- **A made shape of hair on a photo Sim** wasn't looked at in the game, so `_new_colour` in `studio/server_parts/into_the_game.py` lets only new
-  colours through: with a new shape they wear the style it was made from, and the window says so. The same for hair from Downloads that only
-  photo Sims' list knows.
 - **One outfit a photo Sim** (1096): what's chosen goes in under its own kind of wear, and the game picks the rest. Choosing one for each kind isn't built. Only full outfits of the
   other kinds were tried on the Legacy copy (26 Dec 2026), as the game has no tops for them; a top and bottom from Downloads go in the same way, untried there.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.

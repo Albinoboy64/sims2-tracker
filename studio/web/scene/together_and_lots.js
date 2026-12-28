@@ -375,6 +375,7 @@
     if (it && (it.stage.holes || q.z1 > 0.2 && q.z0 < 1)) {
       const p = it.rec.place, by = roomBy({x: 0, y: 0, z: 0}, {...p}, [q.x0, q.y0, q.x1, q.y1], [], it);
       if (by) { p.x += by[0]; p.y += by[1]; }
+      else toast("There's no clear place for it, so something's in the way. Drag it to where you want it.", false, 8000, {one: "room"});
     }
     return it;
   }
@@ -480,7 +481,7 @@
       S.scene.sims.forEach((r, i) => {
         if (r.seat?.item !== k) return;
         let sl = r.seat.slot < it.slots.length && !taken.has(r.seat.slot) ? r.seat.slot : it.slots.findIndex((_, n) => !taken.has(n));
-        if (sl < 0) { r.seat = null; r.stance = ""; r.place.y = 0; act(i).pending = null; return; }
+        if (sl < 0) { offSeat(i); return; }   // (2021)
         taken.add(sl); r.seat.slot = sl; seatPlace(i);
       });
       await refresh();   // (anyone who got up stands again)
@@ -1212,7 +1213,7 @@
       if (!t) return;
       await lotDrop(n);
       const mine = S.done.at(-1);
-      if (S.scene.lot?.gone?.includes(n)) toast(`Removed ${t[3] || "it"} from the lot.`, false, 0, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
+      if (S.scene.lot?.gone?.includes(n)) toast(`Removed ${t[3] || "it"} from the lot.`, false, 8000, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
       return;
     }
     // (8.37) Lock keeps a Sim or piece from being removed too: said, and the rest go
@@ -1229,7 +1230,7 @@
     })) return;
     S.sel = [];
     const mine = S.done.at(-1);   // (8.35) said, with Undo for this step only; the focus on the picture
-    toast(`Removed ${andList(names)}.${locked.length ? ` ${andList(locked)} ${locked.length > 1 ? "are" : "is"} locked, so stayed.` : ""}`, false, 0, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
+    toast(`Removed ${andList(names)}.${locked.length ? ` ${andList(locked)} ${locked.length > 1 ? "are" : "is"} locked, so stayed.` : ""}`, false, 8000, {action: {label: "Undo", run: () => { if (S.open && S.done.at(-1) === mine) step(true); }}});
     $("#scCv")?.focus({preventScroll: true});
     await refresh();
   }

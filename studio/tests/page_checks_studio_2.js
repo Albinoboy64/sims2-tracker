@@ -547,6 +547,36 @@
           eq([say({motion: {...r0.motion, src: "constructor"}}), say({motion: {...r0.motion, src: ""}})], ["", ""], "nothing for one that doesn't say");
           while (S8().scene.sims[0].motion) { q("#scUndo").click(); await sleep(60); }
         }
+        {   // (28 Dec, 1812) "Turn them round": all through or a part, made again each time, put back by No, and kept through Smooth and fix
+          tracks.forEach(t => { t.helper = false; });
+          const open2 = async () => { asLeft(); await until(() => q("#scMvMake") && q("#scMvMake").offsetParent && !q("#scMvMake").disabled && q("#scMvBody").dataset.step === "2", "the people, to turn round", 15000);
+            q("#scMvMake").click(); await until(() => q("#scMvBody").dataset.step === "3" && !q("#scMvUse").disabled, "the preview, to turn round", 20000); };
+          const pick = async v => { const s = q("#scMvChoose [data-round]"); s.value = v; s.dispatchEvent(new Event("change", {bubbles: true})); await until(() => q("#scMvUse").disabled, "being made again", 3000); await until(() => !q("#scMvUse").disabled, "made again", 20000); };
+          const used = async () => { q("#scMvUse").click(); await until(() => q("#scDialog").hidden && S8().scene.sims[0].motion, "used", 15000); const m = S8().scene.sims[0].motion; while (S8().scene.sims[0].motion) { q("#scUndo").click(); await sleep(60); } return m; };
+          await open2(); const sel = q("#scMvChoose [data-round]"), box2 = q("#scMvChoose [data-round-part]");
+          eq([[...sel.options].map(o => o.textContent), sel.value, box2.offsetParent !== null], [["No", "All the way through", "For part of it"], "", false], "turning them round, not chosen");
+          const plain = await used();
+          await open2(); await pick("all"); const round = await used(), off = f => Math.abs(StudioScene.kit.M.wrap((round.turn[f] - plain.turn[f]) / 1000));
+          ok([2, 7, 12].every(f => off(f) > 2.6), "turned right round, and Smooth and fix leaves them so: " + [2, 7, 12].map(f => off(f).toFixed(2)));
+          await open2(); await pick("part"); eq([q("#scMvChoose [data-round-part]").offsetParent !== null, q("[data-round-from]").value, q("[data-round-to]").value], [true, "0.0", "0.9"], "a part of it: from where the preview is to the end");
+          // (2134) times typed in are kept while the list goes past the other choices
+          const to2 = q("[data-round-to]"); to2.value = ""; to2.dispatchEvent(new Event("change", {bubbles: true})); eq(q("[data-round-to]").value, "0.9", "no end given is the end");
+          for (const v of ["all", "", "part"]) await pick(v);
+          eq([q("[data-round-from]").value, q("[data-round-to]").value], ["0.0", "0.9"], "the times as they were");
+          await pick(""); eq(q("#scMvChoose [data-round-part]").offsetParent, null, "and put away again");
+          const back = await used(); eq([2, 7, 12].map(f => back.turn[f]), [2, 7, 12].map(f => plain.turn[f]), "No puts them back as they were");
+        }
+        // (28 Dec) knees well forward all the way through: it can't tell a slouching sitter from a squatter, so it says how to put it right, until told
+        tracks.forEach(t => { t.helper = false; }); const legs = list.map(p => p.w.slice(25).map(v => [...v]));
+        list.forEach(p => { [[0.1, 0.05, -0.4], [-0.1, 0.05, -0.4], [0.1, 0.45, -0.3], [-0.1, 0.45, -0.3], [0.1, 0.49, -0.26], [-0.1, 0.49, -0.26], [0.11, 0.5, -0.45], [-0.11, 0.5, -0.45]].forEach((v, k) => { p.w[25 + k] = [...v, 1]; }); });
+        asLeft(); await until(() => q("#scMvMake") && q("#scMvMake").offsetParent && !q("#scMvMake").disabled && q("#scMvBody").dataset.step === "2", "the people, knees bent", 15000);
+        q("#scMvMake").click(); await until(() => q("#scMvBody").dataset.step === "3" && !q("#scMvUse").disabled, "the preview, knees bent", 20000);
+        ok(/If they're sitting, choose Sitting all through\./.test(q("#scCpSay").textContent), "knees bent all through: the choice for it is named");
+        const told = q("#scMvChoose [data-sits]"); told.value = "stand"; told.dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => !q("#scMvUse").disabled && !/choose Sitting/.test(q("#scCpSay").textContent), "not said once the player has said", 20000);
+        told.value = ""; told.dispatchEvent(new Event("change", {bubbles: true})); await sleep(50);   // (what was chosen for a clip is remembered)
+        q("#scMvDiscard").click(); await sleep(100);
+        list.forEach((p, f) => legs[f].forEach((v, k) => { p.w[25 + k] = v; }));
         tracks.forEach(t => { delete t.helper; }); asked.length = 0;
         StudioScene.motionDialog(0);
         await until(() => q("#scMvFile"), "opened again");
@@ -556,10 +586,16 @@
         const bounce = f => { const p = at(f); return {...p, w: p.w.map(v => [...v]), img: p.img.map(v => [...v])}; }, aside = (p, dx) => ({...p, img: p.img.map(([x, y]) => [x + dx, y])});
         const choose = async () => { const dt = new DataTransfer(); dt.items.add(film); q("#scMvFileIn").files = dt.files; q("#scMvFileIn").dispatchEvent(new Event("change")); await until(() => q("#scMvFind").offsetParent && !q("#scMvFind").disabled && !q("#scMvFind").hidden, "the video open", 15000);
           const here = q('input[name="scMvHow"][value="page"]'); if (here && !here.checked) here.click(); };   // (never the capture helper, where this PC has one)
+        {   // (2055) a file that isn't a video at all isn't called an HEVC one from a phone
+          const dt = new DataTransfer(); dt.items.add(new File(["Good words, but only words"], "notes.mp4", {type: "video/mp4"})); q("#scMvFileIn").files = dt.files; q("#scMvFileIn").dispatchEvent(new Event("change"));
+          await until(() => /isn't a video file\. Choose an MP4, MOV or WebM\./.test(q("#scMvSet").textContent), "said plainly", 10000);
+          ok(!q("#scMvConvert"), "and no offer to convert it");
+        }
         const people = async (most, few) => {   // (what the search found, told as if it had: one at `most` throughout, one at `few` for two thirds)
           const f0 = MV.found[0], N = f0.frames.length;
           for (let f = 0; f < N; f++) f0.frames[f] = [aside(bounce(f), most), ...(f < 0.67 * N ? [aside(bounce(f), few)] : [])];
-          q("#scMvFind").click(); await until(() => q("#scMvBody").dataset.step === "2", "the people", 15000);
+          const film0 = q("#scMvVid"); q("#scMvFind").click();
+          await until(() => q("#scMvBody").dataset.step === "2", "the people", 15000).catch(e => { throw new Error(`${e.message} | the box: ${q("#scMvSet").textContent.slice(0, 120)} | the film: ${film0?.error?.message || "no error"}, ${film0 === q("#scMvVid") ? "still there" : "replaced"}`); });   // (28 Dec: failed twice in 20 runs, cause not found)
           return [...q("#scMvWho").textContent.matchAll(/Followed (all|nearly|for most)/g)].map(m => m[1]);
         };
         let kept = null;   // (1111: a search that found no one isn't kept, so the button looks again; here it's caught on the way in)

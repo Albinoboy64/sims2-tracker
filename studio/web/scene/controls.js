@@ -363,10 +363,10 @@
       if (t.id === "scWith") return t.value === "+" ? addDialog("sim") : withSim(si[0], +t.value);
       if (t.id === "scSeat") {
         const i = si[0];
+        if (!t.value) return standUp(i);   // (2021: put at y 0, wherever that was: from a lot's hot tub, 12 m off and in the air)
         await change(["s" + i], async () => {
           const r = simRec(i);
-          if (!t.value) { r.seat = null; r.stance = ""; r.place.y = 0; }
-          else { const [k, pk, sl] = t.value.split("|"); r.seat = {item: +k, slot: +sl}; r.stance = pk; seatPlace(i, true); moveOff(i); }
+          { const [k, pk, sl] = t.value.split("|"); r.seat = {item: +k, slot: +sl}; r.stance = pk; seatPlace(i, true); moveOff(i); }
           r.with = ""; act(i).pending = null;
           await refresh();
         });

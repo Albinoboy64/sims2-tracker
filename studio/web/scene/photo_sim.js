@@ -24,13 +24,15 @@
   // browser dropped the oldest live one, the shared face model's, which then gave the first picture's face for every
   // picture. lost() says whether that has happened to a task, so a kept one can be made again.
   async function mpTask(kind, options) {
-    const lib = await import("/studio/mp/vision_bundle.mjs");
+    // (2054: MediaPipe's own words for a start that fails are "aborted(). Build with -sASSERTIONS for more info.")
+    const failed = e => { console.warn("MediaPipe didn't start:", e); throw new Error("the part that reads faces and bodies didn't start. Press F5 to load the page again"); };
+    const lib = await import("/studio/lib/vision_bundle.mjs").catch(failed);
     const cv = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(1, 1) : document.createElement("canvas");
     let gl = null;
     const own = cv.getContext.bind(cv);
     cv.getContext = (type, ...rest) => { const c = own(type, ...rest); if (c && /webgl/.test(type)) gl = c; return c; };   // (MediaPipe's own context, never one made here)
-    const t = await lib[kind].createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
-      {...options, canvas: cv});
+    const t = await lib[kind].createFromOptions({wasmLoaderPath: "/studio/lib/vision_wasm_internal.js", wasmBinaryPath: "/studio/lib/vision_wasm_internal.wasm"},
+      {...options, canvas: cv}).catch(failed);
     const close = t.close.bind(t);
     t.close = () => { try { close(); } finally { try { gl?.getExtension("WEBGL_lose_context")?.loseContext(); } catch {} gl = null; } };
     t.lost = () => !!gl?.isContextLost();
@@ -176,7 +178,7 @@
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
   async function faceModel() {
-    return mpAside("FaceLandmarker", {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 5, minFaceDetectionConfidence: 0.4});
+    return mpAside("FaceLandmarker", {baseOptions: {modelAssetPath: "/studio/lib/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 5, minFaceDetectionConfidence: 0.4});
   }
   // (0.19) every face in a photo, as [{L: 478 points in the whole photo's terms, box}], the biggest first. The face model
   // only finds faces that fill a good part of the picture, so the pose model finds the people first and each head is
@@ -369,7 +371,7 @@
   const segModel = () => {
     if (segM?.lost()) { try { segM.close(); } catch {} segM = null; segP = null; }   // (made again if the browser took its context: mpTask)
     if (segP) return segP;
-    const p = segP = mpAside("ImageSegmenter", {baseOptions: {modelAssetPath: "/studio/mp/selfie_multiclass_256x256.tflite", delegate: "CPU"}, runningMode: "IMAGE",
+    const p = segP = mpAside("ImageSegmenter", {baseOptions: {modelAssetPath: "/studio/lib/selfie_multiclass_256x256.tflite", delegate: "CPU"}, runningMode: "IMAGE",
                                                outputCategoryMask: true, outputConfidenceMasks: false})
       .then(m => { if (segP === p) segM = m; return m; }, e => { if (segP === p) segP = null; throw e; });   // (1081: closed while it was starting, it isn't kept)
     return p;
@@ -383,7 +385,7 @@
     return [c, s, mr[0] - (c * mp[0] - s * mp[1]), mr[1] - (s * mp[0] + c * mp[1])];
   }
   // ---- (0.62) a face recogniser in the page: OpenCV zoo's SFace (8-bit, Apache 2.0) run by ONNX Runtime Web (MIT), both
-  // vendored in vendor/onnx and served from /studio/mp/ like MediaPipe's. How alike two faces look, as a number: the
+  // vendored in vendor/onnx and served from /studio/lib/ like MediaPipe's. How alike two faces look, as a number: the
   // cosine of their 128 features (OpenCV calls 0.36 and above the same person). Each face is laid on SFace's own
   // 112-pixel template by its eyes, nose tip and mouth corners (MediaPipe's points, as OpenCV lays YuNet's), RGB 0-255.
   // (audit of 8.47, item 49) an ONNX model run in a worker (ortworker.js), or here if no worker can start, as before.
@@ -400,16 +402,16 @@
       await ask({op: "init", model});
       return {run: async (data, dims) => (await ask({op: "run", data, dims}, [data.buffer])).out};
     } catch (e) { w?.terminate(); console.warn("the picture model runs on the page:", e.message || e); }
-    const ort = await import("/studio/mp/ort.wasm.min.mjs");
+    const ort = await import("/studio/lib/ort.wasm.min.mjs");
     ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;
-    ort.env.wasm.wasmPaths = {mjs: "/studio/mp/ort-wasm-simd-threaded.mjs", wasm: "/studio/mp/ort-wasm-simd-threaded.wasm"};
+    ort.env.wasm.wasmPaths = {mjs: "/studio/lib/ort-wasm-simd-threaded.mjs", wasm: "/studio/lib/ort-wasm-simd-threaded.wasm"};
     const r = await fetch(model);
     if (!r.ok) throw new Error("the model's files are missing or changed");
     const session = await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {executionProviders: ["wasm"]});
     return {run: async (data, dims) => (await session.run({[session.inputNames[0]]: new ort.Tensor("float32", data, dims)}))[session.outputNames[0]].data};
   }
   let sfP = null;
-  const sfaceModel = () => (sfP ||= ortModel("/studio/mp/face_recognition_sface_2021dec_int8.onnx").catch(e => { sfP = null; throw e; }));
+  const sfaceModel = () => (sfP ||= ortModel("/studio/lib/face_recognition_sface_2021dec_int8.onnx").catch(e => { sfP = null; throw e; }));
   // (13 Dec 2026) Sex guessed from a photo: a straight-line rule on SFace's 128 features (SEX_W, the last number the
   // offset; the features made unit length first), fitted on 600 FairFace photos (CC BY 4.0, Karkkainen and Joo 2021) and
   // tested on 539 others: right 81% of the time on every photo, 99% (80 of 81) when 90% sure, which it is for 1 photo
@@ -435,7 +437,7 @@
   // picture of a Sim, which it reads badly and the pixels read well. Fitted on FairFace's photos (CC BY 4.0).
   const LOOK_CROPS = [[0.06, 0.06, 0.06], [0.45, 0.6, 0.12]];   // (margins beside, above and below the face's box)
   let wholeP = null, wholeRuleP = null;
-  const wholeModel = () => (wholeP ||= ortModel("/studio/mp/osnet_ain_x1_0.onnx").catch(e => { wholeP = null; throw e; }));
+  const wholeModel = () => (wholeP ||= ortModel("/studio/lib/osnet_ain_x1_0.onnx").catch(e => { wholeP = null; throw e; }));
   const wholeRule = () => (wholeRuleP ||= fetch("/studio/photo_look.json").then(r => { if (!r.ok) throw new Error("the colour rule is missing"); return r.json(); }).catch(e => { wholeRuleP = null; throw e; }));
   async function wholeFeatures(src, L) {
     const model = await wholeModel(), xs = L.map(p => p.x * src.width), ys = L.map(p => p.y * src.height), N = 128 * 256, out = [];

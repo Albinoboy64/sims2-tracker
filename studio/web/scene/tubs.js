@@ -8,14 +8,17 @@
     const it = S.items[r.seat?.item];
     if (sinkOf(r) && Math.abs((r.place.z || 0) - pieceUp(it)) < 0.002) putUp(r, r.place.z - sinkOf(r));
   }
-  // (1944) out of a tub, raised or sunken, over its nearest side with nothing in the way, facing away from it
+  // (1944) out of a tub, raised or sunken, over its nearest side with nothing in the way, nor anybody (2002), facing away from it
   function climbOut(r) {
     const it = S.items[r.seat.item], q = pieceBox(it.stage), OUT = 0.4, {x, y} = r.place, z = (it.rec.place.z || 0), solid = solidRound({x, y, z}, 4);
-    const sides = turnedBox(it.rec.place, [q.x0 - OUT, q.y0 - OUT, q.x1 + OUT, q.y1 + OUT]).map(([ax, ay], k, all) => {
-      const [bx, by] = all[(k + 1) % 4], w = [bx - ax, by - ay], len = Math.hypot(...w), at = Math.max(OUT, Math.min(len - OUT, ((x - ax) * w[0] + (y - ay) * w[1]) / len)) / len;
-      return [ax + at * w[0], ay + at * w[1]];
+    const level = o => o && !o.hidden && Math.abs((o.place.z || 0) - z) < 1.5, mine = p => turnedBox({x: p[0], y: p[1], turn: 0}, [-0.25, -0.25, 0.25, 0.25]);
+    const taken = S.scene.sims.filter(o => o !== r && level(o)).map(o => mine([o.place.x, o.place.y]))
+      .concat(S.items.filter(o => o !== it && o.stage && level(o.rec) && (b => b.z1 > 0.2 && b.z0 < 1)(pieceBox(o.stage))).map(o => { const b = pieceBox(o.stage); return turnedBox(o.rec.place, [b.x0, b.y0, b.x1, b.y1]); }));
+    const sides = turnedBox(it.rec.place, [q.x0 - OUT, q.y0 - OUT, q.x1 + OUT, q.y1 + OUT]).flatMap(([ax, ay], k, all) => {
+      const [bx, by] = all[(k + 1) % 4], w = [bx - ax, by - ay], len = Math.hypot(...w), near = Math.max(OUT, Math.min(len - OUT, ((x - ax) * w[0] + (y - ay) * w[1]) / len));
+      return [near, near - 0.6, near + 0.6, near - 1.2, near + 1.2].filter(d => d >= OUT && d <= len - OUT).map(d => [ax + d / len * w[0], ay + d / len * w[1]]);
     }).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
-    const [tx, ty] = sides.find(p => !solid([x, y], p)) || sides[0];
+    const free = sides.filter(p => !solid([x, y], p)), [tx, ty] = free.find(p => !taken.some(b => boxesMeet(mine(p), b))) || free[0] || sides[0];
     Object.assign(r.place, {x: tx, y: ty, turn: Math.atan2(x - tx, ty - y)});
   }
   // (1823) one whose pose in it couldn't be read, so they stand instead: seen to once the furniture's here, as a saved scene's comes after its Sims

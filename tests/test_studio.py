@@ -1550,6 +1550,13 @@ class SceneFiles(TempCase):
         with open(note, "w", encoding="utf-8") as f:
             json.dump({two[1]: [time.time() - 25 * 3600, ids[0]]}, f)
         self.assertNotIn(ids[0], later._pictures_named(folder))
+        # (1811) damaged: what it names is still kept that day, the tidying goes on, and it's let go of after
+        with open(note, "wb") as f:
+            f.write(b'\xff\xfe{"' + ids[0].encode() + b'": \x80')
+        self.assertIn(ids[0], later._pictures_named(folder))
+        os.utime(note, (time.time() - 25 * 3600,) * 2)
+        self.assertNotIn(ids[0], later._pictures_named(folder))
+        self.assertFalse(os.path.isfile(note))
 
     def test_photo_sims_move_to_the_games_face_model(self):
         """(0.64) photo Sims saved before 0.64 are re-fitted onto the game's face model once, the file kept first; one
@@ -4144,19 +4151,27 @@ class StudioRoutes(TempCase):
         for name, ctype in studio.MP_FILES.items():
             with self.subTest(name=name):
                 c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
-                c.request("GET", "/studio/mp/" + name, headers={"Host": f"127.0.0.1:{self.port}"})
+                c.request("GET", "/studio/lib/" + name, headers={"Host": f"127.0.0.1:{self.port}"})
                 r = c.getresponse()
                 self.assertEqual((r.status, r.getheader("Content-Type")), (200, ctype))
                 self.assertEqual(hashlib.sha256(r.read()).hexdigest(), studio.MP_SHA256[name])
                 c.close()
+                # (2051) asked about each time, so one that changed is never mixed with a kept copy of the others; the week's keeping was under /studio/mp/
+                self.assertEqual(r.getheader("Cache-Control"), "private, no-cache")
+                c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+                c.request("GET", "/studio/lib/" + name, headers={"Host": f"127.0.0.1:{self.port}", "If-None-Match": r.getheader("ETag")})
+                r2 = c.getresponse()
+                self.assertEqual((r2.status, r2.read()), (304, b""))
+                c.close()
+                self.assertEqual(self.req("GET", "/studio/mp/" + name)[0], 404)
         self.assertEqual(set(studio.MP_SHA256), set(studio.MP_FILES))   # (0.25) every file pinned
         was = studio.MP_SHA256["face_landmarker.task"]
         studio.MP_SHA256["face_landmarker.task"] = "0" * 64; studio._mp_ok.clear()
         try:
-            self.assertEqual(self.req("GET", "/studio/mp/face_landmarker.task")[0], 404)   # (a changed file isn't served)
+            self.assertEqual(self.req("GET", "/studio/lib/face_landmarker.task")[0], 404)   # (a changed file isn't served)
         finally:
             studio.MP_SHA256["face_landmarker.task"] = was; studio._mp_ok.clear()
-        for path in ("/studio/mp/LICENSE-mediapipe.txt", "/studio/mp/../sound.py", "/studio/mp/vision_bundle.mjs.map"):
+        for path in ("/studio/lib/LICENSE-mediapipe.txt", "/studio/lib/../sound.py", "/studio/lib/vision_bundle.mjs.map"):
             with self.subTest(path=path):
                 self.assertEqual(self.req("GET", path)[0], 404)
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
@@ -7071,7 +7086,7 @@ class SceneUxPage(unittest.TestCase):
         self.assertIn("Stopped finding the people in ${MV.bgJob.name", self.scene)
         self.assertIn("The story page's ${STORY.shots.length} shots weren't saved.", self.scene)
         self.assertIn("Shots are kept until Scene closes.", self.scene)
-        self.assertIn("toast(`Removed shot ${i + 1}.`, false, 0, {action: {label: \"Undo\"", self.scene)
+        self.assertIn("toast(`Removed shot ${i + 1}.`, false, 8000, {action: {label: \"Undo\"", self.scene)
         for text in (self.scene, self.mv):
             self.assertNotIn('ok: "Remove it"', text, "(8.37, item 51) it can be undone, so it doesn't ask first")
         self.assertIn('api("/api/studio/mv/restore", {id})', self.scene)   # (E32: the one list of music videos)

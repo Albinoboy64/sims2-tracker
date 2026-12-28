@@ -163,7 +163,7 @@ bad crumplebottom dim good hot ice new pat rank tap trank
 dice mallow pool
 dreams dressing kaz monkey understated year
 hop panther""".split()), key=len, reverse=True)  # (1146: a word missing here can come out in pieces, "P and a"; from "adam" on, 1157: words creators use)
-UK_WORDS = {"gray": "grey", "pajama": "pyjama", "pajamas": "pyjamas",   # (the game's file names spell them the US way)
+UK_WORDS = {"gray": "grey", "mustache": "moustache", "pajama": "pyjama", "pajamas": "pyjamas",   # (the game's file names spell them the US way)
             "blck": "black", "dk": "dark", "lt": "light", "bnw": "black and white", "bandw": "black and white",
             "tshirt": "t shirt", "twotone": "two tone", "colored": "coloured", "color": "colour", "center": "centre", "burgandy": "burgundy", "jkt": "jacket", "drs": "dress", "trs": "trousers", "nite": "night"}   # (1089: and shorten some colours)
 # (stage 2) words in the names of the game's make-up, brows and facial hair, with the clothes' colours
@@ -172,6 +172,76 @@ combed thin thick goatee mustache moustache beard stubble sideburns chin cold mi
 drenched pale very base cheeks hint of mauve plum gloss nude coral frost natural smoky shade soft deep hot berry wine
 cherry rust peach dk lt vandyke twotone wispy
 lipstick""".split()), key=len, reverse=True)
+
+
+# (28 Dec) words in the names of the game's own things that WORDS hadn't got, and THINGS_SAID: runs its file names join, shorten or spell their
+# own way, as they're said ("hcross", an awning's piece). All 6,635 names were read through, before and after.
+THINGS_SAID = dict(x.split("=") for x in re.split(r"[;\n]+", """accessorymp=accessory MP;aflip=A flip;aircubical=air cubical;amberht=amber half T;amberqt=amber quarter T;antfarm=ant farm;aplus=A plus
+aquaduct=aqueduct;artscrafts=arts and crafts;ashpile=ash pile;ashpilesim=ash pile Sim;awninght=awning half T;awningqt=awning quarter T;bakepan=baking pan
+bartumbler=bar tumbler;becheatedon=be cheated on;bepotty=be potty;bestof=best of;betaughttotalk=be taught to talk;bewareof=beware of;birdcage=bird cage
+blackht=black half T;blackqt=black quarter T;blueht=blue half T;blueqt=blue quarter T;boldlygo=boldly go;bookt=book T piece;bordera=border A
+borderb=border B;bossscenario=boss scenario;bouy=buoy;bowlchef=bowl chef;boxfifa=box FIFA;boxmysims=box MySims;breadfruid=bread fruit
+bucketsandin=bucket with sand;bustour=bus tour;buybar=buy bar;byone=by one;byseven=by seven;capm=cap;cattreat=cat treat;cdrack=CD rack
+cemetary=cemetery;centered=centred;cheating=cheating;childrens=children's;clothe=clothes;collarbox=collar box;commerical=commercial
+compositet=composite T piece;computercd=computer cd;concretet=concrete T piece;connecter=connector;cont=controller;cookbake=cook bake;cookfry=cook fry
+copcar=cop car;cornera=corner A;cornerb=corner B;deasel=easel;deedwall=deed wall;deleteme=delete me;diamondsa=diamonds A;diamondsq=diamonds Q
+digfor=dig for;diningum=dining;distresswealth=distress wealth;djbooth=DJ booth;dogtreat=dog treat;dormerhip=dormer hip;dotmini=dot mini;doubleum=double
+downend=down end;downwall=down wall;eatlayered=eat layered;eatmacand=eat macaroni and;eddog=dog;elbo=elbow;elboup=elbow up;empiret=empire T piece
+endum=end;eriet=T piece;evencap=even cap;evencapm=even cap;eyemove=eye move;farmfields=farm fields;faternitysorority=fraternity and sorority
+filmlit=film and literature;findecicle=fin de siecle;firstsee=first see;floorum=floor;floralt=floral T piece;flyingpig=flying pig;fogre=fog re
+fogsedan=fog sedan;fogsuper=fog super;forbowl=for bowl;frypan=frying pan;gameboxcc=game box;garlandt=garland T piece;gateflank=gate flank
+getcaught=get caught;glassht=glass half T;glassqt=glass quarter T;goingsteady=going steady;gradcap=graduation cap;greenht=green half T
+greenqt=green quarter T;groundflairs=ground flairs;growup=grow up;hanggliders=hang gliders;hcorner=half corner;hcross=half cross
+heiroglyphic=hieroglyphic;hobocap=hobo cap;holderb=holder B;holderg=holder G;holderr=holder R;holllywood=Hollywood;hollywood=Hollywood;hotair=hot air
+inpublic=in public;insuccess=in success;intersectiont=intersection T;intersectionx=intersection X;intlht=intl half T;intlqt=intl quarter T
+jumpin=jump in;jumprope=jump rope;landcrab=land crab;learningmeter=learning meter;leftat=left at;leftatthe=left at the;legoflamb=leg of lamb
+lifepreserver=life preserver;lightoff=light off;lilypads=lily pads;livingum=living;locdeco=decoration;locdecojade=jade;locdecoshi=decoration
+losingjob=losing job;luckfrog=lucky frog;lunchmeat=lunch meat;macand=macaroni and;makeout=make out;marryrich=marry rich
+maximizeallskills=maximise all skills;maximizeaskill=maximise a skill;merrygoround=merry-go-round;midashcorner=Midas half corner
+midashcross=Midas half cross;midasht=Midas half T;midasqcross=Midas quarter cross;midasqt=Midas quarter T;moneky=monkey
+moroccant=Moroccan T piece;morrocan=Moroccan;mouseup=mouse up;mrbadger=Mr Badger;mrsbadger=Mrs Badger;naturalht=natural half T
+naturalqt=natural quarter T;neigborhood=neighbourhood;neighborhood=neighbourhood;nhood=neighbourhood;nobadge=no badge;nondeath=non-death
+nosering=nose ring;oddcap=odd cap;oddmetal=odd metal;ofachild=of a child;ofaspouse=of a spouse;offcenter=off-centre;offlamingpoo=of flaming poo
+oflife=of life;oflight=of light;ofnewt=of newt;ofsim=of Sim;oldcinecam=old cine cam;onetilesim=one-tile Sim;outofstock=out of stock;pedbed=pet bed
+petcollar=pet collar;petina=patina;pileclothe=pile clothes;pilestart=pile start;piloclothe=pile clothes;potmacand=pot macaroni and;prepchef=prep chef
+profvon=Professor Von;prototypeht=prototype half T;prototypeqt=prototype quarter T;psydisc=psy disc;purpleht=purple half T;purpleqt=purple quarter T
+qcross=quarter cross;qflip=Q flip;rackurbz=rack Urbz;rawstate=raw;rccar=RC car;rccarcont=RC car controller;rchelicopter=RC helicopter;readto=read to
+reagants=reagents;redht=red half T;redqt=red quarter T;redstonet=redstone T piece;retaiend=retail end;roseht=rose half T;roseqt=rose quarter T
+routepool=route pool;sackbaby=sack baby;seedbag=seed bag;setall=set all;shcorner=half corner;shcross=half cross;sims=Sims;smartmilk=smart milk
+socialitedm=socialite;sofaum=sofa;sparties=s parties;spineodd=spine odd;spymic=spy mic;sqcross=quarter cross;squaremeg=square;standup=stand-up
+steadyfear=steady fear;steadywant=steady want;stilllife=still life;stripesht=stripe half T;stripesqt=stripe quarter T;taxifar=taxi far
+tbarrier=traffic barrier;tcone=traffic cone;teachto=teach to;teambus=team bus;telelphone=telephone;templat=template;theshold=threshold
+thickpai=thick pai;tiespost=ties post;tiesrail=ties rail;tikihula=tiki hula;tipjar=tip jar;totalk=to talk;traychef=tray chef;traydome=tray dome
+tropicalht=tropical half T;tropicalqt=tropical quarter T;umcutout=cutout;vantour=van tour;vasemixed=vase mixed;vipersessence=viper's essence
+wallremix=wall remix;washhand=wash hand;whiteht=white half T;whiteqt=white quarter T;whitet=white T piece;withcont=with controller
+workstate=in progress;wrough=wrought"""))
+# (2101) the words from before those: a name goes by them alone where the longer list would leave a scrap in it. Read with everything, "contemporary"
+# was "Controller emporary", "northcorner" "Nort half corner" and "passage" "Pas sage"
+THINGS_FIRST = WORDS
+WORDS = sorted({*WORDS, *THINGS_SAID, *"""impression impressions relationship relationships sometimes throwaway toolbar modthesims
+abstract ahead airplanes antler appetizer archetype arranging arts axe bake bandatron base bat bella bells bills birds blackened blob blobs blower
+bookends booster bottles boulders bricks butia campus capitata catching caught chabudai chef chimes chips cinematic city cloud clubs construct
+contained control conversation cookies counselling crossleg cure darts daruma date dcampusdork deed diamonds dig dino dispenser dive doubles dove
+draped ducks dust earring effect elevate elixir entertainment essence faceless failed fashion feiting floors flowering fly flying formica fronds gable
+gaming gazing geese gem ginko glider gliders ground hahyetal hang hanger hedgerow hobo hula icons impressionist interest jade jester journalism
+judging junker keumungo ladders lama lane lawn layered lifepre limo lionep little locker logic lover lupines magenta management managment married
+matte maze meanness mech meter mixed moai morphic movies musical nature near neck niceness nightclubs nine noise noplopper novel oars ocean oddity
+ofnewtshape orbit oshokoma overachiever palms parties path peacoat photos pigeons pins pipe plants plumbbob posts poured press prevention private
+proposal prototype psychic puff punt putting raku range rapids reflection reject repair report reserve roach router routing row rows sage sailboat
+sailboats scratching seagulls seapod seasonal shape shears ships shishi shishiodoshi silo skill skillets slots slumber slumped smart snout social
+sophisticated sparse spellbook splash squeeze stain sticks still stirring storm stream strings studious stuffing suite sunflowers support surf
+surfpunk surgical swans swords target taxi taxicab teach team techie tempera tengu throw throwing tilable times tinker tinkering tokonoma tool trace
+tracks travel treat triple tumbler twikkii uplight ural venus vine watering weather wendalyn western wildflowers windows winstink wiseman wolf worship
+anger endanger feed feedback feedlot sleepwalk gauge locator pair success swfx sleep thorn twikki backcloth badmouth bigmouth dishcloth facecloth healthcare neckcloth southpaw southwestern
+arch axehead backdate backtrace bagpipe barfly barnstorm barometer barrow baseband baseline batch batfish batman batmen batwing bench blobfish boatfly
+booth branch brickbat chinoise church citywide cloth construction contemporary continental contrail controller controvert cornrow couch crane dateline
+dovecot dragonfly dustbin dustcart dustman dustmen earth electricity epimorphic fanbase farrow firebase firestorm flyback flybridge flyhalf flyleaf
+flyleaves flyman flymen flypaper flysheet flyway flyweight flywheel footpath gemstone halfpipe hangdog health hexameter horsefly housefly interesting
+length limonight littleneck mandate manometer mechanical mechanism megabat megacity microbat midrange midstream mouth nearside neckband neckline
+ninepin nineteen north northern panpipes passage passages passageway patch pathway pathways pipeclay pipefish pipeline pipework plush porch postcure
+postdate pouch pressman pressmen pressroom puffball puffbird ranch reportage rowback sandfly sandstorm scenario shapeliness shipshape shishito skydive
+snowstorm south southern stardust stonefly strength sungazing taximeter taxiway teamwork teeth temperament temperature throwback thumbnail thumbnails
+tiltmeter timeslot timespan toolbox toolset toolshed tooth torch trained trainer vineyard windpipe windrow windsurf wolfskin youth zoomorphic""".split()}, key=len, reverse=True)
 
 
 # (1061) words in the names of the game's hats
@@ -204,6 +274,7 @@ chickymonkey=chicky monkey;halfmoon=half moon;bloodred=blood red;pinkonblack=pin
 casmannequin=mannequin;cottonpink=cotton pink;frostypurple=frosty purple;frostyblond=frosty blond;rodhumble=rod humble;strawberry=strawberry;tophat=top hat
 towelturban=towel turban;wiltedpetals=wilted petals;updoo=updo;pgchoppy=choppy;pgskater=skater;fuzzylongcp=fuzzy long;shorttuckin=short tuck in
 dreadlocklong=dreadlocks long;dreadlockshort=dreadlocks short;npclunchserver=uniform lunch server;manbun=man bun
+pirateeyepatch=pirate eye patch;socialbunny=social bunny;blon=blond;bue=blue;pales=pale skin;verypales=very pale skin;dullred=dull red;tweased=tweezed
 simvac=sim vac;paintingcentralasianwalltapes=painting central asian wall tapestry"""))
 
 
@@ -282,19 +353,32 @@ def _pieces(text, words, loose=False):
     return done[text, loose]
 
 
-def _split_words(text, words=None, loose=False):
+def _split_words(text, words=None, loose=False, first=None):
     """'vnecklongsleeve' -> 'vneck long sleeve': split into known words (CLOTHES_WORDS unless given) where _pieces says, and said the UK way."""
-    out = []
+    out, words = [], CLOTHES_WORDS if words is None else words
+    known = _word_index(words)[0]
+
+    def said(bit):   # (2101: first, the words to go by where these leave a scrap: not a pack's number, or a word's own s)
+        got = _pieces(bit, words, loose)
+        scrap = first is not None and any(not {x, x[:-1], x[:-2] if x[-2:] == "ep" else x} & known for x in got)
+        return _pieces(bit, first, loose) if scrap else got
+
     for bit in re.findall(r"(?<!\d)\d\ds(?![^\W_])|[^\W\d_]+|\d+|[^\w]+|_+", text):   # (1039: the 70s)
-        out += [SAID[bit]] if bit in SAID else [UK_WORDS.get(x, x) for x in _pieces(bit, CLOTHES_WORDS if words is None else words, loose)] if bit.isalpha() else [bit]
+        out += [SAID[bit]] if bit in SAID else [UK_WORDS.get(x, x) for x in said(bit)] if bit.isalpha() else [bit]
     return " ".join(" ".join(out).replace("_", " ").split())
 
 
 @functools.lru_cache(maxsize=4096)
 def _words(name):
     """'expensivecamelback' -> 'Expensive camelback': a thing's name split by WORDS, digits kept apart."""
-    text = " ".join({"md": "medium", "wh": "white"}.get(x, x) for x in _split_words(name, WORDS).split())
-    return text[:1].upper() + text[1:]
+    out, bits, known = [], _split_words(name, WORDS, first=THINGS_FIRST).split(), _word_index(WORDS)[0]
+    for i, x in enumerate(bits):
+        if re.fullmatch(r"\d", bits[i + 1] if i + 1 < len(bits) else "") and (x == "ep" or x not in known and x[-2:] == "ep" and x[:-2] in known):
+            x, bits[i + 1] = x[:-2], ""   # (which pack it came with, "euroep2", says nothing to a player)
+        if x:
+            out.append(THINGS_SAID.get(x) or {"md": "medium", "wh": "white"}.get(x, x))
+    text = " ".join(out)
+    return text[:1].upper() + text[1:] or name[:1].upper() + name[1:]   # (2103: "ep2" by itself was no name at all)
 
 
 def _hair_words(stem):

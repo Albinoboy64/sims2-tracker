@@ -491,7 +491,11 @@
     // (0.87) a seated person's thighs, read sloping down from the front, raised to level so the Sim sits (M.seatFix)
     // (28 Dec) pts.sits: the player's word for it, "sit" or "stand" all through, in place of the guess
     const sits = CAPTURE.body && !quick ? pts.sits || "" : "";
-    if (CAPTURE.seat && !quick && CAPTURE.body && sits !== "stand") M.seatFix(frames.map(f => f.pts), M.SIT_RUN, pts.legs, pts.sure, sits === "sit");
+    // (28 Dec) sat: how much of it was read as sitting; bent: how much of it both thighs are well forward in, as a slouching or low sitter's
+    // are, and a squatter's. The two look the same to the rule, so the preview says so and leaves it to the player (sitWords).
+    const thigh = (p, h, k) => { const t = M.sub(p[k], p[h]); return Math.acos(Math.max(-1, Math.min(1, -t[2] / Math.max(1e-6, M.len(t))))); };
+    const bent = frames.filter(f => Math.min(thigh(f.pts, 23, 25), thigh(f.pts, 24, 26)) > 0.7).length / Math.max(1, frames.length);
+    const sat = CAPTURE.seat && !quick && CAPTURE.body && sits !== "stand" ? M.seatFix(frames.map(f => f.pts), M.SIT_RUN, pts.legs, pts.sure, sits === "sit") : [];
     if (pts.guessed && CAPTURE.body && !quick) M.steadyBack(frames.map(f => f.pts), pts.guessed);
     // (0.30) the way they face at the start: from the first frame they're clearly seen (hips their usual width apart),
     // not a blur at the start of a shot, whose guessed facing turned the whole copy sideways
@@ -726,6 +730,7 @@
     report.dimLegs = (pts.sure || []).filter(v => v < 0.5 && v > OUT_OF_VIEW / 2).length / Math.max(1, pts.length);   // (1032: in the picture, but guessed at)
     report.dimLeg = Math.max(...[25, 26].map(i => pts.filter(p => p[i][3] < 0.5 && p[i][3] > OUT_OF_VIEW / 2).length)) / Math.max(1, pts.length);   // (1057: one of them)
     report.feetOut = pts.feetOut || 0;
+    if (!sits) report.sat = sat.filter(w => w > 0.5).length / Math.max(1, frames.length), report.bent = bent;
     const cutList = [...(pts.cuts || [])].filter(c => c > 0 && c < turn.length).sort((x, y) => x - y).slice(0, 400);   // (0.55: where the shots change, so nothing is blended across them)
     const res = {fps: MOTION_FPS, bones, q, lift, turn, ...(style === "game" ? {style: "game"} : {}), ...(travels ? {x: tx, y: ty} : {}), ...(cutList.length ? {cuts: cutList} : {}), ...(hasFace ? {face: {names: faceNames.slice(), v: face}} : {}), report};
     if (pairing) Object.defineProperty(res, "pairing", {value: pairing});   // (not kept: left out when the motion is copied or saved)
@@ -736,11 +741,11 @@
   // movements); then each value smoothed over the clip, gaps filled between the frames where it was seen
   async function handModel() {
     return mpAside("HandLandmarker",
-      {baseOptions: {modelAssetPath: "/studio/mp/hand_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numHands: 2, minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3});
+      {baseOptions: {modelAssetPath: "/studio/lib/hand_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numHands: 2, minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3});
   }
   async function faceMoveModel() {
     return mpAside("FaceLandmarker",
-      {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 1, minFaceDetectionConfidence: 0.3, outputFaceBlendshapes: true,
+      {baseOptions: {modelAssetPath: "/studio/lib/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 1, minFaceDetectionConfidence: 0.3, outputFaceBlendshapes: true,
        outputFacialTransformationMatrixes: true});   // (0.30: the head's turn too)
   }
   // the face's movements as the Sim's own face shapes (-1 to 1; the same shapes the game's expressions and Face sliders
@@ -964,20 +969,52 @@
     } finally { if (fine) try { fine.close(); } catch {} }
     return res;
   }
-  // (0.59) Back turned or facing? The pose model sometimes believes someone faces the camera while their back is to it
-  // (or the reverse): then its depth and its left and right are both the wrong way round, and the Sim faces the wrong
-  // way with its knees bending backwards. Its own points can't tell (they agree with its belief), so the face model
-  // is asked instead, on a square round the head every third frame: a clear head with no face is a back turned, a face
-  // found is someone facing. Where, over at least a second, the body says plainly one thing (within 60 degrees of
-  // facing the camera, or of facing away) and the face plainly the other (seven looks in ten), that stretch is turned
-  // round properly: depth reversed and left and right swapped (MIRROR_PT), which keeps every point where it is in the
-  // picture. Works on the copy of the track secondLook uses.
+  // (0.59) Back turned or facing? The pose model sometimes believes someone's back is to the camera while they face it:
+  // then its depth and its left and right are both the wrong way round, and the Sim faces the wrong way with its knees
+  // bending backwards. Its own points can't tell (they agree with its belief), so the face model is asked instead, on a
+  // square round the head every third frame. Where the body says plainly it's a back (within 60 degrees of facing away)
+  // and three looks in four find a face, that stretch is turned round properly: depth reversed and left and right swapped
+  // (MIRROR_PT), which keeps every point where it is in the picture. Works on the copy of the track secondLook uses.
+  // (1812) The other way about, someone facing the camera turned round because no face was found, is gone: a face against
+  // the light, blurred, bowed or under a cap isn't found either, and in six parts of two freely licensed dances every
+  // stretch it turned was facing the camera. Asking for hair where the face would be didn't cure it (a dark or bowed face
+  // reads as hair): studio/README.md, 1812.
+  const otherWay = p => ({...p, w: p.w.map((_, i) => { const q = p.w[MIRROR_PT[i]]; return [q[0], q[1], -q[2], q[3]]; }), img: p.img?.map((_, i) => p.img[MIRROR_PT[i]]) ?? null, turned: true});
+  // (1812) "Turn them round", the player's own word for it: frames a to b of a copy of the track the other way about, with the hands
+  // already found there (d, detailPass's) given to the other side. The reading often turns about by itself for some frames, so each shot
+  // is first split into its two ways (the split a body could really move through), and the way most of it is read is the one turned:
+  // the rest is the right way already. An end put within 0.6 s of where the reading turned about is moved there.
+  function turnRound(tr, d = null, a = 0, b = Infinity) {
+    const n = tr.f.length, way = tr.f.map(p => p?.w?.length >= 33 ? M.bodyFrame(p.w).heading : null), as = tr.f.map((p, f) => way[f] === null ? null : [way[f], M.bodyFrame(otherWay(p).w).heading]);
+    const split = (from, to) => {   // (each frame's way, 0 or 1, by the least turning; changing way costs 0.8 rad)
+      const all = []; for (let f = from; f < to; f++) if (as[f]) all.push(f);
+      // (only by frames that two of the three either side of them agree with: an odd one, side on, can lead from one way to the other)
+      const agree = all.filter((f, k) => all.slice(Math.max(0, k - 3), k + 4).filter(g => g !== f && Math.abs(M.wrap(way[g] - way[f])) < 0.8).length >= 2), at = agree.length ? agree : all;
+      const back = []; let cost = [0, 0];
+      at.forEach((f, k) => { if (!k) return; const step = [0, 1].map(s => [0, 1].map(p => cost[p] + Math.abs(M.wrap(as[f][s] - as[at[k - 1]][p])) + (s === p ? 0 : 0.8))); back[k] = step.map(([x, y]) => +(y < x)); cost = step.map(c => Math.min(...c)); });
+      const out = new Map(); let s = +(cost[1] < cost[0]);
+      for (let k = at.length - 1; k >= 0; k--) { out.set(at[k], s); if (k) s = back[k][s]; }
+      let q = 0;   // (the odd ones: whichever way is nearer the frame beside them)
+      return all.map(f => { while (q < at.length - 1 && at[q + 1] <= f) q++; const g = at[q], by = as[g][out.get(g)]; return [f, out.get(f) ?? +(Math.abs(M.wrap(as[f][1] - by)) < Math.abs(M.wrap(as[f][0] - by)))]; });
+    };
+    const cuts = [0, ...[...(tr.cuts || [])].filter(c => c > 0 && c < n).sort((x, y) => x - y), n], ways = new Map(cuts.slice(1).flatMap((c, k) => split(cuts[k], c)));
+    const turns = cuts.slice(); { let run = 0, was = null; for (const [f, s] of ways) { if (was !== null && s !== ways.get(was)) { if (run >= 8) turns.push(f); run = 0; } run++; was = f; } }
+    const near = f => turns.filter(x => Math.abs(x - f) <= 9).sort((x, y) => Math.abs(x - f) - Math.abs(y - f))[0] ?? f;
+    const a1 = a <= 0 ? 0 : near(a), b1 = b >= n - 1 ? n : near(b + 1);   // (b1: the first frame after it)
+    [a, b] = b1 - a1 > MOTION_FPS ? [a1, b1] : [Math.max(0, a), Math.min(n, b + 1)];
+    const turn = new Set();
+    cuts.slice(1).forEach((c, k) => { const own = [...ways].filter(([f]) => f >= Math.max(a, cuts[k]) && f < Math.min(b, c)), most = +(2 * own.filter(x => x[1]).length > own.length); for (const [f, s] of own) if (s === most) turn.add(f); });
+    const other = r => r && {...r, ...Object.fromEntries(["", "Seen", "Palm"].flatMap(k => [["l" + k, r["r" + k]], ["r" + k, r["l" + k]]]).filter(([, v]) => v !== undefined))};
+    return {a, b, track: {...tr, f: tr.f.map((p, f) => turn.has(f) ? otherWay(p) : p), hands: tr.hands?.map((h, f) => turn.has(f) && h ? {...h, l: h.r, r: h.l} : h)},
+            detail: d && Object.assign(d.map((r, f) => turn.has(f) ? other(r) : r), {handsSeen: d.handsSeen, faceSeen: d.faceSeen})};
+  }
   async function facingCheck(v, tr, from, step, job = {off: false}) {
     const n = tr.f.length, W = v.videoWidth, H = v.videoHeight, res = {looked: 0, turned: 0, stretches: 0};
     const shot = new Array(n).fill(0);
     for (let f = 1; f < n; f++) shot[f] = shot[f - 1] + (tr.cuts?.has(f) ? 1 : 0);
     const belief = tr.f.map(p => { if (!p?.w || p.w.length < 33) return null; const a = M.wrap(M.bodyFrame(p.w).heading + Math.PI / 2); return Math.abs(a) < Math.PI / 3 ? "front" : Math.abs(a) > 2 * Math.PI / 3 ? "back" : null; });
     const saw = new Array(n).fill(null);   // ("face", "noface" or null: not asked, or the head too small to say)
+    if (!belief.includes("back")) return res;
     let fm = null;
     const cv = document.createElement("canvas"); cv.width = cv.height = 256;
     const g = cv.getContext("2d", {willReadFrequently: true});
@@ -986,7 +1023,7 @@
       for (let f = 0; f < n; f += 3) {
         if (job.off) return res;
         const p = tr.f[f];
-        if (!belief[f] || !p?.img || p.img.length < 33) continue;
+        if (belief[f] !== "back" || !p?.img || p.img.length < 33) continue;
         // (the head in the picture and the model sure of it: a head cut off at the top, or behind someone, isn't a back)
         if ([0, 7, 8].some(i => p.img[i][0] < 0.02 || p.img[i][0] > 0.98 || p.img[i][1] < 0.02 || p.img[i][1] > 0.98 || (p.w?.[i]?.[3] ?? 1) < 0.5)) continue;
         const hx = [0, 7, 8].map(i => p.img[i][0] * W), hy = [0, 7, 8].map(i => p.img[i][1] * H);
@@ -1002,12 +1039,12 @@
           g.filter = "none";
           return ((await fm.detect(cv)).faceLandmarks || []).filter(L => { const x = L[1].x, y = L[1].y; return x > 0.2 && x < 0.8 && y > 0.15 && y < 0.85; });   // (a face round the middle: theirs, not a neighbour's)
         };
-        saw[f] = (await look(false)).length || (await look(true)).length ? "face" : "noface"; res.looked++;   // (no face twice, the second brightened: a dark or hair-covered face isn't a back)
+        saw[f] = (await look(false)).length || (await look(true)).length ? "face" : "noface"; res.looked++;   // (the second look brightened)
       }
     } catch (e) { console.warn("facing check:", e); return res; }
     // stretches inside a shot where the body's belief holds; turned round where the face plainly disagrees
     for (let a = 0; a < n;) {
-      if (!belief[a]) { a++; continue; }
+      if (belief[a] !== "back") { a++; continue; }
       let b = a;
       // (through frames where they weren't found, or a moment side on of up to 3 frames: one stretch, not several
       // too short to say anything)
@@ -1019,13 +1056,13 @@
           b = c;
         } else break;
       }
-      const looks = saw.slice(a, b + 1).filter(Boolean), against = looks.filter(x => x === (belief[a] === "front" ? "noface" : "face")).length;
+      const looks = saw.slice(a, b + 1).filter(Boolean), against = looks.filter(x => x === "face").length;
       const found = tr.f.slice(a, b + 1).filter(Boolean).length;
       if (found * step >= 0.6 && looks.length >= 3 && against >= 0.75 * looks.length) {   // (0.6 s of them actually seen; three looks in four)
         for (let f = a; f <= b; f++) {
           const p = tr.f[f];
           if (!p?.w || !p.img) continue;
-          tr.f[f] = {...p, w: p.w.map((_, i) => { const q = p.w[MIRROR_PT[i]]; return [q[0], q[1], -q[2], q[3]]; }), img: p.img.map((_, i) => p.img[MIRROR_PT[i]]), turned: true};
+          tr.f[f] = otherWay(p);
           res.turned++;
         }
         res.stretches++;
@@ -1235,6 +1272,9 @@
   // (0.26) each Sim's last copy's accuracy (kept while the page is open, not saved with the scene)
   const MOTION_REPORTS = new Map();
   const reportHead = r => !r || r.err3 === null ? "" : `On average each joint is ${(r.err3 * 100).toFixed(1)} cm from the video's.`;
+  // (28 Dec) sitting, where the player hasn't said: what was worked out, and which choice puts it right
+  const sitWords = r => !r || r.sat === undefined ? "" : r.sat >= 0.05 ? `Read as sitting for ${Math.round(r.sat * 100)}% of it. If that's wrong, choose Standing all through.`
+    : r.bent >= 0.6 ? "Their knees stay well bent. If they're sitting, choose Sitting all through." : "";
   // (1036) alone: not beside fixFigures, which gives the shaking and the sliding too, worked out its own way
   const reportLine = (r, free, alone = true) => !r || r.err3 === null ? "" : `Across the picture it's ${(r.err2 * 100).toFixed(1)} cm. `
     + (free ? "" : `${r.limits ? r.limits.toFixed(1) + " joints a frame were held at their limits" : "No joint went past its limit"}. `)

@@ -487,7 +487,7 @@
   // files keep their track details) go to mp4box. Answers {secs, sound, turn, w, h, ok, why}
   async function fileInfo(blob) {
     const file = await K().mp4File();
-    let info = null, bad = false, at = 0, boxes = 0;
+    let info = null, bad = false, at = 0, boxes = 0, short = false;
     file.onReady = i => { info = i; }; file.onError = () => { bad = true; };
     // (mp4box reads boxes in order, and the moov often comes after the video data, so the two are joined into one
     // buffer: only the track details are needed here, never the samples, so their offsets don't matter)
@@ -499,6 +499,7 @@
       if (boxes === 1 && type !== "ftyp") return {ok: false, why: "it isn't an MP4 or MOV video"};
       if (size === 1 && h.byteLength >= 16) size = Number(h.getBigUint64(8)); else if (size === 0) size = blob.size - at;
       if (size < 8) break;
+      short ||= at + size > blob.size;   // (2053: a box that goes on past the end of the file)
       if (type === "ftyp" || type === "moov") {
         if (size > 64e6) return {ok: false, why: "its track details are too big to read"};
         parts.push(blob.slice(at, at + size));
@@ -510,12 +511,17 @@
     if (parts.length) { buf.fileStart = 0; file.appendBuffer(buf); }
     file.flush();
     const tr = info?.videoTracks?.[0];
-    if (bad || !tr) return {ok: false, why: "no video could be found in it"};
+    const CUT = "it's cut short, so some of its pictures are missing. Try copying or saving it again";
+    if (bad || !tr) return {ok: false, why: short ? CUT : "no video could be found in it"};
     const {config, turn} = trackConfig(buf, file, tr);
     let can = false;
     try { can = (await VideoDecoder.isConfigSupported(config)).supported; } catch {}
     if (!can) return {ok: false, why: `this window can't read its kind of video (${String(tr.codec).split(".")[0]}); saved as H.264 it would work`};
-    const secs = (tr.duration && tr.timescale ? tr.duration / tr.timescale : info.duration / info.timescale) || 0;
+    // (2053) cut short after its details, as a download that stopped is: the pictures that aren't there came out black, and nothing said so
+    const last = (file.getTrackById(tr.id)?.samples || []).reduce((m, x) => Math.max(m, x.offset + x.size), 0);
+    if (last > blob.size) return {ok: false, why: CUT};
+    // (2052: one made in pieces, as a browser's recording is, says in its track only how long the first piece is)
+    const movie = info.duration / info.timescale || 0, own = tr.duration / tr.timescale || 0, secs = info.isFragmented ? Math.max(own, movie, info.fragment_duration / info.timescale || 0) : own || movie;
     const side = turn % 180 !== 0;
     return {ok: secs > 0, why: secs > 0 ? "" : "it has no length", secs, sound: !!info.audioTracks?.length, turn, w: side ? tr.video.height : tr.video.width, h: side ? tr.video.width : tr.video.height};
   }

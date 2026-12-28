@@ -2,6 +2,19 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.00", ["Studio, hot tubs: a Sim leaving a tub lands on clear ground beside it, not in a wall, another Sim or the furniture. Changing a tub to one with fewer seats moves out whoever doesn't fit, and Get in says who can't and why.",
+            "Studio's Scene: the top bar fits again as soon as the text size changes, with a menu open and in high contrast.",
+            "Make for the game and Scene: about 1,300 names of the game's things read as they should, such as Scratching post, Fountain monkey ruins and Moustache.",
+            "Studio, copying a video: the preview says when it has read someone as sitting, or can't tell, and which choice puts it right.",
+            "Studio, copying a video: a dancer facing the camera is no longer turned back to front because their face couldn't be made out (against the light, blurred, bowed or under a cap).",
+            "Studio, copying a video: Turn them round, beside They sit or stand in the preview, for someone copied back to front. It turns them for the whole clip or a part of it, and No puts them back. Someone filmed from behind may need it now. A photo has it too.",
+            "Studio, copying a video: one that's cut short says so when it's opened, and a Sim still off the floor is no longer said to be mended.",
+            "Studio: the message with Undo after removing something stays for 8 seconds, as elsewhere in the tracker.",
+            "Studio: after an update, finding faces and people no longer stops with \"aborted()\". The window could go on using some of the last version's files for a week.",
+            "Studio, videos from this PC: one that's cut short says so instead of coming out black, a browser's own recording has its whole length, and a file that isn't a video says so.",
+            "Make for the game: a ground paint goes into the game again. Since 22 December each was refused with \"isn't in DXT1 or DXT5\".",
+            "Photo Sims: a dim photo now says to check the skin tone and hair colour, which are hard to tell in it."],
+    []],
   ["8.99", ["Studio: newer versions of the parts that read videos and photos. Copied movements and photo Sims come out about the same as before."],
     []],
   ["8.98", ["Scene: sunken hot tubs. The tub sits in the floor and Sims sit in the water, which bubbles while they're in it.",

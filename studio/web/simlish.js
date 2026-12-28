@@ -63,7 +63,7 @@
       const ask = (msg, move = []) => new Promise((ok, no) => { pend.set(++n, [ok, no]); w.postMessage({id: n, ...msg}, move); });
       w.onmessage = e => { const p = pend.get(e.data?.id); pend.delete(e.data?.id); if (p) e.data.err ? p[1](new Error(e.data.err)) : p[0](e.data); };
       w.onerror = e => { e.preventDefault?.(); for (const p of pend.values()) p[1](new Error("the text finder stopped")); pend.clear(); model = null; };
-      try { await ask({op: "init", model: "/studio/mp/ppocr_v4_det.onnx"}); } catch (e) { w.terminate(); throw e; }
+      try { await ask({op: "init", model: "/studio/lib/ppocr_v4_det.onnx"}); } catch (e) { w.terminate(); throw e; }
       return async (data, dims) => (await ask({op: "run", data, dims}, [data.buffer])).out;
     })().catch(e => { model = null; throw e; });
   }

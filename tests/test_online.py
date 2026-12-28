@@ -556,6 +556,21 @@ class Page(unittest.TestCase):
         self.assertEqual(panel.count('target="_blank"'), panel.count('rel="noopener noreferrer"'))
         self.assertNotIn("search.php", js[js.index("const ONLINE_KINDS"):js.index("function onlinePanel(")])
 
+    def test_the_matching_model_is_asked_about_each_time(self):
+        """2104: it said to keep it for a week, so another version's could go on being used after an update."""
+        from unittest import mock
+        import types
+        sent = []
+
+        def ask(tag=None):
+            h = types.SimpleNamespace(headers={"If-None-Match": tag} if tag else {}, _send=lambda code, body, kind=None, extra=None: sent.append((code, body, extra)))
+            self.ss.handle_get(h, "/api/studio/online/model", {})
+            return sent.pop()
+        with mock.patch.object(self.ss, "model_bytes", return_value=b"the model"):
+            code, body, head = ask()
+            self.assertEqual((code, body, head["Cache-Control"]), (200, b"the model", "private, no-cache"))
+            self.assertEqual([ask(head["ETag"])[:2], ask('"another"')[:2]], [(304, b""), (200, b"the model")])
+
     def test_start_refused_while_off(self):
         from unittest import mock
         with mock.patch.object(self.ss, "ONLINE_ON", False):

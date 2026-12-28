@@ -401,7 +401,7 @@
         try { await api("/api/studio/mv/delete", {id}); }
         catch (e) { return toast(couldnt("remove it", e), true); }
         const again = () => { if (S.open && $("#scCpH1")) copyDialog(); };
-        const said = toast(`Removed “${name}”.`, false, 0, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(couldnt("put it back", e), true))}});
+        const said = toast(`Removed “${name}”.`, false, 8000, {action: {label: "Undo", run: () => api("/api/studio/mv/restore", {id}).then(again).catch(e => toast(couldnt("put it back", e), true))}});
         addEventListener("studio-removed-cleared", () => said.remove(), {once: true});   // (521)
         again();
       });
@@ -757,19 +757,25 @@
     document.querySelectorAll("#studioScene .sc-menu-pop").forEach(p => { p.hidden = true; });
     document.querySelectorAll("#studioScene [data-sc-menu]").forEach(b => b.setAttribute("aria-expanded", "false"));
   }
-  // (1911, 1912) The bar on one row: its names and spaces get shorter in four steps until it fits, whatever the window's width and
-  // the text's size, and at the last ⋯ has the scene's menu, Movement and View. Room for "changed" is always kept, so it doesn't
+  // (1911, 1912) The bar on one row: its names and spaces get shorter in five steps until it fits, whatever the window's width and
+  // the text's size, and at the last two ⋯ has the scene's menu, Movement and View. Room for "changed" is always kept, so it doesn't
   // change as the scene does. An open menu that would go past the window's edge is moved in.
   function fitTop(t) {
     const file = t.querySelector("#scFileMenu"), room = S.id && !file.querySelector("small") ? file.appendChild(Object.assign(document.createElement("small"), {textContent: " changed"})) : null;
+    const pop = S.menu ? t.querySelector(`#${S.menu}Pop`) : null;
+    if (pop) pop.style.display = "none";   // (2005: past the window's edge, it made the bar smaller while it was open)
     const mids = () => [...t.children].filter(c => c.offsetWidth).map(c => c.offsetTop + c.offsetHeight / 2);
-    for (let n = 0; n < 5; n++) {
+    for (let n = 0; n < 6; n++) {
       t.dataset.fit = n;
       const m = mids();
       if (Math.max(...m) - Math.min(...m) < 12 && t.scrollWidth <= t.clientWidth) break;
     }
     room?.remove();
-    const pop = S.menu ? t.querySelector(`#${S.menu}Pop`) : null, b = pop?.getBoundingClientRect();
+    if (pop) { pop.style.display = ""; pop.style.translate = ""; }
+    const b = pop?.getBoundingClientRect();
+    // (2023) again when the text's size changes with Scene open, which makes the bar taller or shorter
+    if (!t.sized) (t.sized = new ResizeObserver(() => { const now = getComputedStyle(document.documentElement).fontSize; if (t.isConnected && t.textAt !== now) { t.textAt = now; requestAnimationFrame(() => t.isConnected && fitTop(t)); } })).observe(t);   // (a frame later: at once, the browser calls it an error)
+    t.textAt = getComputedStyle(document.documentElement).fontSize;
     if (b?.width) pop.style.translate = (b.left < 6 ? 6 - b.left : Math.min(0, innerWidth - 6 - b.right)) + "px";
   }
   function top() {
@@ -906,7 +912,7 @@
           const r = await api("/api/studio/pose/delete", {id: b.dataset.scPoseDel});
           savedPoses = (savedPoses || []).filter(p => p.id !== b.dataset.scPoseDel);
           posesDialog(); sideAndTop();
-          toast("Pose deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/pose", {pose: {name: r.pose.name, bones: r.pose.bones, pose: r.pose.pose}})
+          toast("Pose deleted", false, 8000, {action: {label: "Undo", run: () => api("/api/studio/pose", {pose: {name: r.pose.name, bones: r.pose.bones, pose: r.pose.pose}})
             .then(() => { savedPoses = null; sideAndTop(); }).catch(e => toast(couldnt("put it back", e.message), true))}});
         } catch (e) { toast(couldnt("delete the pose", e.message), true); }
       });
@@ -1337,7 +1343,7 @@
             return on.length ? `<div class="sc-field"><span>Who's ${S.items[k]?.use === "tub" ? "in" : "on"} it</span><div class="sc-tools">${on.map(([x, i]) => `<button type="button" class="btn small" id="scOnPick-s${i}" data-sc-pick="s${i}" title="Select ${esc(who(i))}">${esc(x.name || who(i))}</button>`).join("")}</div></div>`
               : ""; })()
         + sitHereHtml(k)
-        + (r.locked ? `<p class="hint">Locked: unlock it under In the scene to move it.</p>` : `<p class="hint">With Select, drag it round the floor; anyone on it goes with it.</p>`)]);
+        + (r.locked ? `<p class="hint">Locked: unlock it under In the scene to move it.</p>` : `<p class="hint">With Select, drag it round the floor; anyone ${S.items[k]?.use === "tub" ? "in" : "on"} it goes with it.</p>`)]);
     } else if (si.length || ii.length) {
       head = `${si.length + ii.length} selected`;
       tabs.push(["sel", "Selected", `<p class="hint">With Select, drag in the picture to move them all together.</p>` + (si.length > 1 ? groupHtml(si, true) + copyHtml(si) : "")]);

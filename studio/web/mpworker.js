@@ -12,14 +12,14 @@ async function library() {
   // CommonJS-style catch for what it exports, then handed over as the global the bundle looks for; custom_dbg is a
   // hook the model calls that the page version gets from its own global scope)
   self.module = {exports: {}}; self.exports = self.module.exports;
-  await import("/studio/mp/vision_wasm_internal.js");
+  await import("/studio/lib/vision_wasm_internal.js");
   self.ModuleFactory = self.module.exports; self.importScripts = () => {}; self.custom_dbg = () => {};
-  return import("/studio/mp/vision_bundle.mjs");
+  return import("/studio/lib/vision_bundle.mjs");
 }
-const WASM = {wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"};
+const WASM = {wasmLoaderPath: "/studio/lib/vision_wasm_internal.js", wasmBinaryPath: "/studio/lib/vision_wasm_internal.wasm"};
 async function start(mode, numPoses, heavy) {
   model = await (await library()).PoseLandmarker.createFromOptions(WASM,
-    {baseOptions: {modelAssetPath: `/studio/mp/pose_landmarker_${heavy ? "heavy" : "full"}.task`, delegate: "CPU"}, runningMode: mode, numPoses,
+    {baseOptions: {modelAssetPath: `/studio/lib/pose_landmarker_${heavy ? "heavy" : "full"}.task`, delegate: "CPU"}, runningMode: mode, numPoses,
      minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3});   // (as scene.js's poseModel)
 }
 const ANSWERS = ["landmarks", "worldLandmarks", "faceLandmarks", "faceBlendshapes", "facialTransformationMatrixes"];   // (what the page reads: the rest can't all be posted)
@@ -49,5 +49,8 @@ onmessage = async e => {
       return;
     }
     postMessage({id, err: "unknown request"});
-  } catch (err) { postMessage({id, err: String(err?.message || err)}); }
+  } catch (err) {   // (2054: MediaPipe's own words mean nothing to a player)
+    console.warn("MediaPipe in a worker:", err);
+    postMessage({id, err: `the part that reads faces and bodies ${op === "init" || op === "make" ? "didn't start" : "stopped"}. Press F5 to load the page again`});
+  }
 };

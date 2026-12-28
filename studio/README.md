@@ -77,6 +77,10 @@ Create parts) fill the window.
     **Hugs** end 0.6 m apart in their own step of Undo (1579). **Keyboard**: ContextMenu and Shift+F10 on the picture (1574).
   - **Turned over** (1531): a jump needs one step of over 75 degrees in a fifteenth of a second as well, so a kicked handstand or flip that is passed through stays.
   - **The copy box** keeps who copies whom and who sits (`MV.chosen`), matched by where people are in the picture (`sameOnes`), so numbering may change (1535, 1576).
+  - **Turn them round** in the preview, person by person (`turnRound` in `game_style.js`): No, All the way through, For part of it (from and to, in seconds). For someone read back to front, which can't be told from
+    the points themselves (1812). Depth is reversed and left and right swapped, hands too, before the movement is made, so knees and elbows bend the right way and Smooth and fix has nothing to turn back. The reading often
+    turns about by itself for some frames, so each shot is split into its two ways first and only the way most of it is read is turned. Kept with who copies whom, for the same clip.
+    A photo has no preview, so it's a tick in its second step (2131).
   - **Photo Sims**: a photo let go of leaves the disk unless anything else names it (`_drop_pictures`, 1580); photos still loading count towards the five (1514); elders' grey hair (1578, `greyer`).
   - **Make for the game**: a one-colour outfit is split at the waist (1575); a piece alone says Upper, Lower part or All over (1582); eyeshadows in the game's older catalogue form are read (1581);
     a lipstick or eyeshadow is named by its colour until the player names it (`madeName`, 1580).
@@ -87,6 +91,7 @@ Create parts) fill the window.
   - **Long gaps** (`longGaps` in `cleanTrack`): out of sight for over 12 frames with frames of theirs either side, someone straightens up and turns the short way round, and arms or legs that come back somewhere else ease to
     a relaxed stance and back. Before, the pose slid in a straight line from the one they left in to the one they came back in. Limbs that come back as they were stay, so someone sitting behind a dancer stays sat.
   - **Sits or stands** in the preview, person by person (`pts.sits`, `M.seatFix`'s `all`): Work it out, Sitting all through, Standing all through. Sitting places legs that are out of the picture on the seat too.
+    The preview says how much was read as sitting, or that the knees stay bent (`sitWords`), and which choice puts it right.
     A held squat and someone on a high stool look alike, so the player's word is the way out; the rule's own numbers and its fixed set are as they were.
 - **Acting on things directly, and one way to do each thing** (27 Dec 2026, for the release after 8.88; the ease-of-use review's E1 to E40, and 637, 652, 664).
   - **Scene: on a Sim** (`scene/doing.js`; E1, E3 to E7, E9): the right-click menu's second lists (Sit down on, Hold, Look at, Change outfit, With another Sim); a Sim dropped on a
@@ -1375,6 +1380,17 @@ Create parts) fill the window.
   It was also slower (ATE 4 min 40 s against 2 min 50 s end to end), used 11.7 of the card's 12 GB, and is
   Linux-only. GVHMR stays. The test kit, its downloads and the Ubuntu install were removed afterwards at the owner's
   request (WSL2 itself stays switched on in Windows).
+- **1812 (28 Dec 2026), a dancer facing the camera turned back to front:** `facingCheck` (0.59, below) took "no face
+  found" for a back turned. In six parts of two freely licensed dances every stretch it turned for that was facing the
+  camera: blurred, bowed, dark or under a cap. It now only does the reverse: a back turned round where a face is found.
+  Tried first: asking the part finder for hair where the face would be. It left those six alone too, but on Pexels
+  clips kept only for checking it still turned the worst two (a face against the light, or bowed, reads as hair).
+  What's lost: a back the pose model takes for a front is no longer put right (0.59's own example, the Pexels man
+  walking away; a bald head from behind reads as face skin, so hair couldn't save him either). The player puts those
+  right with Turn them round. Two clips from behind, frames the right way round before and with it: the man walking away
+  0 and all 39, one sitting against the light 22 and all 181. (The clips' own list calls Pexels 10639216 and 8097514 "from
+  behind" too: looked at, both face the camera, from 4.5 s and up to 9.5 s, and both are read so now. The old rule had
+  turned them wrongly.) Three odd frames, by way of a side view, once swapped which half was turned: odd ones don't count.
 - **0.59** (the merged plan's tracking step 2): **which way they face, and how far they lean.** The pose model sometimes
   believes someone faces the camera while their back is to it: its depth and its left and right are then both the
   wrong way round, and the Sim faced the camera with its knees bending backwards. Its own points can't tell, so
@@ -2665,7 +2681,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   nothing waiting on them being ready); the bigger view and the classic photo studio keep their own.
 - `web/bench.js`: the benchmark above; never loaded by the page, and not in the released copy.
 - `video.py` (0.15): a video from a pasted link (public addresses only, MP4 or WebM, 200 MB at most), kept in
-  `<data>\studio\videos` (the last 5). `vendor/mediapipe`: the pose model and its script, served from `/studio/mp/`
+  `<data>\studio\videos` (the last 5). `vendor/mediapipe`: the pose model and its script, served from `/studio/lib/`
   by a fixed list.
 - `sound.py` (0.14): the game's sound sets and its three formats, and the player's own sound types; read only. Its
   Speex library is `vendor/libspeex-1.dll` (with `vendor/LICENSE-speex.txt`), loaded only after its hash matches.

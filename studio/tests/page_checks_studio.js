@@ -796,6 +796,7 @@
       // (1089) holding feet still costs a steady copy a little shaking: said, rather than left to read as the choices making it worse
       const fig = (j, s) => ({...calm, jitter: j, slide: s, planted: 3}), noted = (b, x) => /a little more, from holding their feet still/.test(StudioScene.fixFigures(b, x));
       eq([noted(fig(9.4, 24.1), fig(12.2, 3.5)), noted(fig(114, 55), fig(77, 1)), noted(fig(9.4, 3), fig(12.2, 3.5)), noted(calm, fig(12, 0))], [true, false, false, false], "only where that's why");
+      ok(!/mended/.test(StudioScene.fixWords(["Loki"], [{...calm, over: 0.9}], [{...calm, over: 0.49}], false, [{carry: true, floor: true}]).join(" ")), "not said to be mended while they're off the floor half the time (2133)");
       const up = {...calm, over: 0.9}, tipOf = (...on) => StudioScene.fixWords(on.map((_, k) => ["Loki", "Circe"][k]), on.map(() => up), on.map(() => up), false, on).join(" ").split(": ")[1];
       eq([tipOf({floor: false, carry: false}), tipOf({floor: true, carry: false}), tipOf({floor: true, carry: true}), tipOf({floor: true}), tipOf({floor: true, carry: false}, {floor: false, carry: true})],
         ["Never through the floor mends that.", "Keep feet on the floor mends that.", "it may be a jump, so it's left.", "it may be a jump, so it's left.", "Never through the floor mends that."], "(907) the note names a fix that isn't on yet");
@@ -925,6 +926,24 @@
       const lights = track(Array.from({length: 40}, (_, f) => f < 20 ? sure(f < 3 ? 0.5 : 0.25) : null)), dancer = track(Array.from({length: 40}, (_, f) => f % 9 ? sure(0.55) : null));
       const head = track(Array.from({length: 40}, (_, f) => f % 4 ? sure(0.6) : null)), clicked = track(lights.f, {pick: 0});
       const waistUp = track(Array.from({length: 40}, () => sure(i => i >= 23 ? 0 : 0.9, P => { for (let i = 23; i < 33; i++) P[i][1] = 1.2; })));
+      // (1812) someone the body calls facing the camera is never turned round for want of a face: nothing's even looked at
+      {
+        const one = {w: Array.from({length: 33}, (_, i) => [i % 2 ? -0.15 : 0.15, i < 11 ? -0.6 : i < 23 ? -0.45 : i < 25 ? 0 : 0.6, 0, 1]), img: Array.from({length: 33}, (_, i) => [i % 2 ? 0.45 : 0.55, 0.2 + i / 60, 0])};
+        const other = {...one, w: one.w.map(q => [-q[0], q[1], q[2], q[3]])}, facing = p => Math.abs(K.M.wrap(K.M.bodyFrame(p.w).heading + Math.PI / 2)) < 1;
+        eq([[one, other].map(facing).sort(), await K.facingCheck({videoWidth: 640, videoHeight: 360}, {f: Array(40).fill(facing(one) ? one : other)}, 0, 1 / 15)], [[false, true], {looked: 0, turned: 0, stretches: 0}], "someone facing the camera stays so when their face can't be made out (1812)");
+        // (1812) turned round by the player: left and right swapped with the depth, the hands too, a part's ends moved to where the reading itself turned, and back again
+        const tr = {f: Array.from({length: 45}, (_, f) => f < 12 || f >= 33 ? one : other), cuts: new Set(), hands: Array(45).fill({l: "L", r: "R"})}, d = Object.assign(Array.from({length: 45}, () => ({l: 1, r: 2, lSeen: true, rSeen: false})), {handsSeen: [1, 0]});
+        const whole = {...tr, f: Array(45).fill(one)}, all = K.turnRound(whole), part = K.turnRound(tr, d, 15, 30), twice = K.turnRound(all.track);
+        eq([all.track.f.some(p => facing(p) === facing(one)), JSON.stringify(twice.track.f[7].w.map(q => q.map(v => v + 0))) === JSON.stringify(one.w), all.track.hands[0]], [false, true, {l: "R", r: "L"}], "turned round all through, and back");
+        eq([part.a, part.b, new Set(part.track.f.map(facing)).size, part.detail[20], part.detail[5], part.detail.handsSeen, part.track.hands[5]], [12, 33, 1, {l: 2, r: 1, lSeen: false, rSeen: true}, {l: 1, r: 2, lSeen: true, rSeen: false}, [1, 0], {l: "L", r: "R"}], "a part of it, to where the reading turned about");
+        const flick = K.turnRound({f: Array.from({length: 45}, (_, f) => f === 9 || (f > 20 && f < 25) ? other : one), cuts: new Set()});
+        eq(new Set(flick.track.f.map(facing)).size, 1, "a few frames read the right way already stay so");
+        // (three badly read frames in a row, by way of a side view: they once swapped which half counted as the wrong one)
+        const at = deg => { const t = deg * Math.PI / 180; return {...one, w: one.w.map(([x, y, z, v]) => [x * Math.cos(t) - z * Math.sin(t), y, x * Math.sin(t) + z * Math.cos(t), v])}; };
+        const odd = K.turnRound({f: [...Array(30).fill(at(4)), at(169), at(39), at(89), at(179), ...Array(22).fill(at(6))], cuts: new Set()}).track.f;
+        eq([...odd.slice(0, 30), ...odd.slice(34)].filter(p => facing(p) === facing(one)).length, 0, "both sides of a misread moment turned round");
+        eq([one.w[25], K.turnRound({f: [one]}).track.f[0].w[26]].map(q => q.map(v => v + 0)), [one.w[25], one.w[25]], "the left knee is the right one, where it was");
+      }
       eq(K.clearOnes([lights, dancer, head, clicked, waistUp]).map(t => [lights, dancer, head, clicked, waistUp].indexOf(t)), [1, 2, 3, 4], "stage lights are left out; someone found on and off, a clicked one and someone waist-up stay");
       eq([dancer.clear, head.clear, waistUp.clear, lights.clear], [0.8, 0, 1, 0], "how much of it they're clearly there for");
       eq([{seen: 0.25, clear: 0.24}, {seen: 0.9, clear: 0.2}, {seen: 0.9, clear: 0.2, helper: true}, {seen: 0.9}].map(K.hardToSee), [false, true, false, false], "there for a short while but clear all of it isn't hard to make out (946)");
@@ -1107,7 +1126,7 @@
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       for (const id of ["scListMenu", "scUndo", "scRedo", "scViewMenu", "scMoveMenu", "scCopy", "scAnim", "scPhoto", "scFileMenu", "scSave", "scSaveNew", "scOpen", "scMoreMenu", "scKeys", "scGameSong", "scMts", "scMade", "scClose"]) ok(q("#" + id), id + " is in the top bar");
       eq(qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.dataset.scTool ? b.textContent : b.id || b.textContent).join(" "),
-         q("#scTop").dataset.fit !== "4" ? "scFileMenu scAddTop scListMenu Select Pose Camera scViewMenu scUndo scRedo scMoveMenu scPhoto scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scRedo scPhoto scMoreMenu scClose", "the top bar's order, in its groups (owner, 28 Dec 2026)");
+         +q("#scTop").dataset.fit < 4 ? "scFileMenu scAddTop scListMenu Select Pose Camera scViewMenu scUndo scRedo scMoveMenu scPhoto scMoreMenu scClose" : "scAddTop scListMenu Select Pose Camera scUndo scRedo scPhoto scMoreMenu scClose", "the top bar's order, in its groups (owner, 28 Dec 2026)");
       eq(qa("#scTop .sc-grp").map(g => g.getAttribute("aria-label")), ["The scene", "Who's in it", "Tools and view", "Movement"], "four groups, named for a screen reader");
       ok(qa("#scTop button").every(b => (b.getAttribute("aria-label") || b.textContent).trim()), "every button has a name");
       ok(q("#scClose").getBoundingClientRect().right <= innerWidth, "× fits on the screen");
@@ -1118,6 +1137,7 @@
         ok(f.open && !q("#scMoreMenuPop").hidden && f.querySelectorAll("[data-sc-quality]").length === 4, "Quality's four choices, the menu still open");
         q("#scMoreMenu").click(); ok(q("#scMoreMenuPop").hidden, "⋯ shuts");
       }
+      if (innerWidth >= 1100) ok(+q("#scTop").dataset.fit < 4, `everything on the bar at ${innerWidth} px`);   // (2004)
       { const tops = qa("#scTop button").filter(b => !b.closest(".sc-menu-pop") && b.offsetWidth).map(b => b.getBoundingClientRect().top); ok(Math.max(...tops) - Math.min(...tops) < 12, `one row at ${innerWidth} px`); }
       {   // (1911 to 1913) and in larger text, a long name or a short one; the ⋯ menu inside the window, its first choice in sight with the keyboard on it
         const X = StudioScene, S = X.state, was = S.scene.name, root = document.documentElement.style, sizes = [root.fontSize, root.getPropertyValue("--ts")];
@@ -1130,6 +1150,10 @@
             const r = q("#scMoreMenuPop").getBoundingClientRect(); ok(r.left >= 0 && r.right <= innerWidth, `⋯'s menu inside the window at ${innerWidth} px, text ${size}`);
             q("#scMoreMenu").click();
           }
+          // (2023) and by itself, when the text's size changes with Scene open
+          S.scene.name = "Kk"; root.fontSize = "100%"; root.setProperty("--ts", 1); X.kit.sideAndTop(); await sleep(60);
+          const from = +q("#scTop").dataset.fit, errs = [], hear = e => errs.push(e.message); addEventListener("error", hear);
+          try { root.fontSize = "150%"; root.setProperty("--ts", 1.5); await until(() => +q("#scTop").dataset.fit > from || innerWidth >= 1300 || from === 5, "the bar fitted again"); await sleep(60); eq(errs, [], "without an error"); } finally { removeEventListener("error", hear); }
         } finally { root.fontSize = sizes[0]; sizes[1] ? root.setProperty("--ts", sizes[1]) : root.removeProperty("--ts"); S.scene.name = was; X.kit.sideAndTop(); }
       }
       // (Part 7, problem 11) a box gives the focus back to the button that opened it
@@ -3337,6 +3361,9 @@
           sit(); const {x: sx, y: sy} = rec.place; X.kit.offSeat(0); const b = X.kit.pieceBox(it.stage), p = it.rec.place;
           eq([z(), rec.seat], [0, null], "out of it, on the floor");
           const {x, y, turn} = rec.place; ok(x < p.x + b.x0 || x > p.x + b.x1 || y < p.y + b.y0 || y > p.y + b.y1, "beside it"); ok(-Math.sin(turn) * (sx - x) + Math.cos(turn) * (sy - y) < 0, "facing away from it");
+          // (2002) and not where somebody stands
+          S.scene.sims.push({guid: "x", place: {x, y}, stance: ""}); sit(); X.kit.offSeat(0);
+          ok(Math.hypot(rec.place.x - x, rec.place.y - y) >= 0.5, "clear of somebody standing there"); S.scene.sims.length = 1;
         }
         it.stage = {...it.stage, sink: undefined}; sit(); eq(z(), 0, "a raised tub: on the floor, as its soaks lift them");
         // another style of it, with them still in it: down into a sunken one and up into a raised one, a step of Undo each way
@@ -5632,6 +5659,22 @@
       eq((await vm.fileInfo(new Blob([new Uint8Array(64)]))).why, "it isn't an MP4 or MOV video", "a file that isn't a video");
       const ftyp = new Uint8Array([0, 0, 0, 16, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]);
       eq((await vm.fileInfo(new Blob([ftyp, new Uint8Array(40)]))).why, "no video could be found in it", "an MP4 with nothing in it");
+      // (2053) one cut short after its details isn't taken as whole; (2052) a browser's own recording, made in pieces, has its whole length
+      if (!window.StudioMp4) await new Promise((done, fail) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/mp4write.js", onload: done, onerror: () => fail(new Error("mp4write.js didn't load"))})));
+      const made = window.StudioMp4.moovFor({W: 640, H: 360, fps: 30, durMs: 3000, sizes: Array(90).fill(400), keys: [1], video0: 32, avcC: Uint8Array.from([1, 66, 224, 40, 255, 225, 0, 4, 103, 66, 224, 40, 1, 0, 4, 104, 206, 60, 128]), sound: null, mdatAt: 32});
+      const whole = new Uint8Array(made.mdatEnd - 32), film = "video/mp4;codecs=avc1.42E01E"; new DataView(whole.buffer).setUint32(0, whole.length); whole.set([0x6d, 0x64, 0x61, 0x74], 4);
+      const full = await vm.fileInfo(new Blob([window.StudioMp4.ftyp(), whole, made.moov]));
+      if (!/can't read its kind/.test(full.why)) {   // (an Edge without H.264 can't say)
+        eq([full.ok, full.secs], [true, 3], "a whole video, and its length");
+        ok(/cut short/.test((await vm.fileInfo(new Blob([window.StudioMp4.ftyp(), made.moov, new Uint8Array(2000)]))).why), "one cut short is said to be");
+        ok(/cut short/.test((await vm.fileInfo(new Blob([window.StudioMp4.ftyp(), whole.slice(0, 9000)]))).why), "and one whose details, at the end, never came");
+        if (window.MediaRecorder?.isTypeSupported(film)) {
+          const cv = document.createElement("canvas"), g = cv.getContext("2d"), rec = new MediaRecorder(cv.captureStream(20), {mimeType: film}), got = []; cv.width = 320; cv.height = 240;
+          rec.ondataavailable = e => got.push(e.data); const ended = new Promise(r => { rec.onstop = r; }); g.fillRect(0, 0, 320, 240); rec.start();
+          for (let k = 0; k < 24; k++) { g.fillStyle = k % 2 ? "#345" : "#a46"; g.fillRect(0, 0, 320, 240); await sleep(50); }
+          rec.stop(); await ended; const long = (await vm.fileInfo(new Blob(got))).secs; ok(long > 0.8, `a recording made in pieces: ${long} s of about 1.2`);
+        }
+      }
       key("Escape", q("#veDialog"));
       await until(() => q("#veDialog").hidden, "the Add box to close");
       for (let i = 0; i < 4 && StudioVideos.isOpen && !qa("#toast .toast.show").some(t => /again to close the video editor/.test(t.textContent)); i++) key("Escape", q("#studioVideos"));
@@ -6101,7 +6144,7 @@
         const warned = [], warn = console.warn; console.warn = (...a) => warned.push(a.join(" ")); const err = console.error;
         console.error = (...a) => { if (!/onnxruntime/.test(a[0])) err(...a); };   // (the library's own notes about the model)
         try {
-          const name = "/studio/mp/face_recognition_sface_2021dec_int8.onnx", x = () => Float32Array.from({length: 3 * 112 * 112}, (_, i) => (i * 37) % 256);
+          const name = "/studio/lib/face_recognition_sface_2021dec_int8.onnx", x = () => Float32Array.from({length: 3 * 112 * 112}, (_, i) => (i * 37) % 256);
           const off = await StudioScene.kit.ortModel(name), a = await off.run(x(), [1, 3, 112, 112]);
           eq(warned.length, 0, "the worker didn't start: " + warned);
           window.Worker = class { constructor() { throw new Error("no workers"); } };

@@ -364,6 +364,25 @@ class Studio(TempCase):
         self.assertEqual([studio_server._hair_words(n) for n in ("pinkonblack", "blendblond", "updoo", "dreadlocklong", "tophat")], ["Pink on black", "Blended blond", "Updo", "Dreadlocks long", "Top hat"])
         self.assertEqual(studio_server.wear_labels(["asha_nighttop_red", "aftopshirt_red", "myhair_red", "s2t_x"]), {"asha_nighttop_red": "Asha, night top red", "aftopshirt_red": "Shirt, red"},
                          "the wardrobe says a creator's clothes as Make for the game does")
+        # (28 Dec) the names of things, all read through: joined, shortened and misspelt in the files, and with their pack's number
+        self.assertEqual([studio_server._words(n) for n in ("fountainmonekyruins", "sculpturecdrack", "awningroundbluestripesqcross", "fencemodulareuroep2darkredpost", "paintingmrbadger", "tablechabudai1x1", "sheep2",
+                                                            "platterchipsandplate", "paintingstilllife", "signoutofstockwall", "chairlivingumwineglass", "neighborhoodtreeep1walnut", "teensocialrouter", "djboothnew")],
+                         ["Fountain monkey ruins", "Sculpture CD rack", "Awning round blue stripe quarter cross", "Fence modular euro dark red post", "Painting Mr Badger", "Table chabudai 1 x 1", "Sheep 2",
+                          "Platter chips and plate", "Painting still life", "Sign out of stock wall", "Chair living wineglass", "Neighbourhood tree walnut", "Teen social router", "DJ booth new"])
+        self.assertEqual([studio_server._words(n) for n in ("relationships", "sometimes", "throwaway", "impressions")], ["Relationships", "Sometimes", "Throwaway", "Impressions"])
+        self.assertEqual([studio_server._makeup_label({"name": n, "type": "overlay"}) for n in ("uuface_lipdrenchedp", "uuface_mustache_black", "uuface_lip_dullred")], ["Drenched", "Moustache, black", "Dull red"])
+        self.assertEqual(studio_server._accessory_label({"name": "cfacclbraceletcuffcpiece_gem"}), "Left bracelet cuff, gem")
+
+    def test_the_new_names_rule_breaks_no_whole_word(self):
+        """2101: the words and shorthand added for the game's names were found inside other words: "Controller emporary chair"."""
+        right = ("Contemporary chair", "Continental bed", "Lighting controller", "North corner", "Porch cross", "Couch corner", "Church cross", "Cloth corner", "Earth corner",
+                 "Garland tinsel", "Bookthick", "Passage door", "Electricity meter", "Constructionsite", "Mechanical clock", "Temperature gauge", "Chinoise cabinet", "Nineteen sofa",
+                 "Agricultural lamp", "Feedback table", "Toolshed", "Biosignature")
+        self.assertEqual([studio_server._words(n.lower().replace(" ", "")) for n in right], list(right))
+        # (2102: the awning's Midas, not "mid ash"; 2103: "ep2" by itself had no name)
+        self.assertEqual([studio_server._words(n) for n in ("awningstorybookmidasht", "awningstorybookmidasqt", "midashcorner", "midashcross", "midasqcross", "ep2", "ashpilesim", "cinematiccrane", "bossscenariosuccess")],
+                         ["Awning storybook Midas half T", "Awning storybook Midas quarter T", "Midas half corner", "Midas half cross", "Midas quarter cross", "Ep2", "Ash pile Sim", "Cinematic crane", "Boss scenario success"])
+        self.assertEqual([studio_server._makeup_label({"name": n, "type": "overlay"}) for n in ("uuface_lipdrenchedpink", "uuface_lipdrenchedp")], ["Drenched pink", "Drenched"])
         self.assertEqual([k for k, v in studio_server.SAID.items() if not re.fullmatch("[a-z]+", k) or not re.fullmatch("[a-z ]+", v)], [])
 
     def test_a_missing_part_of_the_games_is_said_plainly(self):
