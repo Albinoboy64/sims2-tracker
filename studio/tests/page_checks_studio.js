@@ -1898,7 +1898,8 @@
           eq(shared.pop(), ["photo", made.id], "Babies' Share sends this photo Sim");
         } finally { Studio.share = realShare; }
         q("#babyPhotoScene").click();
-        await until(() => sceneOpen() && S.scene.sims.length === 3, "the Sim, the photo Sim and their child in Scene");
+        // (the check before leaves three in the last scene, still there for a moment as the window opens)
+        await until(() => sceneOpen() && S.scene.sims.length === 3 && S.scene.sims.some(r => r.photo === made.id), "the Sim, the photo Sim and their child in Scene");
         eq(S.scene.sims.slice(0, 2).map(r => r.photo || r.guid), [a.guid, made.id], "the Sim, then the photo Sim");
         const k = S.scene.sims[2].kid;
         ok(k && k.a === a.guid && k.b === "p" + made.id && k.k === "k1", `the child of both: ${JSON.stringify(k)}`);
