@@ -51,6 +51,14 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 
 - **Pictures in the Things list:** stairs built step by step show one of their parts.
 
+## Eyeshadow squares and one outfit in two colours on the Legacy copy, 28 Dec 2026 (after 8.94)
+
+- **Eyeshadow squares** (1581): made from the base game's mint, purple, yellow and blue eyeshadows in green, purple, yellow and orange. Each has a square of its own colour in Create-a-Sim, though duller
+  than the make-up, and the right colour on the face. A woman saved wearing the orange one came in wearing it.
+- **An outfit in one piece** (1575, 1580): a top and jeans that share one picture, made red above and yellow below, right from the front and in the mirror. Its spots, belt and necklace went with the parts they're in.
+- **Undo and Put it back:** done on a test copy, not in the game: the file went, and came back the same to the byte.
+- **An elder's swimming top** (1582): looked at in the maker, not in the game. Its parts are the upper and lower part now, with no feet.
+
 ## Roofs, garment colours, lipstick and a beard on the Legacy copy, 28 Dec 2026 (with 8.91)
 
 - **Roof over the whole house** (E36) on an L-shaped house, gabled and hipped: two roofs each, the wing's running into the main one, right on the map and (the hipped one) in the lot, after saving too.
