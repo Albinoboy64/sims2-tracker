@@ -5,6 +5,7 @@ present (Sims 2 Tracker Classic)."""
 import base64
 import contextlib
 import ctypes
+import hashlib
 import http.client
 import io
 import json
@@ -4049,7 +4050,7 @@ class StudioRoutes(TempCase):
                 c.request("GET", "/studio/mp/" + name, headers={"Host": f"127.0.0.1:{self.port}"})
                 r = c.getresponse()
                 self.assertEqual((r.status, r.getheader("Content-Type")), (200, ctype))
-                self.assertGreater(len(r.read()), 1000)
+                self.assertEqual(hashlib.sha256(r.read()).hexdigest(), studio.MP_SHA256[name])
                 c.close()
         self.assertEqual(set(studio.MP_SHA256), set(studio.MP_FILES))   # (0.25) every file pinned
         was = studio.MP_SHA256["face_landmarker.task"]

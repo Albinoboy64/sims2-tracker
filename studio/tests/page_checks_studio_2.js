@@ -801,3 +801,29 @@
         ok(qa("#lmScale option").some(o => /1 tile a metre/.test(o.textContent)), "one tile, not 1 tiles");
       });
     });
+    await check("Studio: an MP4's pictures come out of mp4box byte for byte", async () => {
+      await StudioScene.kit.veLoad();
+      const M = StudioMp4, K = K8();
+      const read = async bytes => {   // (its video track, read as Copy movement and the video editor read it)
+        const file = await K.mp4File(), buf = bytes.buffer.slice(0), got = [];
+        let info = null;
+        file.onReady = i => { info = i; }; file.onSamples = (_, __, g) => got.push(...g);
+        buf.fileStart = 0; file.appendBuffer(buf); file.flush();
+        file.setExtractionOptions(info.videoTracks[0].id, null, {nbSamples: 1e9}); file.start(); file.flush();
+        return {got, buf, info, entry: file.getTrackById(info.videoTracks[0].id).mdia.minf.stbl.stsd.entries[0]};
+      };
+      // the index after the pictures, as phones write it: mp4box 2 lets the pictures go as it reads unless it's asked to keep them
+      const sizes = [50, 7, 9, 40, 3], pics = Uint8Array.from({length: 109}, (_, i) => (i * 37 + 5) % 256), avcC = Uint8Array.from([1, 100, 0, 40, 255, 224, 0]);
+      const whole = (moov, n = pics) => { const h = M.head(); new DataView(h.buffer).setUint32(h.length - 4, 16 + n.length); return M.cat([h, n, moov]); };
+      const a = await read(whole(M.moovFor({W: 64, H: 48, fps: 30, durMs: 167, sizes, keys: [1, 4], video0: 48, avcC, sound: null, mdatAt: 32}).moov));
+      eq([a.got.map(x => x.data?.length), a.got.map(x => x.is_sync), a.got.map(x => x.cts)], [sizes, [true, false, false, true, false], [0, 1000, 2000, 3000, 4000]], "each picture's size, key and time");
+      eq([...M.cat(a.got.map(x => x.data))], [...pics], "and its bytes");
+      eq([...K.boxBytes(a.buf, a.entry.avcC)], [...avcC], "the decoder's settings");
+      // an HEVC video's settings hold four bits that are always set, before a number mp4box reads on its own: they go to the decoder as they are in the file
+      const hvcC = Uint8Array.from([1, 1, 96, 0, 0, 0, 144, 0, 0, 0, 0, 0, 90, 240, 0, 252, 253, 248, 248, 0, 0, 15, 0]);
+      const hvc1 = M.box("hvc1", M.zeros(6), M.u16(1), M.zeros(16), M.u16(64), M.u16(48), M.u32(0x480000), M.u32(0x480000), M.u32(0), M.u16(1), M.zeros(32), M.u16(0x18), M.u16(0xffff), M.box("hvcC", hvcC));
+      const trak = M.trak(1, "vide", 167, 1000, 30000, 5000, 64, 48, M.full("stsd", 0, 0, M.u32(1), hvc1), {stts: [[5, 1000]], stss: [1], sizes, offsets: [48, 98, 105, 114, 154]}, null);
+      const mvhd = M.full("mvhd", 0, 0, M.u32(0), M.u32(0), M.u32(1000), M.u32(167), M.u32(0x10000), M.u16(0x100), M.zeros(10), M.MATRIX, M.zeros(24), M.u32(2));
+      const h = await read(whole(M.box("moov", mvhd, trak)));
+      eq([[...K.boxBytes(h.buf, h.entry.hvcC)], h.info.videoTracks[0].codec.slice(0, 4)], [[...hvcC], "hvc1"], "HEVC's settings");
+    });
