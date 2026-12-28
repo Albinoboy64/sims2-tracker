@@ -2,6 +2,19 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.92", ["Make for the game: an outfit's colours say the right part, so shorts aren't called the top half or shoes the bottom half. One colour over both says Top and bottom.",
+            "Make for the game: a made lipstick or eyeshadow's little square in Create-a-Sim is the game's nearest to your colour, not the one it was made from.",
+            "Studio, copying a video: a dancer someone passes in front of no longer flips upside down, and stands easily while they can't be seen instead of sliding slowly from one pose to another.",
+            "Studio, copying a video: the preview has Sits or stands for each person. Choose Sitting all through or Standing all through where Studio's guess is wrong.",
+            "Studio, photo Sims: skin tone and hair colour are right a little more often, children's most of all. A man with a beard can still come out a tone too dark: change it under Colours.",
+            "Studio, Scene: right-click a Sim for Do, a list of things to do with things: read the newspaper, eat a meal, paint, play the piano, drums or guitar, make a pot, use a telescope, run on a treadmill and more. Studio adds what's missing and plays the game's own animation.",
+            "Photo Sims: adding a photo from another angle no longer loses the first one. If that's happened to a Sim of yours, Add their photo again brings the other angles back too.",
+            "Photo Sims: a bottom found for them gives way to a full outfit after they've been saved and opened again. 8.91 said so, but it didn't.",
+            "Scene: a Sim with a copied dance, put on a seat, no longer dances standing inside it. The dance comes off and a message says so.",
+            "Heirs: marking one from the family tree, the table or a Sim's own page takes the place of that generation's heir. It used to leave two.",
+            "Search: three letters of a name no longer bring up tools and settings that only have them inside a word, and Esc closes the list without closing the page behind it.",
+            "Gone since 8.89, and not said then: the Find anything button (use the search box or Ctrl+K), Today's Worth a look (see Neighbourhood health), the ready-made view of Sims who died (see Graveyard), Faces' bigger view (double-click a face to see them in Scene), and the summary and list of heirs on the legacy picture."],
+    []],
   ["8.91", ["Search: the list shows over Today and a Sim's page, and Enter opens the first thing listed when no Sim matches.",
             "Heirs: a Sim who has died or left can be marked as heir again, and \"Make heir instead\" changes who it is.",
             "Legacy family: opened from its link in the tree, Back returns to the tree, and following a second family no longer asks.",
