@@ -94,7 +94,7 @@
   const selRecs = () => [...selSims().map(i => [simRec(i), i]), ...selItems().map(k => [S.scene.items[k], -1, k])].filter(([r]) => r && !r.locked);
   // the selection moved by (mx, my) on the floor
   function moveBy(mx, my) {
-    for (const i of selSims()) { const r = simRec(i); if (r.locked) continue; r.place.x += mx; r.place.y += my; if (r.seat) unseat(i); }
+    for (const i of selSims()) { const r = simRec(i); if (r.locked) continue; r.place.x += mx; r.place.y += my; if (r.seat) unseat(i, true); }
     for (const k of selItems()) {
       const r = S.scene.items[k]; if (r.locked) continue;
       r.place.x += mx; r.place.y += my;
@@ -202,11 +202,17 @@
   }
   // (the right-click menu) the same actions as the keys, for what's under the pointer or the empty floor
   let ctxSpot = null, ctxFrom = [0, 0, []];
-  function ctxClose() { const m = $("#scCtx"); if (m) { m.hidden = true; m.innerHTML = ""; } }
-  function ctxOpen(px, py) {
-    const m = $("#scCtx"); if (!m || S.playing) return;
-    const ref = hitAt(px, py), before = [...S.sel];
-    ctxFrom = [px, py, before];
+  function ctxClose() {
+    const m = $("#scCtx"), mine = m?.contains(document.activeElement);
+    if (m) { m.hidden = true; m.innerHTML = ""; }
+    if (mine) $("#scCv")?.focus({preventScroll: true});
+  }
+  // of: what it's for when it isn't what's under the pointer (the menu key, 1574): "s<n>", "i<n>", or "t<n>" on the lot
+  function ctxOpen(px, py, of = "") {
+    const m = $("#scCtx"); if (!m) return;
+    if (S.playing) return toast("Stop what's playing first, then open the menu.", false, 4000, {one: "ctx"});
+    const ref = of ? (of[0] === "t" ? null : of) : hitAt(px, py), before = [...S.sel];
+    ctxFrom = [px, py, before, of];
     if (ref && !S.sel.includes(ref)) { S.sel = [ref]; S.lotSel = null; sideAndTop(); }
     const it = (act2, label, keyName, off = false) => `<button type="button" class="sc-mi" role="menuitem" data-sc-edit="${act2}"${off ? " disabled" : ""}>${label}${keyName ? `<kbd>${keyName}</kbd>` : ""}</button>`;
     let html;
@@ -220,12 +226,29 @@
     } else {
       // (on a lot, the scene can be moved to the spot clicked, another floor too: a double-click did this before)
       ctxSpot = lotInfo() ? lotFloorAt(px, py) : null;
-      const n = lotThingAt(px, py);   // (E6: a sofa or bed on the lot itself, or anything there to look at)
+      const n = of ? +of.slice(1) : lotThingAt(px, py);   // (E6: a sofa or bed on the lot itself, or anything there to look at)
       html = (n != null ? ctxThingRows("t" + n, before) : "") + it("all", "Select all", "Ctrl+A") + it("add", "Add…", "") + it("fit", "Fit everyone in", "F") + (ctxSpot ? it("spot", "Move the scene here", "") : "");
     }
     ctxShow(html);
   }
-  function ctxBack() { const [px, py, before] = ctxFrom, now = S.sel; S.sel = before; ctxOpen(px, py); if (!S.sel.length) S.sel = now; }
+  function ctxBack() { const [px, py, before, of] = ctxFrom, now = S.sel; S.sel = before; ctxOpen(px, py, of); if (!S.sel.length) S.sel = now; }
+  // (1574) the menu key, or Shift+F10: for what's selected, where it's drawn, or what's in the middle of the picture
+  function ctxByKey() {
+    const cv = $("#scCv"), ref = S.sel[0] || (S.lotSel != null ? "t" + S.lotSel : ""), t = ref[0] === "t" && lotThing(S.lotSel);
+    const at = t ? S.room?.slot !== undefined && S.view?.project([t[4], t[5], t[6] + 0.5], S.room.slot) : null, b = ref && !t ? screenBox(ref) : null;
+    const [x, y] = b ? [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] : at ? [at.x, at.y] : [cv.clientWidth / 2, cv.clientHeight / 2];
+    ctxOpen(Math.max(0, Math.min(cv.clientWidth, x)), Math.max(0, Math.min(cv.clientHeight, y)), ref);
+  }
+  // the keys inside it: up and down its rows, right into a list, left back out
+  function ctxKey(e, t) {
+    const m = $("#scCtx"), rows = [...m.querySelectorAll("button:not([disabled])")], n = rows.indexOf(t.closest("button"));
+    const to = {ArrowDown: (n + 1) % rows.length, ArrowUp: (n + rows.length - 1) % rows.length, Home: 0, End: rows.length - 1}[e.key];
+    const go = e.key === "ArrowLeft" ? m.querySelector("[data-sc-ctx=back]") : e.key === "ArrowRight" && rows[n]?.querySelector("span + span[aria-hidden]") ? rows[n] : null;
+    if (to === undefined && !go) return false;
+    e.preventDefault();
+    if (go) go.click(); else rows[to]?.focus();
+    return true;
+  }
   function ctxShow(html) {
     const m = $("#scCtx"), [px, py] = ctxFrom; if (!m) return;
     m.innerHTML = html; m.hidden = false;

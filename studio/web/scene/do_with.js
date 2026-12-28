@@ -27,12 +27,14 @@
     if (!use || there) {
       await change(["items", "s" + i], async () => { if (use) sitIn(i, {...there, pk: key}); else { r.seat = null; r.stance = key; r.with = ""; a.pending = null; } await refresh(); await after(); });
       S.sel = ["s" + i]; draw(); sideAndTop();
-    } else if (lot) { await lotSit(i, lot[0], key); }
+    } else if (lot) await lotSit(i, lot[0], key, after);
     else {
       const add = (usesOf(a).adds || []).find(x => x[2] === use);
+      if (!add && !DOING_SEATS[use]) return toast("Your game has no piece of furniture for that.");   // (1534: nothing happened, and nothing said)
       await addAndSit(i, add ? "plant" : DOING_SEATS[use][0], key, add ? add[0] : "", after);
       S.sel = ["s" + i]; draw(); sideAndTop();
     }
+    if (use && act(i) === a && a.rec.stance === key) { showDoing(i); sideAndTop(); }
     if (act(i) === a && a.rec.stance === key && seatMoves(a)) playMove([i], "seat:" + key);
   }
   // (1572) A piece put where the Sim stands went through anyone beside them: the two go together to the nearest place
@@ -44,24 +46,31 @@
     return Math.max(...a) <= Math.min(...b) || Math.max(...b) <= Math.min(...a);
   }));
   function makeRoom(i, it, sl, ahead) {   // ahead: how far in front of the seat is theirs too
-    const r = simRec(i), z = r.place.z || 0, b = pieceBox(it.stage), f = [-Math.sin(sl[3] || 0), Math.cos(sl[3] || 0)];
+    const r = simRec(i), b = pieceBox(it.stage), f = [-Math.sin(sl[3] || 0), Math.cos(sl[3] || 0)];
     const mine = [[sl[0], sl[1]], [sl[0] + f[0] * ahead, sl[1] + f[1] * ahead]], here = {...it.rec.place};
     const box = [Math.min(b.x0, ...mine.map(p => p[0] - 0.3)), Math.min(b.y0, ...mine.map(p => p[1] - 0.3)), Math.max(b.x1, ...mine.map(p => p[0] + 0.3)), Math.max(b.y1, ...mine.map(p => p[1] + 0.3))];
-    const level = p => Math.abs((p.z || 0) - z) < 1.5;
-    const people = S.scene.sims.filter((x, j) => j !== i && !x.hidden && level(x.place)).map(x => turnedBox(x.place, [-0.25, -0.25, 0.25, 0.25]));
+    const by = roomBy(r.place, here, box, [i], it, S.items[r.seat?.item]);   // (1583: up from a hammock to a piano, the piano went through the hammock)
+    if (by) { it.rec.place.x += by[0]; it.rec.place.y += by[1]; r.place.x += by[0]; r.place.y += by[1]; }
+    else toast(`There's no clear place near ${who(i)} for it, so something's in the way. Drag it, or them.`, false, 8000, {one: "room"});
+  }
+  // how far to move a box (as it is at `here`) for it to be clear, from where somebody stands: [x, y], or null where nowhere is
+  // (left: the piece they're getting up from, if any, which is still there)
+  function roomBy(from, here, box, mine, it = null, left = null) {
+    const z = from.z || 0, level = p => Math.abs((p.z || 0) - z) < 1.5;
+    const people = S.scene.sims.filter((x, j) => !mine.includes(j) && !x.hidden && level(x.place)).map(x => turnedBox(x.place, [-0.25, -0.25, 0.25, 0.25]));
     const at = (dx, dy) => turnedBox({...here, x: here.x + dx, y: here.y + dy}, box), meets = (Q, all) => all.some(o => boxesMeet(Q, o));
-    if (!meets(at(0, 0), people)) return;
-    const others = S.items.filter(o => o !== it && o.stage && !o.rec.hidden && level(o.rec.place)).map(o => { const q = pieceBox(o.stage); return turnedBox(o.rec.place, [q.x0, q.y0, q.x1, q.y1]); });
-    const FAR = 4, solid = solidRound(r.place, FAR + Math.hypot(box[2] - box[0], box[3] - box[1]));
+    const boxOf = o => { const q = pieceBox(o.stage); return turnedBox(o.rec.place, [q.x0, q.y0, q.x1, q.y1]); }, there = o => o !== it && o?.stage && !o.rec.hidden && level(o.rec.place);
+    if (!meets(at(0, 0), people) && !(there(left) && meets(at(0, 0), [boxOf(left)]))) return [0, 0];
+    const others = S.items.filter(there).map(boxOf);
+    const FAR = 4, solid = solidRound(from, FAR + Math.hypot(box[2] - box[0], box[3] - box[1]));
     for (let d = 0.4; d <= FAR; d += 0.4) for (let k = 0; k < 16; k++) {
       const dx = d * Math.cos(k * Math.PI / 8), dy = d * Math.sin(k * Math.PI / 8), Q = at(dx, dy);
       if (meets(Q, people) || meets(Q, others)) continue;
-      if (solid([r.place.x, r.place.y], [r.place.x + dx, r.place.y + dy], true)) continue;   // (the same side of any wall; round a table is fine)
+      if (solid([from.x, from.y], [from.x + dx, from.y + dy], true)) continue;   // (the same side of any wall; round a table is fine)
       if ([[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]].some(([m, n]) => solid(Q[m], Q[n]))) continue;   // (its sides, and across it)
-      it.rec.place.x += dx; it.rec.place.y += dy; r.place.x += dx; r.place.y += dy;
-      return;
+      return [dx, dy];
     }
-    toast(`There's no clear place near ${who(i)} for it, so somebody's in the way. Drag it, or them.`, false, 8000, {one: "room"});
+    return null;
   }
   // whether anything of the lot, or of the room, is met between two spots, at knee or waist height; read for one place and how far round it
   function solidRound(p, far) {
@@ -91,7 +100,7 @@
     const eat = Object.entries(it.stage.points || {}).filter(([n]) => /^slot_table_eat_/.test(n)).map(([, v]) => v)[0] || [mid[0], b.y0 + 0.2];
     const ex = (eat[0] - mid[0]) / (b.x1 - b.x0), ey = (eat[1] - mid[1]) / (b.y1 - b.y0), side = Math.abs(ex) > Math.abs(ey) ? [Math.sign(ex), 0] : [0, Math.sign(ey)];   // (the edge that place is at)
     const t = Math.atan2(-c, s) - Math.atan2(side[1], side[0]);   // (that edge faces them: they face [-s, c])
-    Object.assign(it.rec.place, {x: at[0] - (Math.cos(t) * eat[0] - Math.sin(t) * eat[1]), y: at[1] - (Math.sin(t) * eat[0] + Math.cos(t) * eat[1]), turn: t});
+    Object.assign(it.rec.place, {x: at[0] - (Math.cos(t) * eat[0] - Math.sin(t) * eat[1]), y: at[1] - (Math.sin(t) * eat[0] + Math.cos(t) * eat[1]), turn: t}); putUp(it.rec, q.z);
     await refresh();
   }
 

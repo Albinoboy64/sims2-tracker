@@ -64,10 +64,10 @@ STATION_WITH = {"easel": ("easelpainting", "o-easel-paintingpose", "slot_easel_p
 STATION_PART = {"pottery": ("potterywheel_tslocator_gmdc", "clay", "potterywheel_clay")}
 # a piece whose cloth is cut out by its picture (a hammock's ropes): its pixels under the material's limit are left out
 STATION_CUT = {"hammock": ("fabric", 127)}
-# the pieces Scene can add for a Sim to use at once, one of each: [model, its name on the list, what it's used as]
-STATION_ADDS = [["easel", "An easel", "easel"], ["pianogrand", "A grand piano", "piano"], ["musicdrumkit", "A drum kit", "drums"],
+# the pieces Scene can add for a Sim to use at once, one of each (the first the game has: 1534, only a pack has the grand piano): [model, its name on the list, what it's used as]
+STATION_ADDS = [["easel", "An easel", "easel"], ["pianogrand", "A grand piano", "piano"], ["pianouprightsaloon", "An upright piano", "piano"], ["musicdrumkit", "A drum kit", "drums"],
                 ["exercisebike", "An exercise bike", "bike"], ["exercisetreadmill", "A treadmill", "treadmill"],
-                ["punchingbag", "A punch bag", "punchbag"], ["telescopecheap", "A telescope", "telescope"], ["djbooth", "A DJ booth", "decks"],
+                ["punchingbag", "A punch bag", "punchbag"], ["telescopecheap", "A telescope", "telescope"], ["telescopeexpensive", "A telescope", "telescope"], ["djbooth", "A DJ booth", "decks"],
                 ["potterywheel", "A pottery wheel", "pottery"], ["tropicalhammock", "A hammock", "hammock"]]
 
 
@@ -261,9 +261,12 @@ def doings(planner, age, sex):
     if age in (0, 5):   # (nothing here is a toddler's or a baby's)
         return {"does": [], "plays": [], "adds": []}
     uses = {u for _, _, u in uses_for(planner, age, sex)}
-    cres = planner._objects()["cres"]
+    cres, adds = planner._objects()["cres"], {}
+    for a in STATION_ADDS:
+        if a[2] in uses and a[0] + "_cres" in cres:
+            adds.setdefault(a[2], a)
     return {"does": [list(d) for d in DOES], "plays": [list(p) for p in HOLD_PLAYS if hold_pose(planner, age, sex, p[0], p[1])],
-            "adds": [a for a in STATION_ADDS if a[2] in uses and a[0] + "_cres" in cres]}
+            "adds": list(adds.values())}
 
 
 def clip_events(d):

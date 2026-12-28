@@ -7,7 +7,24 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 8.93 (28 Dec 2026).
+Everything before these went out in 8.91 to 8.93 (28 Dec 2026).
+
+- "Scene: Do works at a piano, telescope or other piece from more packs, and brings a piece the walls or furniture hide into view."
+- "Scene: a Sim put on a chair, sofa or bed of a house's own sits at its height. On raised floors they sank through."
+- "Scene: a meal at a house's own table no longer adds a second table through it, and a piano comes down beside a hammock they get up from, not in it."
+- "Scene: a copied dance taken off for Do or a seat is taken off alone. Other movements they had stay."
+- "Scene: after a hug, two Sims stand a little apart instead of inside each other, and one lifted from a seat goes to a clear spot."
+- "Scene: the right-click menu opens from the keyboard too, with Shift+F10 or the menu key. The arrow keys move through it."
+- "Going back to 8.91 or older: a Sim doing something from Do just stands there. Don't save over the scene in the old version."
+- "Copying a video: real flips and kicked handstands stay in. The check for dancers who seem to turn upside down took some out."
+- "Copying a video: who copies whom, and Sits or stands, are remembered when you open the same clip again."
+- "Copying a video: the preview says when someone was half hidden, so how they lean is a guess."
+- "Photo Sims: unticking the photos, or taking one away, deletes the tracker's copies too, unless another Sim uses them."
+- "Photo Sims: a sixth photo is no longer left out without a word."
+- "Photo Sims: a grey-haired elder is no longer read as blond so often. Say they're an elder first."
+- "Make for the game: a lipstick or eyeshadow starts off named by its new colour, not the one it was made from."
+- "Make for the game: a green or purple eyeshadow's square in Create-a-Sim is now green or purple, and an outfit in one colour is split into its top and bottom."
+- "Heirs: marking one takes the place of a brother or sister's mark in any family, not only the legacy family you follow."
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
@@ -60,8 +77,8 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
   under them unchanged and grey on an elder. Not tried: the two whose hat and hair share picture space (tfhairhatcapup, afhairhattourguide without a style of its own).
 - **A colour for each garment** (1285): a woman's tank top, shorts and shoes took the colours given to the parts as they're named now.
 - **A made make-up's little square** (1284): **not right for every colour.** Lips made green and eyelids made orange were right on the face, but both squares were the same gold brown. `makeup.SQUARES` has no
-  green, yellow or purple from the base game: seven of its eyeshadows (mint, light mint, purple, yellow, burgundy, light grey, silver glitter) have no catalogue entry `src.catalogue` finds, though the game
-  shows their squares, so they were never measured (1581). Orange is likely for the same reason: the nearest orange squares belong to a pack.
+  green, yellow or purple from the base game: seven of its eyeshadows (mint, light mint, purple, yellow, burgundy, light grey, silver glitter) have an older form of catalogue entry, which `src.catalogue` did not read until 28 Dec (1581, mended), though the game
+  shows their squares, so they were never measured. Green is a green square now. Orange stays umber brown on a base-game item: the orange squares belong to a pack.
 
 ## Hats, Downloads colours and a big house on the Legacy copy, 27 Dec 2026 (for the release after 8.86)
 

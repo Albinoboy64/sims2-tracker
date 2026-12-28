@@ -5,6 +5,8 @@
   const SEAT_KEYS = {sofa: "sit", loveseat: "sit", armchair: "sit", diningchair: "dine", doublebed: "bed", singlebed: "bed", crib: "crib", hottub: "tub",
     easel: "easel", piano: "piano", drums: "drums", bike: "bike", treadmill: "treadmill", punchbag: "punchbag", telescope: "telescope", decks: "decks", pottery: "pottery", hammock: "hammock"};
   const SITS = new Set(["sit", "dine", "bed", "crib", "tub"]);   // (E8: the rest are pieces to do something at, in the Do list)
+  const OFF_FEET = new Set([...SITS, "hammock", "piano", "drums", "bike", "pottery"]);   // (1532: seated or lying at these too; at an easel they stand)
+  const LIES = new Set(["bed", "crib", "hammock"]);
   const theThing = s => { const t = String(s || "piece"); return "the " + (/^[A-Z]{2}/.test(t) ? t : t[0].toLowerCase() + t.slice(1)); };
   const waysOf = a => [...(isKid(a) ? [] : a?.stage?.object_poses || []), ...usesOf(a)];
   // the way they'd use a kind of seat: the one they have now if it suits, else the first their age has
@@ -32,7 +34,7 @@
   function sitIn(i, s) {
     const r = simRec(i);
     r.seat = {item: s.item, slot: s.slot}; r.stance = s.pk; r.with = ""; act(i).pending = null;
-    seatPlace(i); moveOff(i);
+    seatPlace(i, true); moveOff(i);
   }
   async function sitOn(i, k, at = null) {
     if (!sitAble(i)) return;
@@ -88,12 +90,43 @@
     const p = simRec(i).place;
     cam().pan = [p.x, p.y];
   }
+  // (1573) who's just been put to something, in view: an easel or a piano was between them and the camera, or they'd gone to another room.
+  // On a lot clearWay turns for them, past the walls too; with none, the first way round (then from higher up) that no piece is in
+  function showDoing(i) {
+    const a = act(i);
+    if (!S.view || a?.slot === undefined || simRec(i).hidden) return;
+    draw(); bringIn(i, 120);
+    if (lotInfo()) {
+      clearWay([a], [30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180]);
+      if (wayNote) frontOver();
+      return;
+    }
+    const {yaw, pitch} = cam(), items = shownItems().filter(it => it.slot !== undefined).map(it => [it, lotSolid(it.stage)]);
+    const clear = () => {
+      draw();
+      const k = S.view.camera, ct = Math.cos(k.tilt), O = [k.cx + k.px + k.dist * ct * Math.sin(k.yaw), k.py + k.dist * ct * Math.cos(k.yaw), k.cz - k.dist * Math.sin(k.tilt)];
+      return ["head", "spine2"].map(b => worldOf(a, b)).filter(Boolean).every(p => {
+        const far = 1 - 0.1 / Math.hypot(...M.sub(p, O));
+        return !items.some(([it, parts]) => {
+          const q = it.rec.place, c = Math.cos(q.turn || 0), s = Math.sin(q.turn || 0), into = w => { const x = w[0] - q.x, y = w[1] - q.y; return [c * x + s * y, -s * x + c * y, w[2] - (q.z || 0)]; };
+          const o = into(O), d = M.sub(into(p), o);
+          return parts.some(([, v]) => { for (let n = 0; n < v.length; n += 9) { const t = triAt(o, d, v, n); if (t !== null && t > 0 && t < far) return true; } return false; });
+        });
+      });
+    };
+    if (clear()) return;
+    for (const down of [Math.max(pitch, 0), 25, 45]) for (const turn of [30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180]) {
+      viewTo(yaw + turn * deg, down);
+      if (clear()) return;
+    }
+    viewTo(yaw, pitch); draw();
+  }
   // Front, and over the top of a chair or a table that hides them from it (1405); as Front is where no height shows them
   function frontOver() {
     for (const down of [0, 20, 35, 50]) { viewOf("front", down); if (!wayNote) return; }
     viewOf("front");
   }
-  async function lotSit(i, n, pk = "") {
+  async function lotSit(i, n, pk = "", then = null) {
     const t = lotThing(n);
     if (!t || !sitAble(i)) return;
     const was = {...simRec(i).place};
@@ -104,6 +137,7 @@
       const s = seatOn(i, S.items.indexOf(it));
       if (s) { sitIn(i, pk ? {...s, pk} : s); ok = true; }
       await refresh();
+      if (ok && then) await then();
     });
     S.lotSel = null; S.sel = ["s" + i];
     // (1405) a seat across the house is seen from its front, past any wall: they could be behind one, with nothing said
@@ -223,8 +257,8 @@
     const order = [...new Set([...before.filter(x => x[0] === "s").map(x => +x.slice(1)), ...S.scene.sims.map((_, i) => i)])].filter(i => act(i)?.stage && !simRec(i).hidden && !simRec(i).locked);
     const sit = use ? order.filter(i => sitAble(i) && wayOn(i, use) && (lot || (simRec(i).seat?.item !== n && freeSeats(i, n).length))).slice(0, 4) : [];
     const look = order.filter(i => !isPet(act(i))).slice(0, before.some(x => x[0] === "s") ? 1 : 2);
-    const lies = use === "bed" || use === "crib" || use === "hammock";
-    return sit.map(i => ctxRow(`here:${i}`, SITS.has(use) || lies ? `${lies ? "Lay" : "Sit"} ${who(i)} here` : `Put ${who(i)} to use it`)).join("") + look.map(i => ctxRow(`see:${i}`, `${who(i)} looks at it`)).join("")
+    const lies = LIES.has(use);
+    return sit.map(i => ctxRow(`here:${i}`, SITS.has(use) || lies ? `${lies ? "Lay" : "Sit"} ${who(i)} here` : `Have ${who(i)} use it`)).join("") + look.map(i => ctxRow(`see:${i}`, `${who(i)} looks at it`)).join("")
       + (sit.length || look.length ? `<div class="sc-mi-sep" role="separator"></div>` : "");
   }
   const ctxList = (title, rows) => ctxRow("back", `‹ ${title}`) + `<div class="sc-mi-sep" role="separator"></div><div class="sc-ctxlist">${rows || `<p class="hint">Nothing here yet.</p>`}</div>`;
@@ -286,9 +320,12 @@
   // (1492) and the other way round: put on a seat with one made on their feet, it comes off, and says so (it played standing inside the sofa)
   function moveOff(i) {
     const r = simRec(i), a = act(i), use = S.items[r.seat?.item]?.use;
-    if (!a?.sk || !(SITS.has(use) || use === "hammock") || !copiedMoves(r).some(m => standsIn(a, m))) return;
-    MOTION_REPORTS.delete(r.guid || ""); r.motion = null; delete r.more; a.shown = null;
-    toast(`${who(i)}'s copied movement is done standing, so it's off now they're seated. Undo puts it back.`, false, 10000, {one: "seated"});
+    if (!a?.sk || !OFF_FEET.has(use)) return;
+    const all = copiedMoves(r), stay = all.filter(m => !standsIn(a, m)), n = all.length - stay.length;   // (1513: only those done standing)
+    if (!n) return;
+    MOTION_REPORTS.delete(r.guid || ""); r.motion = stay[0] || null; delete r.more; a.shown = null;
+    if (stay.length > 1) r.more = stay.slice(1);
+    toast(`${n > 1 ? `${n} of ${who(i)}'s copied movements are done standing, so they're` : `${stay.length ? "One of " : ""}${who(i)}'s copied movement${stay.length ? "s" : ""} is done standing, so it's`} off now they're ${LIES.has(use) ? "lying down" : "seated"}. Undo puts ${n > 1 ? "them" : "it"} back.`, false, 10000, {one: "seated"});
   }
   async function standUp(i) {
     await change(["s" + i], async () => { offSeat(i); await refresh(); });
@@ -305,7 +342,7 @@
     if (!use) return "";
     const able = S.scene.sims.map((_, i) => i).filter(i => sitAble(i) && wayOn(i, use) && (lot || (simRec(i).seat?.item !== k && freeSeats(i, k).length))).slice(0, 6);
     if (!able.length) return S.scene.sims.length ? "" : `<p class="hint">Add a Sim to put them on it.</p>`;
-    return `<div class="sc-field"><span>${use === "bed" || use === "crib" || use === "hammock" ? "Lay here" : SITS.has(use) ? "Sit here" : "Put to use it"}</span><div class="sc-tools">${able.map(i => `<button type="button" class="btn small" data-sc-sithere="${i}|${k}"${S.playing ? " disabled" : ""}>${esc(who(i))}</button>`).join("")}</div></div>`;
+    return `<div class="sc-field"><span>${LIES.has(use) ? "Lay here" : SITS.has(use) ? "Sit here" : "Use it"}</span><div class="sc-tools">${able.map(i => `<button type="button" class="btn small" data-sc-sithere="${i}|${k}"${S.playing ? " disabled" : ""}>${esc(who(i))}</button>`).join("")}</div></div>`;
   }
   // (E7) the game's loop of the way they're sitting or lying: seen here, kept at a moment, or put on the timeline
   const seatMoves = a => /^(o|u)-/.test(a?.rec.stance || "") && !isKid(a) && !isPet(a);

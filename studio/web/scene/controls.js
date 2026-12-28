@@ -7,7 +7,7 @@
     let was2 = null;
     const pinch = () => { const [a, b] = [...touches.values()]; return {mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1}; };
     cv.style.touchAction = "none";
-    cv.oncontextmenu = e => e.preventDefault();
+    for (const x of [cv, $("#scCtx")]) if (x) x.oncontextmenu = e => e.preventDefault();
     cv.onpointerdown = e => {
       try { cv.setPointerCapture(e.pointerId); } catch {}
       cv.focus({preventScroll: true});
@@ -118,7 +118,7 @@
     if (!anchor) return;
     const side = -2 * dx / cv.clientWidth * anchor.depth / c.s, away = 2 * -dy / cv.clientHeight * anchor.depth / c.s;
     const mx = side * cy + away * sy, my = -side * sy + away * cy;
-    for (const i of selSims()) { const r = simRec(i); if (r.locked) continue; r.place.x += mx; r.place.y += my; if (r.seat) unseat(i); }
+    for (const i of selSims()) { const r = simRec(i); if (r.locked) continue; r.place.x += mx; r.place.y += my; if (r.seat) unseat(i, true); }
     for (const k of selItems()) {
       const r = S.scene.items[k]; if (r.locked) continue;
       r.place.x += mx; r.place.y += my;
@@ -127,8 +127,10 @@
   }
   // (8.37) a Sim moved or turned off their seat stands up there, as choosing Not on furniture has them do (they kept
   // the seat's body pose, sitting on nothing); the drawing is fetched again once the drag or turn ends
-  function unseat(i) {
-    const r = simRec(i);
+  // (moved: dragged off a chair of the lot's own they go back to the scene's floor, as the floor there may not be the chair's)
+  function unseat(i, moved = false) {
+    const r = simRec(i), it = S.items[r.seat?.item];
+    if (moved && it && /^lot_/.test(it.rec.model || "") && Math.abs((r.place.z || 0) - pieceUp(it)) < 0.002) putUp(r, it.rec.place.z);
     r.seat = null; r.stance = ""; r.with = ""; act(i).pending = null;
     if (dragStep) dragStep.reload = true;
   }
@@ -363,7 +365,7 @@
         await change(["s" + i], async () => {
           const r = simRec(i);
           if (!t.value) { r.seat = null; r.stance = ""; r.place.y = 0; }
-          else { const [k, pk, sl] = t.value.split("|"); r.seat = {item: +k, slot: +sl}; r.stance = pk; seatPlace(i); moveOff(i); }
+          else { const [k, pk, sl] = t.value.split("|"); r.seat = {item: +k, slot: +sl}; r.stance = pk; seatPlace(i, true); moveOff(i); }
           r.with = ""; act(i).pending = null;
           await refresh();
         });
@@ -660,7 +662,7 @@
       ["Esc", "Close a box or menu, then clear the selection. Twice more closes Scene"], ["?", "This list"],
       ["", "The mouse"], ["Click", "Select what's under the pointer"], ["Ctrl+click", "Add to or take from the selection"],
       ["Drag", "Move what's selected (Select), or look round from empty floor"], ["Ctrl+drag on empty floor", "Select everything inside a box"],
-      ["Right-drag or middle-drag", "Slide the view"], ["Right-click", "A menu of what you can do here: sit, hold, look at, change outfit"], ["Wheel", "Zoom"],
+      ["Right-drag or middle-drag", "Slide the view"], ["Right-click, the menu key or Shift+F10", "A menu of what you can do here: sit, hold, look at, change outfit"], ["Wheel", "Zoom"],
       ["Drag a Sim onto a seat", "They sit down (Alt as you let go: they stand there)"], ["Alt while dragging", "Move freely, off the tiles of a lot or room"], ["Double-click", "Centre on a Sim or piece"],
       ["", "What's selected (Select)"], ["Arrow keys", "Nudge it (Shift: finer)"], ["R", "Turn it 45° (Shift: 5°)"],
       ["Page Up and Page Down", "Raise and lower it (Shift: finer)"], ["Ctrl+D", "Copy the furniture selected"], ["Ctrl+A", "Select everything"],
@@ -741,6 +743,8 @@
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey || inForm) return;
+    if (t.closest?.("#scCtx") && ctxKey(e, t)) return;
+    if (t.id === "scCv" && S.view && (e.key === "ContextMenu" || e.key === "F10" && e.shiftKey)) { e.preventDefault(); return ctxByKey(); }   // (1574)
     if (t.dataset?.scTab && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) {   // (the tabs, as tabs work: the arrow keys, Home and End move between them)
       const all = [...document.querySelectorAll("[data-sc-tab]")], n = all.indexOf(t);
       const next = e.key === "Home" ? all[0] : e.key === "End" ? all.at(-1) : all[(n + (e.key === "ArrowRight" ? 1 : all.length - 1)) % all.length];

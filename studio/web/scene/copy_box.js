@@ -476,6 +476,25 @@
           .filter(m => { const key = m.t + "|" + m.who; if (seen.has(key)) return false; seen.add(key); return !pins.some(p => p.who === m.who && Math.abs(p.t - m.t) < 0.3) && !blank(m.t); }).slice(0, 12);
       };
       const cutsIn = () => [...(frames?.cuts || [])].filter(c => c > 0 && c < (tracks?.[0]?.f.length || 0)).sort((x, y) => x - y);
+      // (1535, 1576) who sits or stands, and who copies whom, as the player last chose for this clip: they were forgotten when the people were found again
+      const simTag = j => { const r = simRec(j); return r ? `${r.guid}@${r.age || ""}` : ""; };
+      const keepChoices = () => {
+        if (isPhoto || !tracks?.length) return;
+        const who = new Map([...box.querySelectorAll("[data-mv-who]")].map(s2 => [+s2.dataset.mvWho, s2.value === "" ? "" : simTag(+s2.value)]));
+        MV.chosen = {clip: clipKey(), by: simTag(i), at: whereabouts(tracks, f => from + f * step), sits: tracks.map(t => sits.get(t) || ""), who: tracks.map((_, k) => who.get(k))};
+      };
+      // the same again for the people found now: their sitting, and (returned) the Sims, where the box is open for the same one
+      const lastChoices = () => {
+        const c = MV.chosen;
+        if (isPhoto || c?.clip !== clipKey()) return null;
+        const slot = sameOnes(whereabouts(tracks, f => from + f * step), c.at), gave = new Map(), all = people().map(([j]) => j);
+        for (const [z, a] of slot) {
+          if (c.sits[a]) sits.set(tracks[z], c.sits[a]);
+          const j = c.who[a] === "" ? -1 : c.who[a] ? all.find(q => simTag(q) === c.who[a]) : undefined;
+          if (c.by === simTag(i) && j !== undefined) gave.set(z, j);
+        }
+        return gave.size ? gave : null;
+      };
       // got: the frames looked through; given: the people already told apart (the capture helper's one, or as they were
       // left). True when there's someone to show
       const showPeople = (got, n, given = null, gave = null) => {
@@ -498,9 +517,10 @@
         if (!tracks.length) { said(isPhoto ? "No one was found in the photo. It may be too dark, out of focus or too far away. Try one where a whole person shows clearly."
           : NO_ONE); tracks = null; return false; }
         C.orbit = C.orbitGuess = !helper && !isPhoto && (() => { try { return orbitLikely(frames, tracks[0].f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(tracks[0]), true, false, true)); } catch { return false; } })();
+        gave ||= lastChoices();
         const who = people(), unsure = helper ? [] : unsureMoments(), leadK = Math.max(0, tracks.findIndex(t => t.pick !== undefined));   // (0.52: the first person picked gets this Sim)
         // (the Sim it was opened for to the first person; the others to who's left, in order)
-        const rest = who.map(([j]) => j).filter(j => j !== i), give = tracks.map((_, k) => gave?.has(k) ? (who.some(([j]) => j === gave.get(k)) ? gave.get(k) : -1) : k === leadK && who.some(([j]) => j === i) ? i : rest.shift() ?? -1);
+        const taken = [...gave?.values() || []], rest = who.map(([j]) => j).filter(j => j !== i && !taken.includes(j)), give = tracks.map((_, k) => gave?.has(k) ? (who.some(([j]) => j === gave.get(k)) ? gave.get(k) : -1) : k === leadK && !taken.includes(i) && who.some(([j]) => j === i) ? i : rest.shift() ?? -1);
         const row = k => { const tr = tracks[k]; return `<label class="sc-cp-who"><b style="background:${PERSON_COLOURS[k % PERSON_COLOURS.length]}" aria-hidden="true">${k + 1}</b><span>Person ${k + 1}${tr.pick !== undefined ? " (picked)" : ""}${isPhoto ? "" : `<small data-mv-seen="${k}">${thereWords(tr)}</small>`}</span>`
           + `<select data-mv-who="${k}"><option value="">Not used</option>${who.map(([j, a]) => `<option value="${j}"${j === give[k] ? " selected" : ""}>${esc(a.rec.name || "A Sim")}</option>`).join("")}</select></label>`; };
         const all = tracks.map((_, k) => k), brief = k => !isPhoto && tracks[k].seen < 0.5 && tracks[k].pick === undefined && give[k] < 0, main = all.filter(k => !brief(k)), few = main.length ? all.filter(brief) : [];
@@ -517,7 +537,7 @@
         $b("#scMvClick").textContent = tracks.length > 1 ? `Click someone on the ${isPhoto ? "photo" : "video"} to give them to ${act(i)?.sim?.first || "this Sim"}.` : "";
         for (const [id, k] of [["#scMvHands", "hands"], ["#scMvFace", "face"], ["#scMvLight", "light"]]) { const el = $b(id); if (el) el.onchange = () => { C[k] = el.checked; takes(); }; }
         if ($b("#scMvFeet")) $b("#scMvFeet").onchange = e => { fixAll = {...fixAll, carry: e.target.checked}; };
-        box.querySelectorAll("[data-mv-who]").forEach(s2 => { s2.onchange = takes; });
+        box.querySelectorAll("[data-mv-who]").forEach(s2 => { s2.onchange = () => { takes(); keepChoices(); }; });
         const un = $b("#scMvUnsure");
         if (un) un.onclick = () => { go(1); startPick(v, "unsure", unsure.map(m => m.t), unsure.map(m => m.who)); toast("Click them at each moment, then Find the people again."); };
         const nc = $b("#scMvNextCut");
@@ -693,7 +713,7 @@
         const after = $b("#scMvAfter"), startsAt = () => { $b("#scMvStartAt").closest("label").hidden = !!after?.value; };   // (after what they have, it starts where that ends)
         if (after) after.onchange = startsAt;
         startsAt();
-        box.querySelectorAll("[data-sits]").forEach(s2 => { s2.onchange = () => { sits.set(tracks[+s2.dataset.sits], s2.value); again(); }; });
+        box.querySelectorAll("[data-sits]").forEach(s2 => { s2.onchange = () => { sits.set(tracks[+s2.dataset.sits], s2.value); keepChoices(); again(); }; });
         $b("#scMvOrbit").onchange = e => { C.orbit = !!e.target.value; again(); };
         work(n).then(ok => { if (ok && at === 3 && !stillMotion()) player?.play(true); });
       };
@@ -748,7 +768,8 @@
           const b = picks.map(([, j], q) => fixMetrics(act(j), A[q])), x = picks.map(([, j], q) => fixMetrics(act(j), now[q])), seen = Math.min(...picks.map(([k]) => tracks[k].seen)), many = picks.length > 1;
           const followed = `The dancer${many ? "s were" : " was"} followed ${seen >= 0.97 ? "all the way through" : seen >= 0.85 ? "nearly all the way through" : `for ${Math.round(seen * 100)}% of it, and the rest is filled in`}.`;
           const dim = !isPhoto && picks.some(([k]) => { const f = looked.get(tracks[k]).track.f; return hardToSee({...tracks[k], seen: f.filter(Boolean).length / f.length, clear: clearly({f})}); });   // (902)
-          $b("#scCpSay").innerHTML = hintMore(esc([followed, ...(dim ? [`${many ? "Someone" : "The dancer"} was hard to make out most of the time, so this copy may be wrong.`] : []), ...fixWords(names(), b, x, picks.every(([, j]) => fixFor(j).smooth === "strong"), picks.map(([, j]) => fixFor(j)))].join(" ")),
+          $b("#scCpSay").innerHTML = hintMore(esc([followed, ...(dim ? [`${many ? "Someone" : "The dancer"} was hard to make out most of the time, so this copy may be wrong.`] : []),
+            ...(!isPhoto && !dim && seen < 0.7 ? ["Where someone is half hidden, how they lean is a guess."] : []), ...fixWords(names(), b, x, picks.every(([, j]) => fixFor(j).smooth === "strong"), picks.map(([, j]) => fixFor(j)))].join(" ")),
             picks.map((_, q) => (many ? `<b>${esc(names()[q])}:</b> ` : "") + esc(`${reports[q] ? `${reportHead(reports[q])} ${reportLine(reports[q], S.scene.free, false)} ` : ""}${fixFigures(b[q], x[q])}`)).join("</p><p>"));
           return true;
         } catch (e) {
@@ -900,7 +921,7 @@
         if (best < 0) return;
         e.preventDefault();
         body.querySelectorAll("[data-mv-who]").forEach(sel => { if (+sel.dataset.mvWho === best) sel.value = String(i); else if (sel.value === String(i)) sel.value = ""; });
-        takes();
+        takes(); keepChoices();
         toast(`Person ${best + 1} chosen for ${act(i)?.sim?.first || "this Sim"}.`);
       });
       // a photo's poses: each chosen Sim takes the pose of the person given to them

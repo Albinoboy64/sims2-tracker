@@ -895,6 +895,9 @@
       eq([spun(45, f => f >= 15 && f < 30 ? 24 * (f - 15) : 0), spun(60, f => f < 10 ? 0 : f < 18 ? 22 * (f - 9) : f === 25 ? 0 : f < 45 ? 180 : Math.max(0, 180 - 22 * (f - 45))),
           spun(45, f => [0, f < 10 ? 0 : f < 15 ? 27 * (f - 9) : f < 22 ? 135 : Math.max(0, 135 - 27 * (f - 22))]), spun(45, f => f < 10 ? 180 : 0), spun(45, f => f >= 10 && f < 40 ? 180 : 0), spun(90, f => f % 15 < 6 ? 180 : 0)],
          [[], [], [], [0, 9, 10], [], []], "a cartwheel, a handstand with one frame misread, a bow, a wrong start, one that lasts, and one who keeps doing it");
+      // (1531) real ones faster than that are passed through: a flip at 640 degrees a second, a handstand kicked up in a fifth of a second and held for half, a very quick bow
+      eq([spun(45, f => f >= 15 && f < 24 ? 43 * (f - 14) % 360 : 0), spun(45, f => f < 10 ? 0 : f < 13 ? 60 * (f - 9) : f < 21 ? 180 : Math.max(0, 180 - 60 * (f - 20))),
+          spun(45, f => [0, f < 10 ? 0 : f < 13 ? 47 * (f - 9) : f < 16 ? 141 : Math.max(0, 141 - 47 * (f - 15))])], [[], [], []], "a fast flip, a kicked handstand and a quick deep bow stay");
       // (28 Dec) out of sight for a while in the middle: upright and turned the short way between, arms and legs that come back elsewhere out of view; where they come back as they were, they stay
       const bowed = (th, a) => person(th).map(([x, y, z, v], i) => i < 23 ? [x, y * Math.cos(a) - (a && i > 12 ? 0.4 : 0), z + y * Math.sin(a), v] : [x + (a && i > 24 ? 0.3 : 0), y, z, v]);
       const hid = (A, B, n) => StudioScene.cleanTrack({metric: true, cuts: new Set(), f: Array.from({length: 60}, (_, f) => f < 12 ? {w: A} : f < 12 + n ? null : {w: B})});
@@ -1500,9 +1503,15 @@
       eq((await guess(-0.5, [0, 0.5, 0.05, 0.48], black)).tone, 3, "two tones that score nearly the same: the one between them");
       const hairs = [black, [0.2, 0.8, -0.2, -0.2], [0.1, 0.2, 0.9, -0.4], [0.1, 0.3, 0, 0.9]];
       eq((await Promise.all(hairs.map(h => guess(-0.5, sure(2), h)))).map(g => [g.dark, g.grey, g.light]), [["black", false, false], ["brown", false, false], ["brown", true, false], ["brown", false, true]], "black, brown, grey and light hair");
+      eq([(await guess(-0.5, sure(2), [0.1, 0.5, 0.55, 0.5])).greyer, (await guess(-0.5, sure(2), [0.1, 0.5, 0.5, 0.55])).greyer], [true, false], "(1578) greyer than blond, for a Sim made an elder");
       eq([(await guess(-0.5, sure(2), [0.53, 0.5, 0, 0])).dark, (await guess(-0.5, sure(2), [0.58, 0.5, 0, 0])).dark], ["brown", "black"], "(1298) only just blacker than brown is brown");
       eq((await guess(-0.5, sure(2), [0.1, 0.5, 0.55, 0])).grey, false, "only just greyer than brown isn't grey");
       eq(await guess(0.4, sure(2), black), {drawn: true}, "a picture of a Sim is left to the pixels");
+      // (1537) and on made-up numbers that owe nothing to its weights, the answers it gave when it was measured on the portraits (28 Dec
+      // 2026): weights changed by accident give others. A new fit changes these on purpose, after the outside check is run again
+      const noise = s => { let x = s * 7919; const f = Array.from({length: R.drawn.w[0].length}, () => { x = x * 16807 % 2147483647; return (x / 2147483647 - 0.5) * 0.6; }); return [f, f]; };
+      const plain = async s => { const g = await SS.wholeGuess(null, null, labs, noise(s)); return g.drawn ? "drawn" : [g.tone, g.dark, g.grey && "grey", g.light && "light"].filter(Boolean).join(" "); };
+      eq(await Promise.all([1, 3, 4, 7, 12, 43, 48, 58, 94].map(plain)), ["1 black light", "2 brown", "drawn", "1 brown", "4 black", "3 black grey", "1 brown light", "3 brown", "4 black grey"], "the rule as it was measured");
       // (1296) and what it can't judge is left to the pixels on purpose
       eq(await guess(-0.5, [-0.2, -0.25, -0.3, -0.5], black), {unsure: true}, "no tone fits");
       const good = feats(-0.5, sure(2), black), refused = async (f, l = labs) => { try { await SS.wholeGuess(null, null, l, f); return false; } catch (e) { return /aren't as the colour rule expects/.test(e.message); } };
@@ -2726,6 +2735,20 @@
       await until(() => StudioMaker.state.plan && StudioMaker.state.pics && q("#mkTools .mk-sect"), "the editor");
     };
     const k37Item = [{key: "w1", label: "Blue wallpaper", who: "", file: "", what: "wall"}];
+    await check("(1580) a made lipstick is named by its new colour, until the player names it", async () => {
+      const face = {textures: [{label: "lips", size: [64, 64], tids: [], own: "#c02020"}], sizes: [[64, 64]], what: "lipstick", ages: ["Adult"], sex: "f", tested: true, from: "the game"};
+      await k37Maker("makeup", [{key: "l1", label: "Classic red", who: "everyone", file: "", what: "lipstick"}], face, async M => {
+        await until(() => q('[data-mk-item="l1"]'), "the lipstick in the list"); q('[data-mk-item="l1"]').click();
+        await until(() => M.plan && q("#mkName"), "the editor");
+        eq(M.name, "Classic red", "nothing changed: the item's own name");
+        const colour = async c => { k37Set(q("#mkColour"), c, "change"); await sleep(60); return [M.name, q("#mkName").value]; };
+        eq(await colour("#2040d0"), ["Blue lipstick", "Blue lipstick"], "a blue one");
+        eq(await colour("#401060"), ["Dark purple lipstick", "Dark purple lipstick"], "then a dark purple one");
+        eq([await colour("#7a4020"), await colour("#f0a0b0"), await colour("#808080")].map(x => x[0]), ["Brown lipstick", "Pale pink lipstick", "Grey lipstick"], "brown, pink and grey");
+        k37Set(q("#mkName"), "My own", "input");
+        eq(await colour("#20a040"), ["My own", "My own"], "the player's own name stays");
+      });
+    });
     await check("8.37 controls: in Make for the game, Ctrl+Z and Ctrl+Y work while a slider, colour box or tick box has the keys", async () => {
       await k37Maker("walls", k37Item, k37Wall(), async M => {
         await k37Wallpaper();
@@ -3172,7 +3195,13 @@
         const put = sk => { a.sk = sk; a.start0 = null; rec.motion = copy(); rec.seat = {item: 0, slot: 0}; X.moveOff(0); };
         put(legs()); eq([rec.motion, /copied movement is done standing/.test(q("#toast").textContent)], [null, true], "off, and said");
         put(legs([0, -0.45], [-0.45, 0])); ok(rec.motion, "one made sitting stays");
-        a.sk = legs(); rec.seat = {item: 0, slot: 0}; it.use = "easel"; X.moveOff(0); ok(rec.motion, "and at an easel they're on their feet anyway"); rec.motion = null; rec.seat = null;
+        a.sk = legs(); rec.seat = {item: 0, slot: 0}; it.use = "easel"; X.moveOff(0); ok(rec.motion, "and at an easel they're on their feet anyway");
+        it.use = "piano"; X.moveOff(0); ok(!rec.motion, "1532: at a piano they're seated, so it's off");
+        // (1513) of several copied movements only the one done standing goes: told apart by their hips, up as the Sim's own or down at a chair's
+        const low = {...copy(), at: 3, bones: ["pelvis"], lift: [-0.45, -0.45, -0.45, -0.45, -0.45, -0.45]};
+        rec.motion = copy(); rec.more = [low]; it.use = "sit"; const kinds = [rec.motion, low].map(m => X.standsIn(a, m));
+        X.moveOff(0); eq([rec.motion?.at, rec.more], kinds[1] ? [undefined, undefined] : [3, undefined], "the seated one stays: " + kinds);
+        rec.motion = null; delete rec.more; rec.seat = null;
       });
     });
     await check("1455, 1366: Make it loop brings the music and lights forward with a movement that starts late, says when it can't, and when it loops already", async () => {
@@ -3460,11 +3489,45 @@
         const room = S.room; S.room = {id: "stand-in", key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, slot: 2, stage: {body: {parts: [{mesh: {wall: true, pos: b64(pos), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 3]))}}]}}}; S.view.places[2] = {x: 0, y: 0, turn: 0};
         put(); ok(!over() && sofa.rec.place.x * wx + sofa.rec.place.y * wy < 0.49, "not through the wall: " + JSON.stringify(sofa.rec.place));
         S.room = room; one.hidden = true; put(); eq([sofa.rec.place.x, sofa.rec.place.y], [0, 0], "somebody hidden isn't in the way"); one.hidden = false;
+        // (1584) a chair of the lot's own on a raised floor: they sit at its height, and dragged off it they're back on the scene's floor
+        const its = S.items, up = {rec: {model: "lot_3_790_p638", place: {x: 2, y: 0, turn: 0}}, stage: sofa.stage, slots: [[0, 0, 0.638, 0]]}; S.items = [up]; rec.seat = {item: 0, slot: 0}; delete rec.place.z;
+        try {
+          X.seatPlace(0); eq(rec.place.z, undefined, "drawn again: as it was left"); X.seatPlace(0, true); eq([rec.place.x, rec.place.z], [2, 0.638], "sat down on it: at its height");
+          up.rec.place.z = 0.1; X.seatPlace(0, true); eq(rec.place.z, 0.738, "the piece raised as well"); X.unseat(0, true); eq([rec.seat, rec.place.z], [null, 0.1], "dragged off it");
+          rec.seat = {item: 0, slot: 0}; up.rec.model = ""; delete up.rec.place.z; X.seatPlace(0, true); eq(rec.place.z, undefined, "a chair on the floor: on the floor");
+          const lot = S.scene.lot, room2 = S.room; S.items = []; Object.assign(rec.place, {x: 0, y: 0});
+          S.scene.lot = {id: 3, turn: 0, gone: []}; S.room = {slot: 2, stage: {things: [[7, "tabledining", "diningtable", "Table", 0, -1, 0.02, 0]]}};
+          try { const near = [X.tableNear(S.actors[0])]; S.scene.lot.gone = [7]; near.push(X.tableNear(S.actors[0])); eq(near, [true, false], "the lot's own table counts as one, unless it's been taken away"); } finally { S.scene.lot = lot; S.room = room2; }
+        } finally { S.items = its; rec.seat = null; delete rec.place.z; }
+        // (1583) the piece they get up from is still there: the new one goes beside it, not through it
+        const items = S.items, bed = {rec: {place: {x: 0, y: 0, turn: 0}}, stage: sofa.stage, slots: sofa.slots}; one.place.x = 9; S.items = [bed]; rec.seat = {item: 0, slot: 0};
+        try { put(); ok(Math.abs(sofa.rec.place.x) >= 2.2 || Math.abs(sofa.rec.place.y) >= 1, "clear of the piece they left: " + JSON.stringify(sofa.rec.place)); } finally { S.items = items; rec.seat = null; one.place.x = 1; }
         window.api = async (p, b) => { if (/pair\.json/.test(p)) { asked.push(p); return {error: "not in this test"}; } return real(p, b); };
         for (const x of S.actors) Object.assign(x, {err: "", busy: false, stage: {pairs: [["hug", "Hug", 0.5, "ab"]]}});
         try { S.sel = ["s0", "s1"]; Object.assign(rec.place, {x: 0, y: 0, turn: 0}); await X.playPair("hug"); } finally { window.api = real; }
         eq(asked, ["/api/studio/pair.json?pair=hug&aa=3&sa=f&ab=3&sb=m"], "what's asked for a photo Sim");
+        // (1579) stood up for a hug where somebody else is standing: the two go where nobody is
+        const pairAt = () => X.roomBy(rec.place, rec.place, [-0.35, -0.3, 0.35, 0.9], [0, 1]);
+        eq(pairAt(), [0, 0], "nobody else: they stay");
+        S.scene.sims.push({...one, guid: "z", place: {x: 0, y: 0.5, turn: 0}}); const by = pairAt();
+        ok(by && Math.hypot(by[0], by[1]) >= 0.4, "past the one standing there: " + by); S.scene.sims.pop();
         S.scene.sims.pop(); S.actors.pop(); S.sel = []; S.err = "";
+      });
+    });
+    await check("1573, 1574: a piece in front of who's put to it turns the view; the menu key opens the right-click menu for what's selected", async () => {
+      await sc202(async (S, rec) => {
+        const X = StudioScene, b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer))), it = S.items[0], room = S.room; S.room = null;
+        it.stage = {body: {parts: [{mesh: {pos: b64(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 0, 2, -0.5, 0, 2])), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 3]))}}]}};
+        const cam = S.scene.camera, look = y => { Object.assign(it.rec.place, {x: 0, y, turn: 0}); Object.assign(cam, {yaw: 0, pitch: 0, pan: [0, 0]}); X.showDoing(0); return Math.abs(cam.yaw); };
+        const both = [look(0.6), look(-0.6)].sort((a, b) => a - b);   // (one side is between them and the camera, the other behind them)
+        ok(both[0] === 0 && both[1] > 0.4, "turned only where it's in the way: " + both);
+        S.sel = ["i0"]; q("#scCv").focus(); key("ContextMenu", q("#scCv"));
+        ok(!q("#scCtx").hidden && q("#scCtx [data-sc-edit=dup]"), "the menu key: the selected piece's menu");
+        const rows = [...q("#scCtx").querySelectorAll("button:not([disabled])")]; eq(document.activeElement, rows[0], "on its first row");
+        key("ArrowDown", rows[0]); eq(document.activeElement, rows[1], "down a row"); key("ArrowUp", rows[1]); key("ArrowUp", rows[0]); eq(document.activeElement, rows.at(-1), "and round to the last");
+        key("Escape", rows.at(-1)); eq([q("#scCtx").hidden, document.activeElement], [true, q("#scCv")], "Esc closes it, back at the picture");
+        S.playing = {who: [], raf: 0}; key("F10", q("#scCv"), {shiftKey: true}); ok(q("#scCtx").hidden && /Stop what's playing first/.test(q("#toast").textContent), "said while something plays"); S.playing = null;
+        S.room = room; S.sel = [];
       });
     });
     await check("1115: a Sim's frame leaves out the game's own aids; Front and Fit turn away from what's in the way", async () => {

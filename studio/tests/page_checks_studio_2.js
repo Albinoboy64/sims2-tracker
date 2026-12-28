@@ -485,6 +485,14 @@
         q("#scDialog [data-sc-dlg-close]").click(); StudioScene.motionDialog(0); await until(() => q("#scMvFile"), "opened a third time");
         await choose();
         eq(await people(0.25, -0.25), ["for most", "all"], "Person 1 is still the one on the left, though the other is there for more of it now");
+        // (1535, 1576) who copies whom is as it was left, when the same clip is looked at again
+        const whom = () => qa("#scMvWho [data-mv-who]").map(s => s.value), first = whom(), other2 = first.slice().reverse();
+        ok(first.length === 2 && first[0] !== first[1], "one of the two is the Sim's to copy: " + JSON.stringify(first));
+        for (const v of ["", null]) qa("#scMvWho [data-mv-who]").forEach((s, k) => { s.value = v ?? other2[k]; s.dispatchEvent(new Event("change", {bubbles: true})); });
+        eq(whom(), other2, "the other one chosen");
+        q("#scDialog [data-sc-dlg-close]").click(); StudioScene.motionDialog(0); await until(() => q("#scMvFile"), "opened once more");
+        await choose(); await people(0.25, -0.25);
+        eq(whom(), other2, "and still chosen when the clip is opened again");
         // (1091) the capture helper with nobody in the video: the same words as the window's own search. Anything else it says is passed on
         const says = {"/api/studio/helper": {ready: true}, "/api/studio/video/part": {token: "t", id: "0123456789abcdef"}, "/api/studio/helper/start": {job: "j1"}, "/api/studio/video/drop": {gone: true}};
         let stopped = "no one was found";

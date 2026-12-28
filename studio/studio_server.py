@@ -205,7 +205,7 @@ HELD = [("phone", "Mobile phone", "accessorycellphone", "r", (-0.03, 0.06, 0, 18
         ("bag", "Shopping bag", "accessoryshoppingbag", "r", (-0.01, 0.065, 0, 90, 0, 0)),
         ("book", "Book", "bookromance", "r", (-0.02, 0.125, 0, 90, 0, 0)),
         ("juice", "Juice", "foodjuicedrink", "r", (-0.05, 0.149, 0, 90, 0, 0)),
-        ("mug", "Tiki mug", "tikimug", "r", (-0.06, 0.205, 0, 90, 0, 0)),
+        ("mug", "Mug", "tikimug", "r", (-0.06, 0.205, 0, 90, 0, 0)),
         ("remote", "TV remote", "tvaccessoryremote", "r", (-0.01, 0.065, 0.05, 90, 0, 0)),
         ("bottle", "Baby bottle", "babybottle", "r", (-0.04, 0.207, 0, 90, 0, 0))]
 HELD_KEYS = [k for k, *_ in HELD]

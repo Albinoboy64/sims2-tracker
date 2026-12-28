@@ -146,6 +146,7 @@
     if (!s) return;
     stopPlay();
     s.parts.forEach((p, k) => put(p, back ? s.before[k] : s.after[k]));
+    for (const el of [...$("#toast").children]) if (el.dataset.one === "seated") el.remove();   // (1580: "Undo puts it back", said after it had)
     to.push(s); S.dirty = true;
     // (817, 908) stopped part-way, they were still drawn at that moment of a movement that isn't there now, past a shorter timeline's end
     S.time = Math.min(S.time, tl().len);
@@ -435,7 +436,12 @@
     const x = p.x + c * mx - sn * my, y = p.y + sn * mx + c * my, half = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2;
     return Math.hypot(x - a.rec.place.x, y - a.rec.place.y) < half + 0.6;
   });
-  const tableNear = a => !!tableAt(a);
+  // (1584) a dining table of the lot's own counts: another was put down through it. (Which of its places the plate goes at isn't known, so it stays before them)
+  const lotTable = a => {
+    const l = S.scene.lot, c = Math.cos(l?.turn || 0), s = Math.sin(l?.turn || 0), p = a.rec.place;
+    return !!l && S.room?.slot !== undefined && (S.room.stage?.things || []).some(t => t[2] === "diningtable" && !(l.gone || []).includes(t[0]) && Math.abs(t[6] - (p.z || 0)) < 0.3 && Math.hypot(c * t[4] - s * t[5] - p.x, s * t[4] + c * t[5] - p.y) < 1.6);
+  };
+  const tableNear = a => !!tableAt(a) || lotTable(a);
   // (1.04, part D) a two-Sim clip's held thing (the pillow in a pillow fight: a.pairProp, studio_server.pair_prop),
   // drawn the same way while that pair plays
   const propOf = a => a.pairProp || a.useProp;

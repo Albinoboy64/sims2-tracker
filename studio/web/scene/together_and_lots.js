@@ -145,6 +145,7 @@
     const A = act(i), B = act(j);
     const from = new Map([A, B].map(x => [x, shownBones(x)])), spots = spotsOf([A, B]);   // (1.04: each fades in from what it showed)
     let got, up = false;
+    const last = S.done.at(-1), APART = 0.6;   // (1579: metres between two Sims left standing after a hug)
     await change(["s" + i, "s" + j, "bg"], async () => {
       busy(`Getting ${A.sim.first} and ${B.sim.first} ready`);
       try {
@@ -177,7 +178,7 @@
         if (!it || !o) { got = null; S.err = "Couldn't play that: the crib isn't there any more. Add one under On furniture."; return; }
         const p = it.rec.place, tt = p.turn || 0, c = Math.cos(tt), sn = Math.sin(tt);
         const spot = {x: p.x + c * o[0] - sn * o[1], y: p.y + sn * o[0] + c * o[1], turn: tt + o[3]};
-        simRec(i).seat = null; Object.assign(simRec(i).place, spot);
+        simRec(i).seat = null; Object.assign(simRec(i).place, spot); for (const x of [i, j]) putUp(simRec(x), pieceUp(it));
         if (key === "cribput") { simRec(j).seat = {item: k, slot: 0}; simRec(j).stance = "u-cribawake"; }   // (where they'll be after)
         // (lifting out: still in the crib until the clip ends, so Stop or a reload partway leaves them there; me.after)
         if (key !== "cribtuck") { simRec(j).with = ""; act(j).pending = null; }
@@ -187,22 +188,27 @@
         if (!at) { got = null; S.err = "Couldn't play that: there's nowhere free to sit. Add a seat under On furniture."; return; }
         const r = simRec(i);
         if (r.seat?.item !== at.k || r.seat.slot !== at.sl) { r.seat = {item: at.k, slot: at.sl}; r.stance = sit; r.with = ""; A.pending = null; }
-        seatPlace(i); simRec(j).seat = null; Object.assign(simRec(j).place, simRec(i).place);
+        seatPlace(i, true); simRec(j).seat = null; Object.assign(simRec(j).place, simRec(i).place); putUp(simRec(j), simRec(i).place.z); moveOff(i);
       } else if (info[2] === "tub") {   // (8.47: each in their own seat, soaking there before and after)
         const it = pieceFor("tub"), k = S.items.indexOf(it), two = it && tubSeats(it);
         if (!two) { got = null; S.err = "Couldn't play that: the hot tub isn't there any more. Put one in with Add…, under Furniture."; return; }
-        [i, j].forEach((x, n) => { Object.assign(simRec(x), {seat: {item: k, slot: two[n]}, stance: "u-tubsoak", with: ""}); act(x).pending = null; seatPlace(x); });
+        [i, j].forEach((x, n) => { Object.assign(simRec(x), {seat: {item: k, slot: two[n]}, stance: "u-tubsoak", with: ""}); act(x).pending = null; seatPlace(x, true); moveOff(x); });
       } else if (info[2] === "sofa" || info[2] === "bed") {
         const it = pieceFor(info[2]), s0 = it.slots[0], s1 = it.slots[1];
         const o = info[2] === "sofa" ? s0 : [(s0[0] + s1[0]) / 2, (s0[1] + s1[1]) / 2, 0, s0[3]];
         const p = it.rec.place, tt = p.turn || 0, c = Math.cos(tt), sn = Math.sin(tt);
         const spot = {x: p.x + c * o[0] - sn * o[1], y: p.y + sn * o[0] + c * o[1], turn: tt + o[3]};
         simRec(i).seat = simRec(j).seat = null;
-        Object.assign(simRec(i).place, spot); Object.assign(simRec(j).place, spot);
+        for (const x of [i, j]) { Object.assign(simRec(x).place, spot); putUp(simRec(x), pieceUp(it)); }
       } else {
         for (const x of [i, j]) if (simRec(x).seat) { offSeat(x); up = true; }   // (1404: a hug on a sofa played inside it)
         const dd = typeof got.dist === "number" ? got.dist : info[2];
+        if (up) {   // (1579: stood up for it where somebody else was standing)
+          const by = roomBy(pa, pa, [-0.35, -0.3, 0.35, Math.max(APART, +dd || 0) + 0.3], [i, j]);
+          if (by) { pa.x += by[0]; pa.y += by[1]; }
+        }
         Object.assign(simRec(j).place, info[2] === "shared" || info[2] === "carried" ? {...pa} : {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: M.wrap(t + Math.PI)});
+        putUp(simRec(j), pa.z);   // (1584: and on the same floor)
       }
     });
     if (!got || !S.open) return sideAndTop();
@@ -212,6 +218,20 @@
     const runs = [[A, frameReader(got.a)], [B, frameReader(got.b)]], t0 = performance.now();
     const me = S.playing = {who: [A, B], raf: 0, key, loopMs: Math.max(...runs.map(([, r]) => r.frames / r.fps)) * 1000};
     if (up || info[2] === "tub" || info[2] === "seat") me.after = () => setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);   // (soaking again)
+    // (1579) a hug that stops left them standing inside each other: a step apart, in the hug's own step of Undo
+    const made = S.done.at(-1) !== last ? S.done.at(-1) : null;
+    if (made && !["crib", "seat", "tub", "sofa", "bed", "carried"].includes(info[2])) {
+      const then = me.after;
+      me.after = () => {
+        const p = simRec(i)?.place, q = simRec(j)?.place;
+        if (act(i) === A && act(j) === B && Math.hypot(q.x - p.x, q.y - p.y) < APART - 0.01) {
+          const w = p.turn || 0;
+          Object.assign(q, {x: p.x - APART * Math.sin(w), y: p.y + APART * Math.cos(w), turn: info[2] === "shared" ? M.wrap(w + Math.PI) : q.turn});
+          made.after = made.parts.map(take);
+        }
+        then?.();
+      };
+    }
     if (info[2] === "crib") {
       // (1.05) the baby back in the crib when it stops (put in, tucked in); a hand-over played to its end leaves the
       // carrier turned as the clip does (half round, to walk away), and lifting out goes on into carrying them
@@ -274,12 +294,17 @@
     });
     sideAndTop();
   }
-  function seatPlace(i) {
+  // (1584) sits: they've just been put on it, so at its height too: up on a platform, or a chair of the lot's own on another level,
+  // which carries its height in its drawing (lotPiece). They sank through the floor. Raised or lowered since by hand, they stay as they are
+  const pieceUp = it => { const m = /^lot_\d+_\d+_([mp])(\d+)/.exec(it?.rec.model || ""); return (it?.rec.place.z || 0) + (m ? (m[1] === "m" ? -1 : 1) * m[2] / 1000 : 0); };
+  const putUp = (r, z) => { if (Math.abs(z || 0) > 0.0005) r.place.z = Math.max(-10, Math.min(10, Math.round(z * 1000) / 1000)); else delete r.place.z; };
+  function seatPlace(i, sits = false) {
     const r = simRec(i), it = S.items[r.seat?.item], sl = it?.slots?.[r.seat?.slot];
     if (!it) { r.seat = null; return; }
     if (!sl) return;   // (its drawing isn't here yet)
     const p = it.rec.place, t = p.turn || 0, c = Math.cos(t), sn = Math.sin(t);
     Object.assign(r.place, {x: p.x + c * sl[0] - sn * sl[1], y: p.y + sn * sl[0] + c * sl[1], turn: t + sl[3]});
+    if (sits) putUp(r, pieceUp(it));
   }
 
   // ---------------------------------------------------------------- adding and taking away

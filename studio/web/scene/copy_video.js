@@ -823,14 +823,18 @@
   // (1072) the people in a crowd kept in the order they had last time: the search isn't quite the same twice, and a little more or less of someone
   // moved everyone's number, so the Sims landed on other dancers. was: whereabouts() of the last ones; timeOf: a frame's time in the video, in seconds
   const whereabouts = (tracks, timeOf) => tracks.map(tr => new Map(tr.f.flatMap((p, f) => p ? [[Math.round(5 * timeOf(f)), [...hipOf(p), torsoOf(p)]]] : [])));
-  function asNumbered(tracks, was, timeOf) {
-    const now = whereabouts(tracks, timeOf), pairs = [], slot = new Map();
+  function sameOnes(now, was) {   // (which of the last ones each is: {theirs now: theirs then})
+    const pairs = [], slot = new Map();
     was.forEach((A, a) => now.forEach((Z, z) => {
       const both = [...Z.keys()].filter(t => A.has(t)); if (both.length < Math.max(2, 0.25 * Math.min(A.size, Z.size))) return;
       const d = both.reduce((s, t) => { const [x, y, r] = A.get(t), [x2, y2, r2] = Z.get(t); return s + Math.hypot(x - x2, y - y2) / Math.max(r, r2); }, 0) / both.length;
       if (d < 0.6) pairs.push([d, a, z]);
     }));
     for (const [, a, z] of pairs.sort((x, y) => x[0] - y[0])) if (!slot.has(z) && ![...slot.values()].includes(a)) slot.set(z, a);
+    return slot;
+  }
+  function asNumbered(tracks, was, timeOf) {
+    const slot = sameOnes(whereabouts(tracks, timeOf), was);
     return tracks.map((t, z) => [slot.get(z) ?? 1000 + z, t]).sort((x, y) => x[0] - y[0]).map(([, t]) => t);
   }
   // (902) how sure the pose model is of someone in a frame: the average of its scores for the shoulders, hips, arms and

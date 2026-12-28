@@ -777,11 +777,18 @@
   // comes out of nowhere after they were out of sight. (The back by the model's 3D points: in the picture alone, one bent towards the camera flips too)
   // Someone head down again and again in a shot (airflares, a second or more of it in all) does it on purpose: the model misses half of those fast turns.
   // f: each frame's points, good: the ones to go by, shot: each frame's shot. true for each such frame.
-  const OVER = {jump: 120 * Math.PI / 180, within: 0.2, away: 0.5, lasts: 1, often: 0.15};   // (over 600 degrees a second; a somersault is about 500)
+  // (1531) and it isn't passed through: a kicked handstand or a flip can turn over 600 degrees a second, and thrown out they were. The biggest step from
+  // one frame to the next tells: 40 degrees at that speed, most of the way over for a mistake
+  const OVER = {jump: 120 * Math.PI / 180, step: 75 * Math.PI / 180, within: 0.2, away: 0.5, lasts: 1, often: 0.15};
   function turnedOver(f, good, shot, step) {
     const n = f.length, out = new Array(n).fill(false), W = Math.max(1, Math.round(OVER.within / step)), AWAY = Math.round(OVER.away / step), LAST = Math.round(OVER.lasts / step);
     const back = f.map((p, k) => { if (!good[k] || !(p?.w?.length >= 29)) return null; const v = [0, 1, 2].map(c => p.w[11][c] + p.w[12][c] - p.w[23][c] - p.w[24][c]), l = Math.hypot(...v); return l > 1e-6 ? v.map(x => x / l) : null; });   // (y down)
     const turn = (a, b) => Math.acos(Math.max(-1, Math.min(1, back[a][0] * back[b][0] + back[a][1] * back[b][1] + back[a][2] * back[b][2])));
+    const sudden = (x, y) => {
+      let p = Math.min(x, y);
+      for (let q = p + 1; q <= Math.max(x, y); q++) if (back[q]) { if (turn(p, q) > OVER.step * (q - p)) return true; p = q; }
+      return false;
+    };
     const headDown = k => f[k].w[0][1] > (f[k].w[11][1] + f[k].w[12][1]) / 2;
     const whole = k => { const w = f[k].w; return headDown(k) && (w[27][1] + w[28][1]) / 2 < (w[23][1] + w[24][1]) / 2; };   // (the head below the shoulders and the feet above the hips)
     const over = {}, had1 = {};
@@ -796,7 +803,7 @@
         while (g >= 0 && g < n && shot[g] === shot[k] && !back[g]) g += d;
         if (g < 0 || g >= n || shot[g] !== shot[k]) return "edge";
         if (Math.abs(g - k) > AWAY) return "away";
-        for (let x = g; x >= 0 && x < n && shot[x] === shot[k] && Math.abs(x - g) < W; x += d) if (back[x] && back[x][1] <= 0) for (let y = k; y >= a && y <= b && Math.abs(y - x) <= W; y -= d) if (back[y] && turn(x, y) > OVER.jump) return "jump";
+        for (let x = g; x >= 0 && x < n && shot[x] === shot[k] && Math.abs(x - g) < W; x += d) if (back[x] && back[x][1] <= 0) for (let y = k; y >= a && y <= b && Math.abs(y - x) <= W; y -= d) if (back[y] && turn(x, y) > OVER.jump && sudden(x, y)) return "jump";
         return "turn";
       };
       const ends = [side(a, -1), side(b, 1)], long = b - a + 1 >= LAST && whole1 >= 0.7 * had;

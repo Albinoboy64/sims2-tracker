@@ -23,6 +23,16 @@ Create parts) fill the window.
   - **The page** (`scene/do_with.js`): uses what's there, then the lot's, then adds a piece; a table is put under a meal where the chair has none. All in one step of Undo. On furniture's list has the same pieces to add,
     and Hold has **See them move**. A piece like that is for using, so it isn't offered under Sit down on and a Sim dropped on it doesn't sit.
   - Things stay as they are while the Sim moves: the drum kit's cymbals, the treadmill's belt and the bike's pedals don't. In the page only; nothing goes into the game.
+- **The twenty-third check's small faults** (28 Dec 2026, for the release after 8.93).
+  - **Do** (`doing.js`, `do_with.js`, `STATION_ADDS`): 1513, 1532 to 1534, 1538, 1573: one piece per use, the first the game has; only the copied movement comes off; the view turns when the piece hides them.
+    Found while trying these: a lot's own seat on a raised floor sank whoever sat on it, as `lotPiece` keeps the height in the drawing (`pieceUp`, 1584); a second table was laid through the lot's
+    (`lotTable`); a new piece went through the one they got up from (1583).
+    **Hugs** end 0.6 m apart in their own step of Undo (1579). **Keyboard**: ContextMenu and Shift+F10 on the picture (1574).
+  - **Turned over** (1531): a jump needs one step of over 75 degrees in a fifteenth of a second as well, so a kicked handstand or flip that is passed through stays.
+  - **The copy box** keeps who copies whom and who sits (`MV.chosen`), matched by where people are in the picture (`sameOnes`), so numbering may change (1535, 1576).
+  - **Photo Sims**: a photo let go of leaves the disk unless anything else names it (`_drop_pictures`, 1580); photos still loading count towards the five (1514); elders' grey hair (1578, `greyer`).
+  - **Make for the game**: a one-colour outfit is split at the waist (1575); a piece alone says Upper, Lower part or All over (1582); eyeshadows in the game's older catalogue form are read (1581);
+    a lipstick or eyeshadow is named by its colour until the player names it (`madeName`, 1580).
 - **Copying a video: dancers who cross, and sitting or standing by the player's word** (28 Dec 2026, for the release after 8.91).
   - **Turned over** (`turnedOver` in `suspectFrames`, extending 931): head down from one frame to the next, or out of nowhere after an absence, for under a second, is the other dancer or a guess, so it's looked at
     again and dropped if nothing better is found. Turned into (a cartwheel, a deep bow, a handstand) or a second or more of it with the feet up is real, and so is someone head down again and again (airflares).
