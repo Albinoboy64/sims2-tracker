@@ -1,5 +1,6 @@
 """Phase 2 of the end-of-work plan: photo Sims can wear custom skins, colours and make-up (by GUID), and Studio's
 hairstyles are chosen by their parts' fields."""
+import hashlib
 import json
 import os
 import re
@@ -457,6 +458,9 @@ class ColourReading(unittest.TestCase):
                 self.assertEqual(len(rule[part]["b"]), rows)
                 self.assertGreater(rule[part]["scale"], 0)
         self.assertIn("FairFace", rule["about"], "whose photos it was fitted on")
+        # (1454: the numbers themselves, as the page check makes its photos up from them. A new fit changes this line, once tools/studio_colours.py has
+        # been run on the labelled photos and its figures are no worse)
+        self.assertEqual(hashlib.sha256(json.dumps({k: rule[k] for k in ("skin", "hair", "drawn")}, sort_keys=True).encode()).hexdigest(), "eff81251e611235ce268e1034e7390afd345a7bd9f08c5e58fb58821a5e61303")
         self.assertIn("const PHOTO_LOOK = true;", js)
         self.assertRegex(js, r"tone = whole\.tone;\s+if \(!opts\.ref\) \{\s+grey = whole\.grey;", "a clicked white or grey keeps its say over the hair")
         guess = js[js.index("async function wholeGuess("):]

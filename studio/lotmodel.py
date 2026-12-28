@@ -228,20 +228,25 @@ def layout(sight):
     or "end": True for a gable's end}]: every wall picture, each with a pixel round it. (128) A big house of three or four storeys fills more
     pages than the game ever has: its walls are drawn at half the size then, and nothing else in the model changes. (1253, 1291) At
     half the size, only what's been seen in the game: four storeys, no foundation, and no more pages, or tiles of wall, than the house tried there.
-    (1321) No storey has less than half the wall of another, as a small room or two on top of two big storeys isn't that house. Any other is
-    refused until one like it has been tried, as a fault in this model can crash the game."""
+    (1452) Every storey has as much wall as the others, within a tenth, and no roof has an upright end: the house tried had four alike and a
+    hipped roof. Any other is refused until one like it has been tried, as a fault in this model can crash the game."""
     cells, pages = _packed(sight, PER)
     if pages <= PAGES_MOST:
         return cells
     if sight.get("tops"):
         raise Untried("it has too many walls for a house on a foundation. One this big hasn't been tried in the game yet", "Take some walls out")
     tiles = [sum(len(r["right"]) for r in sight["runs"] if r["level"] == n) for n in range(4)]
-    if sum(len(r["right"]) for r in sight["runs"]) <= WALLS_TRIED and min(tiles) * 2 >= max(tiles):
+    if sum(tiles) <= WALLS_TRIED:
         cells, pages = _packed(sight, PER // 2)
-        if pages <= PAGES_TRIED:
+        bare = _packed({**sight, "roofs": []}, PER // 2)[1] <= PAGES_TRIED
+        alike = min(tiles) * 10 >= max(tiles) * 9
+        if bare and min(tiles) and not alike:
+            raise Untried("its storeys have different amounts of wall, and only a house this big with four alike has been tried in the game",
+                          "Make them alike, or take some walls out")
+        if alike and pages <= PAGES_TRIED and not any(c.get("end") for c in cells):
             return cells
-        if _packed({**sight, "roofs": []}, PER // 2)[1] <= PAGES_TRIED:   # (1410: its walls are fine, and the gables' ends are what's too many)
-            raise Untried("its roofs have too many upright ends for a house with this much wall. One like it hasn't been tried in the game yet", "Choose Hipped for the roofs, or take some off")
+        if alike and bare:   # (1410: its walls are fine)
+            raise Untried("its roofs have upright ends, which hasn't been tried in the game yet on a house with this much wall", "Choose Hipped for the roofs, or take some off")
     raise Untried("it has too many walls. A house like this hasn't been tried in the game yet", "Take some walls out")
 
 

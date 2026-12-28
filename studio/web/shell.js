@@ -507,7 +507,12 @@
       }).join("") + `</div>`;
   };
   // (audit of 8.47, item 47) back from Studio's window, which may have made, renamed or put one in the game: read again
-  for (const ev of ["focus", "studio-scene-closed"]) addEventListener(ev, () => { if (panel?.kind === "photos" && !panel.partner && !$("#ask").open) keepFocus(() => Studio.photosPanel()); });
+  const photosAgain = () => { if (panel?.kind === "photos" && !panel.partner && !$("#ask").open) keepFocus(() => Studio.photosPanel()); };
+  for (const ev of ["focus", "studio-scene-closed"]) addEventListener(ev, photosAgain);
+  // (1408) and as soon as another window changes them: side by side, this one never gets the focus
+  const PHOTOS = window.BroadcastChannel ? new BroadcastChannel("studio-photos") : null;
+  if (PHOTOS) PHOTOS.onmessage = photosAgain;
+  Studio.photosChanged = () => { PHOTOS?.postMessage(1); };
   document.addEventListener("click", async e => {
     if (panel?.kind !== "photos") return;
     const t = e.target.closest("[data-ph-new],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose],[data-ph-partner],[data-ph-kids],[data-ph-all],[data-ph-with]");

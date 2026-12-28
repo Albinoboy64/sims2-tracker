@@ -33,6 +33,11 @@
   }
   // (Part 7) who a move plays on: every Sim selected who can (not a pet, a child of Babies' or a locked Sim)
   const movers = si => (Array.isArray(si) ? si : [si]).filter(i => { const a = act(i); return a?.sk && a.sim && !isPet(a) && !isKid(a) && !simRec(i).locked && !a.busy; });
+  // (1402) said to someone on a seat, with the way to go on: up off it, then what was asked for
+  const standFirst = (sat, why, then) => toast(`${andList(sat.map(i => who(i)))} ${sat.length === 1 ? "is" : "are"} on a seat, and ${why}.`, false, 10000, {one: "seated", action: {label: "Stand them up", run: async () => {
+    if (!S.open || sat.some(i => !simRec(i)?.seat)) return;
+    if (await change(sat.map(i => "s" + i), async () => { sat.forEach(offSeat); await refresh(); })) then();
+  }}});
   async function playMoveNow(si, key, req) {
     // (1.06 review) what plays now goes on while the move loads, and the move fades in from the moment it reached
     // once it's here: taken before the wait, the moment was drawn over meanwhile and the Sim snapped back to it.
@@ -41,10 +46,7 @@
     let list = movers(si).filter(i => act(i).slot !== undefined);
     const sat = key.startsWith("seat:") ? [] : list.filter(i => simRec(i).seat);   // (1402: they stood up inside the sofa)
     if (sat.length) {
-      toast(`${andList(sat.map(i => who(i)))} ${sat.length === 1 ? "is" : "are"} on a seat, and that's played standing.`, false, 10000, {one: "seated", action: {label: "Stand them up", run: async () => {
-        if (!S.open || sat.some(i => !simRec(i)?.seat)) return;
-        if (await change(sat.map(i => "s" + i), async () => { sat.forEach(offSeat); await refresh(); })) playMove(si, key);
-      }}});
+      standFirst(sat, "that's played standing", () => playMove(si, key));
       list = list.filter(i => !sat.includes(i));
       if (!list.length) return sideAndTop();
     }
@@ -429,7 +431,12 @@
     const f = gdFam(), si = selSims(), ok = si.filter(i => { const a = act(i); return a?.sk && a.slot !== undefined && a.sim && !isPet(a) && !isKid(a) && grown(ageCode(a)) && !a.rec.locked && !a.busy; });
     const no = msg => { toast(msg, true); sideAndTop(); };
     if (!ok.length) return no("Select a teen or older to dance.");
-    if (ok.some(i => seated(act(i)))) return no("Stand them up to dance: they're seated or in a couple pose.");
+    const sat = ok.filter(i => seated(act(i)));
+    if (sat.length && sat.every(i => simRec(i).seat)) {   // (as the Moves list does)
+      standFirst(sat, "dances are done standing", () => gameDance());
+      return sideAndTop();
+    }
+    if (sat.length) return no("Stand them up to dance: they're seated or in a couple pose.");
     if (ok.some(i => copiedMoves(simRec(i)).length)) return no("A Sim has a movement copied from a video, which would play instead: remove it to dance.");
     if (f.pair && ok.length !== 2) return no(`${f.label} is for two Sims: select two, the first to lead.`);
     if (f.same && ageCode(act(ok[0])) !== ageCode(act(ok[1]))) return no("The classic dance is for two Sims of the same age, as in the game.");

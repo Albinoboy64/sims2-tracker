@@ -68,5 +68,5 @@
     const had = L.roofs.length;
     L.roofs = roofs; L.note = steep ? "Some rooms couldn't be roofed: they aren't on the clear part of the plan." : "";
     changed(before);
-    toast(`Put on ${plural(roofs.length, "roof", "roofs")}. ${had ? `The ${plural(had, "roof", "roofs")} there before ${had === 1 ? "is" : "are"} gone; Undo brings ${had === 1 ? "it" : "them"} back.` : "Each is drawn on the plan of the storey under it."}`);
+    toast(`Put on ${plural(roofs.length, "roof", "roofs")}. ${had ? `${had === 1 ? "The one" : `The ${had}`} there before ${had === 1 ? "is" : "are"} gone; Undo brings ${had === 1 ? "it" : "them"} back.` : "Each is drawn on the plan of the storey under it."}`);
   }

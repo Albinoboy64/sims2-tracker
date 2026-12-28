@@ -864,6 +864,11 @@ class MadeFolder:
         rec = self._undone_rec(self.manifest(), file_name, place, station) if isinstance(file_name, str) else None
         return rec is not None and os.path.isfile(os.path.join(self.home, rec["undone"]["kept"]))
 
+    def undone_of(self, file_name, sha):
+        """(1453) The record of a file of this name and these bytes that Undo keeps a copy of, not put back since; None when there isn't."""
+        rec = self._undone_rec(self.manifest(), file_name, "downloads", None, sha)
+        return rec if rec is not None and os.path.isfile(os.path.join(self.home, rec["undone"]["kept"])) else None
+
     def undone_bytes(self, file_name, place="downloads", station=None, sha=None):
         """(8.37, item 27) Put it back: (a copy of the record, the bytes) of a file Undo moved into the data folder, for
         the caller to save again through save() (checked twice and against the game as if new). Raises Refused when

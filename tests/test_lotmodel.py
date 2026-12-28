@@ -249,7 +249,17 @@ class LotModel(unittest.TestCase):
             roofed = lambda shape: {**four, "roofs": [(12 + 6 * i, 17 + 6 * i, 2 + 6 * j, 7 + 6 * j, 12.0, shape, None) for i in range(4) for j in range(3)] * 6}   # noqa: E731
             with self.assertRaisesRegex(lm.Untried, "upright ends.*Hipped"):
                 lm.layout(roofed("gable"))
+        # (1452: a gable that does fit wasn't on the house tried either; nor were storeys unlike each other)
+        few = lambda shape: {**four, "roofs": [(12, 17, 2, 7, 12.0, shape, None)]}   # noqa: E731
+        self.assertLessEqual(lm._packed(few("gable"), 4)[1], lm.PAGES_TRIED, "8.92 let it in")
+        with self.assertRaisesRegex(lm.Untried, "upright ends.*Hipped"):
+            lm.layout(few("gable"))
+        self.assertEqual({c["per"] for c in lm.layout(few("mansard")) if "run" in c}, {4})
+        with mock.patch.object(lm, "PAGES_TRIED", lm._packed(four, 4)[1]):
             self.assertEqual({c["per"] for c in lm.layout(roofed("mansard")) if "run" in c}, {4})
+        uneven = {**four, "runs": [r for r in four["runs"] if r["level"] < 3] + [r for r in four["runs"] if r["level"] == 3][8:]}
+        with mock.patch.object(lm, "PAGES_MOST", lm.PAGES_TRIED), self.assertRaisesRegex(lm.Untried, "its storeys have different amounts of wall.*Make them alike"):
+            lm.layout(uneven)
         self.assertEqual({c["per"] for c in lm.layout(rooms(11, 5, 4)) if "run" in c}, {4}, "four storeys, a little smaller than the one tried")
 
     def test_a_very_big_house_says_so(self):

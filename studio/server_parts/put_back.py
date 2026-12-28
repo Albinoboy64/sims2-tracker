@@ -104,7 +104,7 @@ def made_put_back(h, sc, body):
         uses = rec.get("uses") or ()
         folder = {"downloads": made.folder, "savedsims": made.saved_sims, "music": os.path.join(made.music, rec.get("station") or "")}.get(place)
         if folder and os.path.lexists(os.path.join(folder, file)):   # (a lot takes the lot bin's next free number)
-            return {"error": "Couldn't put it back: a file with its name is in the game again. Try again after taking that one out."}
+            return {"error": "Couldn't put it back: a file with its name is in the game again. Take that one out first.", "final": True}
         if place == "music":
             new = made.save_song(file, raw, rec.get("station"), what)
         elif place == "lotcatalog":

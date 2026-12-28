@@ -273,12 +273,16 @@
     if (ms.some(x => x.lift.length < LOOP_MIN * x.fps + 1)) return toast("That movement is too short to loop.", true);
     if (tl().loop && ms.every(x => !x.at && Math.abs((x.lift.length - 1) / x.fps - tl().len) < 0.05 && loopGap(x, 0, x.lift.length - 1) < 0.5)) return toast("It already loops.");   // (1366: a second press was one more step of Undo, for nothing)
     const song = !!(S.scene.music || S.scene.lighttrack || who.some(j => simRec(j).sound));
-    if (song && m.at > 0.05) return toast(`It starts ${+m.at.toFixed(1)} s in, and a loop starts at 0, so it would no longer fit the ${S.scene.music || who.some(j => simRec(j).sound) ? "music" : "lights"}. Move both to the start first.`, true);
+    // (1455) a loop starts at 0, and the sound and lights come forward as far as the movement does; one going already when it starts can't
+    const lead = song && m.at > 0.05 ? m.at : 0, stays = x => lead && x && x.at < lead - 0.05, sooner = x => lead && x && !stays(x) ? {...x, at: Math.max(0, Math.round((x.at - lead) * 100) / 100)} : x || null;
+    const off = [(stays(S.scene.music) || who.some(j => stays(simRec(j).sound))) && "music", stays(S.scene.lighttrack) && "lights"].filter(Boolean);
     const got = loopFind(ms, song);
     if (!got) return toast("That movement is too short to loop.", true);
     const made = ms.map(x => loopMade(x, got.s, got.L)), R = S.scene.refvideo, from = got.s / m.fps;
     if (!await change(["bg", ...who.map(j => "s" + j)], () => {
-      who.forEach((j, q) => { if (FIXED.has(ms[q])) FIXED.add(made[q]); simRec(j).motion = made[q]; });
+      who.forEach((j, q) => { if (FIXED.has(ms[q])) FIXED.add(made[q]); simRec(j).motion = made[q]; if (simRec(j).sound) simRec(j).sound = sooner(simRec(j).sound); });
+      if (S.scene.music) S.scene.music = sooner(S.scene.music);
+      if (S.scene.lighttrack) S.scene.lighttrack = sooner(S.scene.lighttrack);
       tl().len = got.len; tl().loop = true;
       if (R) {   // (the video beside them: from the same moment)
         const next = {...R, from: Math.round((R.from + Math.max(0, m.at - R.at + from) * R.speed) * 1000) / 1000, at: 0}, here = REF_LOCAL.get(R);
@@ -289,5 +293,5 @@
     // (1366: what else is on the timeline stays where it is, and what's past the loop's end no longer plays)
     const rest = [S.scene.sims.some(r => r.keys?.length) && "poses", (S.scene.camkeys || []).length && "camera points", S.scene.sims.some((r, j) => !who.includes(j) && r.motion) && "other Sims' movements"].filter(Boolean);
     S.anim = true; S.time = 0; sideAndTop(); render(); scrub(0);
-    toast(`It now loops every ${+got.len.toFixed(1)} s${got.gap > 25 ? ". The start and end were quite different, so you may see where they join" : got.far > 0.5 ? ". They drift back to where they began, so their feet may slide a little" : ""}.${rest.length ? ` The timeline's ${andList(rest)} are left as they were, and nothing after ${+got.len.toFixed(1)} s plays.` : ""} Undo puts it back.`);
+    toast(`It now loops every ${+got.len.toFixed(1)} s${got.gap > 25 ? ". The start and end were quite different, so you may see where they join" : got.far > 0.5 ? ". They drift back to where they began, so their feet may slide a little" : ""}.${rest.length ? ` The timeline's ${andList(rest)} are left as they were, and nothing after ${+got.len.toFixed(1)} s plays.` : ""}${off.length ? ` The ${andList(off)} started before they did, so may not fit as before.` : ""} Undo puts it back.`);
   }

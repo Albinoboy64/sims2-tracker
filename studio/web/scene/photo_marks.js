@@ -1256,6 +1256,7 @@
     try { got = await api("/api/studio/photosim/ingame", {id: ph.id, hood: S.scene.hood || "", age: g.age || "Adult"}); }
     catch (er) { got = {error: couldnt("put them in the game", er)}; }
     g.busy = false; g.ask = false;
+    if (!got?.error) window.Studio?.photosChanged?.();
     if (got?.error) g.msg = `<p class="hint sc-err" role="alert">${esc(got.error)}</p>`;
     else {
       const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",

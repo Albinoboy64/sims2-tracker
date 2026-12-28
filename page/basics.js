@@ -188,10 +188,10 @@ function toast(msg, bad, ms, opts = {}) {
   const text = document.createElement("span");
   text.textContent = msg;
   t.append(text);
-  if (opts.action) {
+  for (const act of [opts.action, opts.other].filter(Boolean)) {   // (1493: other, a second choice)
     const b = document.createElement("button");
-    b.type = "button"; b.className = "toast-act"; b.textContent = opts.action.label;
-    b.onclick = () => { if (b.disabled) return; b.disabled = true; close(); opts.action.run(); };   // (8.37) once: a double-click or a second Ctrl+Z doesn't undo twice
+    b.type = "button"; b.className = "toast-act"; b.textContent = act.label;
+    b.onclick = () => { if (b.disabled) return; b.disabled = true; close(); act.run(); };   // (8.37) once: a double-click or a second Ctrl+Z doesn't undo twice
     t.append(b);
   }
   if (bad && !opts.noDetails) {   // (phase 4.1) every error can give its details for help; the message stays

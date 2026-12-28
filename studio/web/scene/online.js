@@ -1672,9 +1672,9 @@
         if (e.target.closest("#scPhDel")) {
           let got;
           try { got = await api("/api/studio/photosim/delete", {id: ph.id}); } catch (er) { return toast(couldnt("remove them", er), true); }
-          PH.sims = null; closeDialog();
+          PH.sims = null; window.Studio?.photosChanged?.(); closeDialog();
           toast("Removed from your photo Sims", false, 0, {action: {label: "Undo", run: async () => {
-            try { await api("/api/studio/photosim", {sim: got.was, id: got.was.id}); PH.sims = null; S.actors.forEach(a => { if (a.rec.photo === got.was.id) { a.loaded = ""; a.err = ""; } }); kidsOfPhoto(got.was.id); await refresh(); render(); sideAndTop(); }
+            try { await api("/api/studio/photosim", {sim: got.was, id: got.was.id}); PH.sims = null; window.Studio?.photosChanged?.(); S.actors.forEach(a => { if (a.rec.photo === got.was.id) { a.loaded = ""; a.err = ""; } }); kidsOfPhoto(got.was.id); await refresh(); render(); sideAndTop(); }
             catch (er) { toast(couldnt("put them back", er), true); }
           }}});
           for (const k of [...stageCache.keys()]) if (k.startsWith("photo|")) stageCache.delete(k);
@@ -1723,6 +1723,7 @@
           const sent = photoKey(ph);   // (8.38: what's being saved; anything changed while it's on its way is still unsaved)
           try { got = await api("/api/studio/photosim", {sim: photoSent(ph), id: ph.id}); }   // (Phase 2: custom skin, colours and make-up; the photo's colours)   // (0.70c: glasses and jewellery, when ticked; 0.72: the body shape)
           catch (er) { return toast(couldnt("save them", er), true); }
+          window.Studio?.photosChanged?.();
           ph.saved = sent; ph.savedKeep = keep; lowKeep(got.id || ph.id, ph.spec);
           box.querySelector("#scPhLeave")?.remove();   // (Close without saving? is answered)
           await photoSims(true);
@@ -1736,6 +1737,7 @@
           }
           // (Part 7) saved and added: the box stays open on its next step, Put in the game
           ph.id = got.id; ph.game = null;   // (8.38: saved from here on, so × closes without asking)
+          { const h = box.querySelector("#scDlgT") || document.getElementById("scDlgT"); if (h) h.textContent = `Change ${ph.spec.name}`; }
           if (S.onlyMaker && !S.scene.sims.length && !S.scene.items.length) {   // (plan 302) this window was opened alone: no scene is started behind it
             if (!box.isConnected) return;
             prog.textContent = "Saved; Put in the game is below.";

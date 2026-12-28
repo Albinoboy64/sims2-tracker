@@ -811,7 +811,7 @@
     const h = heldOf(r), ways = h ? waysToHold(h.item) : [], way = ways.find(w => w[0] === h.way);
     return `<div class="sc-two">` + field("Holding", `<select id="scHold"${dis ? " disabled" : ""}><option value="">Nothing</option>`
         + S.heldList.map(([k, t]) => `<option value="${esc(k)}"${h?.item === k ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)
-      + (ways.length ? field("How", `<select id="scHoldWay"${dis ? " disabled" : ""}><option value="own"${way ? "" : " selected"}>With their arms as posed</option>${ways.map(([k, t]) => `<option value="${esc(k)}"${k === h.way ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`) : "")
+      + (ways.length ? field("How", `<select id="scHoldWay" class="sc-longer"${dis ? " disabled" : ""}><option value="own"${way ? "" : " selected"}>With their arms as posed</option>${ways.map(([k, t]) => `<option value="${esc(k)}"${k === h.way ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`) : "")
       + (h && way?.[2] !== "b" ? field("In their", `<select id="scHoldHand"${dis ? " disabled" : ""}><option value="r"${h.hand === "r" ? " selected" : ""}>Right hand</option><option value="l"${h.hand === "l" ? " selected" : ""}>Left hand</option></select>`) : "")
       + `</div>` + holdPlayHtml(a, dis);
   }

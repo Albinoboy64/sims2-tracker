@@ -39,7 +39,7 @@ Create parts) fill the window.
     they're held as a flower is. The game's own animations with things in hand come later (E8 waits for them).
   - **Choosing by picture** (`scene/pictures.js`; E11): poses, floors, walls and lots drawn as they're scrolled to; the lists' doubles are gone.
   - **Make for the game** (`maker/choosing.js`, `maker/drafts.js`, `server_parts/made_again.py`, `garments.py`; E13 to E16): furniture by Buy and Build mode's names, prices and groups, in Scene's Add too;
-    You've made keeps a small picture and what was on screen (`drafts/made/<sha256>.json`), for Change it again; the Downloads folder is made on a yes; an outfit's garments are found by their colour
+    You've made keeps a small picture and what was on screen (`drafts/made/<sha256>.json`), for Change it again, and which file it was changed from, so undoing either offers both back (1453, 1493); the Downloads folder is made on a yes, and undone while empty (1365); an outfit's garments are found by their colour
     and how high up the Sim they're worn. Furniture colours can be shared (1281) and young adults' clothes are drawn (1282).
   - **Videos and the Lot maker** (E32, E36): one start for a music video, Add it to a video; Plan, 3D and Both; Roof over the whole house (`lotmaker/roofs.js`: every closed room with no storey over it, in as
     few roofs as it can).
@@ -60,7 +60,7 @@ Create parts) fill the window.
   four storeys of 16 rooms with 95 windows and doors were placed in Strangetown, drawn whole from the road, opened, saved, moved into, played and loaded again.
   8.87 also took houses that needed 2 pixels a tile, and big ones on a foundation, which nobody had tried in the game: refused again from 8.88 (1253).
   8.88 still took three storeys, two storeys of many small rooms, and four storeys of up to three times the wall. From the release after it only what was tried goes in at 4 pixels: four storeys, no
-  foundation, 8 pages (`PAGES_TRIED`; 1291). `lotmodel.Untried` is the refusal, so the checker doesn't call a lot made before it damaged.
+  foundation, 8 pages (`PAGES_TRIED`; 1291), and from the release after 8.92 no upright roof ends and every storey's walls within a tenth of the others' (1452). `lotmodel.Untried` is the refusal, so the checker doesn't call a lot made before it damaged.
 - **Hats, Downloads and a photo Sim's own things in Make for the game** (27 Dec 2026, for the release after 8.86; 1092, 1116, 1208, 1213 to 1219).
   - **Hats** (1116): all 1,385 of the game's hats and hair with something on it were made in a new colour and passed the checker, in memory; 234 parts of the list were refused before. The snow hats
     list a material of another colour that isn't in the game and is never drawn: one of the part's own holds its place. A material with no picture (the fire fighter helmets) stays the game's. An

@@ -18,6 +18,7 @@ import os
 import time
 
 import bridge
+import discovery
 import madefiles
 
 KEPT_UNDONE = 30 * 86400   # undone lines stay listed, greyed, this long
@@ -46,17 +47,27 @@ def note_live_link(store, user_dir, added, now=None):
     store.set_setting(_live_key(user_dir), log)
 
 
-def note_downloads(store, user_dir, now=None):
-    """(1365) Note that the tracker made this game's Downloads folder, at the player's yes."""
-    store.set_setting(FOLDER_KEY + os.path.normcase(os.path.realpath(user_dir)), round(now if now is not None else time.time()))
+def note_downloads(store, user_dir, now=None, undone=False):
+    """(1365) Note that the tracker made this game's Downloads folder, at the player's yes, or took it away again."""
+    now = round(now if now is not None else time.time())
+    store.set_setting(FOLDER_KEY + os.path.normcase(os.path.realpath(user_dir)), {"at": made_downloads(store, user_dir)[0] or now, "undone": now} if undone else now)
 
 
-def _downloads_folder(store, user_dir):
-    at = store.setting(FOLDER_KEY + os.path.normcase(os.path.realpath(user_dir)))
-    if not isinstance(at, (int, float)) or isinstance(at, bool):
+def made_downloads(store, user_dir):
+    """(when the tracker made this game's Downloads folder, when that was undone): None for either that isn't so."""
+    got = store.setting(FOLDER_KEY + os.path.normcase(os.path.realpath(user_dir)))
+    good = lambda x: x if isinstance(x, (int, float)) and not isinstance(x, bool) else None   # noqa: E731
+    return (good(got.get("at")), good(got.get("undone"))) if isinstance(got, dict) else (good(got), None)
+
+
+def _downloads_folder(store, user_dir, studio_on=True, now=None):
+    at, undone = made_downloads(store, user_dir)
+    if at is None or undone is not None and (now if now is not None else time.time()) - undone > KEPT_UNDONE \
+            or undone is None and not os.path.isdir(discovery.downloads_of(user_dir)):   # (taken away by hand)
         return []
-    return [{"at": at, "source": "studio", "what": "Downloads folder made", "detail": "The game hadn't got one. Leave it: things made for the game go in it",
-             "undo": None, "undone": None}]
+    undo = {"kind": "downloads", "route": "/api/studio/made/downloads/undo"} if studio_on else {"kind": "downloads", "needs_studio": True}
+    return [{"at": at, "source": "studio", "what": "Downloads folder made", "detail": "The game hadn't got one. Things made for the game go in it",
+             "undo": None if undone else undo, "undone": undone}]
 
 
 def _live_link(store, user_dir, now):
@@ -240,7 +251,7 @@ def gather(store, data_dir, inst_id, user_dir, install, changes=None, installer=
     out = []
     for part in (lambda: _downloads(changes, inst_id, now), lambda: _extender(installer, install, now),
                  lambda: _live_link(store, user_dir, now) if user_dir else [],
-                 lambda: _downloads_folder(store, user_dir) if user_dir else [],
+                 lambda: _downloads_folder(store, user_dir, studio_on, now) if user_dir else [],
                  lambda: _made(data_dir, user_dir, studio_on, now), lambda: _versions(store, inst_id)):
         try:
             out += part()

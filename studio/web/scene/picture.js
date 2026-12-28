@@ -397,11 +397,11 @@
     if (cam().pitch > 60) viewTo(cam().yaw, 0);   // (1204: Fit after Top went on looking straight down)
     clearWay(shown(), [30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180], true);
   }
-  function viewOf(key) {
+  function viewOf(key, down = 0) {   // (down: Front from this many degrees above)
     cam().cas = null;
     if (key === "fit") return fit();
     const i = selSims()[0] ?? 0, a = act(i), t = simRec(i)?.place.turn || 0, hip = a && worldOf(a, "pelvis");
-    if (key === "front") { viewTo(-t, 0); cam().zoom = 1; }
+    if (key === "front") { viewTo(-t, down); cam().zoom = 1; }
     else if (key === "side") { viewTo(-t - Math.PI / 2, 0); cam().zoom = 1; }
     else if (key === "top") { viewTo(cam().yaw, 85); cam().zoom = 1; }
     else if (key === "cas") {   // (0.72; B: R10) at the camera's height and angle, its lens 54 degrees wide, opening where the game's does

@@ -224,9 +224,9 @@
   }
   async function keepMade(file) {
     let pic = "";
-    M.madePics.delete(file); M.newFile = file;
+    M.madePics.delete(file);
     try { pic = madePicture(); } catch { /* no picture: its file's own is shown */ }
-    const send = pictures => api("/api/studio/made/again", {hood: M.hood, file, pic, draft: draftOut(pictures)});
+    const send = pictures => api("/api/studio/made/again", {hood: M.hood, file, pic, draft: draftOut(pictures), ...(M.again ? {from: M.again.file} : {})});   // (1453: from what, for Undo)
     try { await send(true); } catch { try { await send(false); } catch (e) { console.warn("kept to change again:", e); } }
   }
   async function changeAgain(r) {
@@ -241,16 +241,17 @@
   // Undo in its own row, and (after Change it again) the one the new one takes the place of
   async function takeOut(k, r) {
     if (M.busy) return;
-    if (!await window.ask({title: "Take it out of the game?", ok: "Take it out", html: `<p><b>${esc(k.name(r))}.</b> A copy is kept, so you can put it back.</p>`})) return;
+    if (!await window.ask({title: "Take it out of the game?", ok: "Take it out", html: `<p><b>${esc(cap(k.name(r)))}.</b> A copy is kept, so you can put it back.</p>`})) return;
     M.busy = true; draw();
     const it = {file: r.file, ...(k.place ? {place: k.place} : {}), ...(r.station ? {station: r.station} : {})};
     try {
       const got = await madeUndo(k.undo, {hood: M.hood, file: r.file, ...(r.station ? {station: r.station} : {})});
-      if (got && M.again?.file === r.file) { if (M.newFile) madeFrom(M.newFile, {file: r.file, name: k.name(r)}); M.again = null; }   // (1406)
+      if (got && M.again?.file === r.file) { M.again = null; for (const x of [M, M.tb, M.dc].filter(Boolean)) x.msg = (x.msg || "").replace(/<p class="mk-oldone">.*?<\/p>/s, ""); }   // (the message under Save no longer says it's in the game)
       if (got) madeUndoneToast(got, M.hood, it);
     } catch (e) { toast(couldnt("undo it", e), true); }
     M.busy = false;
     if (M.open && !M.item && !form()) await loadMade(); else M.made = null;
     if (M.open) draw();
   }
-  const oldOne = () => M.again ? `<p>The one you started from is still in the game too. <button type="button" class="btn small" id="mkOldOut" title="Takes the one you changed out of the game">Take the old one out</button></p>` : "";
+  addEventListener("made-put-back", async () => { M.made = null; if (M.open && !M.item && !form()) { await loadMade(); draw(); } });
+  const oldOne = () => M.again ? `<p class="mk-oldone">The one you started from is still in the game too. <button type="button" class="btn small" id="mkOldOut" title="Takes the one you changed out of the game">Take the old one out</button></p>` : "";

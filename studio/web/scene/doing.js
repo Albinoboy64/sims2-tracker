@@ -82,18 +82,23 @@
       .map(t => [t[0], t[3], SEAT_KEYS[t[2]], Math.hypot(c * t[4] - s * t[5] - p[0], s * t[4] + c * t[5] - p[1])]).sort((x, y) => x[3] - y[3]);
   }
   // the view slid to a Sim who's out of it now
-  function bringIn(i) {
+  function bringIn(i, edge = 30) {
     const a = act(i), cv = $("#scCv"), at = cv && a.slot !== undefined ? S.view?.project([0, 0, 0.8], a.slot) : null;
-    if (at && at.depth > 0 && at.x > 30 && at.y > 30 && at.x < cv.clientWidth - 30 && at.y < cv.clientHeight - 30) return;
+    if (at && at.depth > 0 && at.x > edge && at.y > 30 && at.x < cv.clientWidth - edge && at.y < cv.clientHeight - 30) return;
     const p = simRec(i).place;
     cam().pan = [p.x, p.y];
+  }
+  // Front, and over the top of a chair or a table that hides them from it (1405); as Front is where no height shows them
+  function frontOver() {
+    for (const down of [0, 20, 35, 50]) { viewOf("front", down); if (!wayNote) return; }
+    viewOf("front");
   }
   async function lotSit(i, n, pk = "") {
     const t = lotThing(n);
     if (!t || !sitAble(i)) return;
     const was = {...simRec(i).place};
     let ok = false;
-    await change(["items", "bg", "s" + i], async () => {
+    const did = await change(["items", "bg", "s" + i], async () => {
       const it = await lotPiece(n);
       if (!it) return;
       const s = seatOn(i, S.items.indexOf(it));
@@ -102,8 +107,8 @@
     });
     S.lotSel = null; S.sel = ["s" + i];
     // (1405) a seat across the house is seen from its front, past any wall: they could be behind one, with nothing said
-    if (ok) { const p = simRec(i).place; if (S.view && act(i)?.slot !== undefined && Math.hypot(p.x - was.x, p.y - was.y) > 1.5) viewOf("front"); else bringIn(i); }
-    if (!ok && !S.err) toast(`${who(i)} can't use ${theThing(t[3])}.`);
+    if (ok) { const p = simRec(i).place; if (S.view && act(i)?.slot !== undefined && Math.hypot(p.x - was.x, p.y - was.y) > 1.5) frontOver(); else bringIn(i); }
+    if (did && !ok && !S.err) toast(`${who(i)} can't use ${theThing(t[3])}.`);
     draw(); sideAndTop();
   }
 

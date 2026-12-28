@@ -38,12 +38,21 @@ def _made_record(h, sc, hood, file):
 
 
 def made_again_keep(h, sc, body):
-    """What was on screen when `file` went into the game, kept for Change it again: {"draft", "pic"}."""
-    _, rec = _made_record(h, sc, body.get("hood", ""), body.get("file"))
+    """What was on screen when `file` went into the game, kept for Change it again: {"draft", "pic"}, and (1453) "from", the made
+    file it was changed from: made_from."""
+    made, rec = _made_record(h, sc, body.get("hood", ""), body.get("file"))
     pic = body.get("pic") or ""
     if not isinstance(pic, str) or pic and (len(pic) > AGAIN_PIC or not DRAFT_PICTURE.fullmatch(pic)):
         raise Bad("bad request")
     doc = {"saved": time.time(), "draft": MakerDrafts.check(body.get("draft")), "pic": pic}
+    old = body.get("from")
+    if old is not None:
+        if not isinstance(old, str):
+            raise Bad("bad request")
+        old = next((r for r in reversed(made.manifest()["made"]) if r.get("file") == old and r.get("kind") in MADE_KINDS
+                    and r.get("place", "downloads") == "downloads" and r.get("sha256") != rec.get("sha256")), None)
+        if old:
+            doc["from"] = {"file": old["file"], "sha256": old.get("sha256")}
     folder = _again_dir(sc)
     with _lock:
         os.makedirs(folder, exist_ok=True)
@@ -61,9 +70,19 @@ def _again_doc(sc, sha):
     """What's kept for a made file, or None (never kept, or its file is damaged)."""
     try:
         doc = Scenes._read(_again_path(sc, sha), MAX_DRAFT * 2)
-        return {"draft": MakerDrafts.check(doc["draft"]), "pic": doc.get("pic") or ""} if isinstance(doc, dict) else None
+        return {"draft": MakerDrafts.check(doc["draft"]), "pic": doc.get("pic") or "", "from": doc.get("from")} if isinstance(doc, dict) else None
     except (Bad, KeyError, TypeError):
         return None
+
+
+def made_from(sc, made, rec):
+    """(1406, 1453) What a made item just taken out was changed from, when that's out of the game too and its copy can go back in:
+    {"file", "sha", "what"}, or None. Kept by the tracker, so it's the same in every browser."""
+    old = (_again_doc(sc, rec.get("sha256")) or {}).get("from") if isinstance(rec.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", rec["sha256"]) else None
+    if not isinstance(old, dict) or not isinstance(old.get("file"), str) or not isinstance(old.get("sha256"), str):
+        return None
+    was = made.undone_of(old["file"], old["sha256"])
+    return {"file": was["file"], "sha": was["sha256"], "what": was.get("what") or was["file"]} if was else None
 
 
 def again_follows(sc, old, new):
@@ -180,4 +199,29 @@ def make_downloads(h, sc, body):
     import gamechanges
     gamechanges.note_downloads(h.store, game)   # (1365: listed in Tracker's changes)
     log.info("Studio: made the game's Downloads folder")
+    return {"ok": True}
+
+
+def unmake_downloads(h, sc, body):
+    """(1365) Undo of that: the folder taken away again, and only while it's empty (but for the tracker's own folder in it, empty too)."""
+    import gamechanges
+    game, _, made = _ingame_place(h, sc, body.get("hood", ""))
+    at, undone = gamechanges.made_downloads(h.store, game)
+    if at is None or undone is not None:
+        return {"error": "Couldn't undo it: the tracker has no record of making that folder.", "final": True}
+    if _game_running():
+        return {"error": "Couldn't undo it: The Sims 2 is open. Close the game, then try again."}
+    try:
+        if os.path.isdir(made.downloads):
+            if os.path.islink(made.downloads) or os.path.isjunction(made.downloads):
+                return {"error": "Couldn't undo it: that isn't the folder the tracker made any more, so it was left alone.", "final": True}
+            ours = [x for x in os.listdir(made.downloads) if os.path.join(made.downloads, x) == made.folder]
+            if len(os.listdir(made.downloads)) > len(ours) or ours and (not os.path.isdir(made.folder) or os.listdir(made.folder)):
+                return {"error": "Couldn't undo it: there are things in the Downloads folder. Take those out first.", "final": True}
+            for path in [made.folder] * len(ours) + [made.downloads]:
+                os.rmdir(path)   # (never more than an empty folder)
+    except OSError as e:
+        return {"error": "Couldn't undo it: %s." % why(e)}
+    gamechanges.note_downloads(h.store, game, undone=True)
+    log.info("Studio: took the game's empty Downloads folder away again")
     return {"ok": True}

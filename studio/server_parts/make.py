@@ -117,10 +117,11 @@ def recolour_out_of_game(h, sc, body):
             sims = (eye_carriers(h, game, fam, ("6", "2")) if skin else eye_carriers(h, game, fam)) if fam else []
             if sims:
                 return {"ask": True, "what": "skin" if skin else "eyes", "count": len(sims), "sims": [{"name": n, "hood": hd} for n, hd in sims[:60]]}
-        made.undo(body.get("file"), "downloads")
+        rec = made.undo(body.get("file"), "downloads")
+        old = made_from(sc, made, rec)
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    return {"ok": True, "put_back": can_put_back(made, body.get("file"))}
+    return {"ok": True, "put_back": can_put_back(made, body.get("file")), **({"from": old} if old else {})}
 
 
 # ---------------------------------------------------------------- Make for the game (stage 1)

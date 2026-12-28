@@ -2746,6 +2746,14 @@
         eq(M.undo.length, n, "the name box keeps its own Undo");
       });
     });
+    await check("1363: Make for the game has Streaks, Ombré and Tips for hair, make-up, eyes, pets and walls, and Even alone for clothes, furniture and skin tones", async () => {
+      for (const [kind, want] of [["walls", 4], ["hair", 4], ["makeup", 4], ["eyes", 4], ["pets", 4], ["clothes", 0], ["furniture", 0], ["skins", 0]])
+        await k37Maker(kind, [{key: "w1", label: "Something", who: "", file: "", what: "wall", colour: "#aa5533"}], {...k37Wall(), what: kind}, async M => {
+          await until(() => q('[data-mk-item="w1"]'), kind + " in the list"); q('[data-mk-item="w1"]').click();
+          await until(() => StudioMaker.state.plan && q("#mkTools")?.children.length, kind + "'s tools");
+          eq([kind, qa("#mkTools [data-mk-style]").length], [kind, want], "its styles");
+        });
+    });
     await check("8.37 controls: in Make for the game, See-through makes your picture fainter, not stronger", async () => {
       await k37Maker("walls", k37Item, k37Wall(), async M => {
         await k37Wallpaper();
@@ -3164,6 +3172,31 @@
         put(legs()); eq([rec.motion, /copied movement is done standing/.test(q("#toast").textContent)], [null, true], "off, and said");
         put(legs([0, -0.45], [-0.45, 0])); ok(rec.motion, "one made sitting stays");
         a.sk = legs(); rec.seat = {item: 0, slot: 0}; it.use = "easel"; X.moveOff(0); ok(rec.motion, "and at an easel they're on their feet anyway"); rec.motion = null; rec.seat = null;
+      });
+    });
+    await check("1455, 1366: Make it loop brings the music and lights forward with a movement that starts late, says when it can't, and when it loops already", async () => {
+      await sc202(async (S, rec) => {
+        const n = 121, F = [...Array(n).keys()], q = f => [0, 0, Math.sin(0.2 * Math.sin(2 * Math.PI * f / 60)), Math.cos(0.2 * Math.sin(2 * Math.PI * f / 60))].map(v => Math.round(v * 1e4));
+        const copy = at => ({at, fps: 15, bones: ["pelvis"], q: F.flatMap(q), lift: F.map(() => 0), turn: F.map(() => 0)}), last = () => [...qa("#toast .toast")].pop().dataset.msg;
+        S.actors[0].sim = S.actors[0].sim || {guid: rec.guid, first: "Ann", age: "Adult"};
+        rec.motion = copy(2); S.scene.music = {src: "game:made_up:00000001", at: 2.5, vol: 0.8, name: "Song"}; S.scene.lighttrack = {at: 2, fps: 15, v: Array(9).fill(0.5)};
+        await StudioScene.makeLoop(0);
+        const now = StudioScene.state.scene, r = now.sims[0];
+        eq([r.motion.at, now.music.at, now.lighttrack.at, now.timeline.loop, /^It now loops/.test(last()), /started before/.test(last())], [0, 0.5, 0, true, true, false], "looped, with the music and lights still where they were in it: " + last());
+        await StudioScene.makeLoop(0); eq(last(), "It already loops.", "a second press"); eq(now.sims[0].motion.at, 0, "changes nothing");
+        r.motion = copy(2); now.music = {...now.music, at: 0}; now.lighttrack = null; now.timeline.loop = false;
+        await StudioScene.makeLoop(0);
+        eq([StudioScene.state.scene.music.at, / The music started before they did, so may not fit as before\./.test(last())], [0, true], "music going already can't come forward: " + last());
+        Object.assign(StudioScene.state.scene, {music: null, lighttrack: null}); StudioScene.state.scene.timeline.loop = false; StudioScene.stopPlay();
+      });
+    });
+    await check("1402: a dance chosen for a Sim on a seat offers to stand them up", async () => {
+      await sc202(async (S, rec) => {
+        const a = S.actors[0]; a.sim = {...(a.sim || {}), guid: rec.guid, first: "Ann", age: "Adult"};
+        rec.seat = {item: 0, slot: 0}; S.sel = ["s0"];
+        await StudioScene.gameDance();
+        const t = [...qa("#toast .toast")].pop(); eq([/on a seat, and dances are done standing/.test(t.dataset.msg), t.querySelector(".toast-act")?.textContent, !!rec.seat], [true, "Stand them up", true], "said, with the way to do it: " + t.dataset.msg);
+        rec.seat = null; t.remove();
       });
     });
     await check("E5: a moment kept puts every bone where the animation had it", async () => {
@@ -5676,6 +5709,7 @@
         await until(() => list === 1 && /No photo Sims yet/.test(q("#dBody").textContent), "Photo Sims");
         dispatchEvent(new Event("focus"));
         await until(() => list === 2, "the list read again on coming back");
+        const other = new BroadcastChannel("studio-photos"); other.postMessage(1); await until(() => list === 3, "and as soon as another window changes them (1408)"); other.close();
         closePanel(true);
         // a photo Sim's window on its own: the last scene isn't read first, and is still there for Scene
         const last = StudioScene.state.scene, was = StudioScene.state.id, asks = [];

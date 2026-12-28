@@ -2,6 +2,7 @@
 item's recipe kept for all kinds, and the game's Downloads folder made on the player's yes."""
 import os
 import struct
+import time
 import unittest
 from unittest import mock
 
@@ -119,14 +120,40 @@ class FurnitureNames(helpers.TempCase):
         self.assertEqual(studio.furniture_words(os.path.join(self.tmp, "nowhere"), {"a": [1]}), {})
 
 
+class ChangedFrom(helpers.TempCase):
+    def test_what_it_was_changed_from_is_kept_by_the_tracker(self):
+        """(1406, 1453, 1493) Undo of a thing made with Change it again names what it was changed from, once that's out too."""
+        made = dbpf_write.MadeFolder(os.path.join(self.tmp, "Downloads"), os.path.join(self.tmp, "data", "studio", "games", "g"), lambda: False)
+        os.makedirs(made.folder)
+        sc = mock.Mock(root=os.path.join(self.tmp, "data", "studio"))
+        rows = []
+        for name in ("Old.package", "New.package"):
+            path = os.path.join(made.folder, name)
+            with open(path, "wb") as f:
+                f.write(name.encode() * 20)
+            rows.append({"file": name, "sha256": dbpf_write.sha256(path), "size": os.path.getsize(path), "made": 1, "state": "saved", "kind": "furniture", "what": "the " + name[:3]})
+        made._write_manifest({"made": rows}, "test")
+        draft = {"kind": "furniture", "only": "", "item": {"key": "sofa_cres", "label": "Sofa", "who": "", "what": "furniture"}, "name": "", "title": "", "state": {}}
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (self.tmp, self.tmp, made)), mock.patch.object(studio.MakerDrafts, "check", lambda d: d):
+            keep = lambda **k: studio.made_again_keep(None, sc, {"hood": "x", "file": "New.package", "draft": draft, **k})   # noqa: E731
+            undo = lambda f: studio.recolour_out_of_game(None, sc, {"hood": "x", "file": f})   # noqa: E731
+            self.assertRaises(studio.Bad, keep, **{"from": 3})
+            self.assertEqual(keep(**{"from": "Old.package"}), {"ok": True})
+            self.assertEqual(undo("Old.package"), {"ok": True, "put_back": True})   # (the order that offered only one back)
+            self.assertEqual(undo("New.package"), {"ok": True, "put_back": True, "from": {"file": "Old.package", "sha": rows[0]["sha256"], "what": "the Old"}})
+            made.note_put_back("Old.package", "Old.package", sha=rows[0]["sha256"])   # (back in the game: nothing to say of it)
+            self.assertIsNone(studio.made_from(sc, made, rows[1]))
+            self.assertIsNone(studio.made_from(sc, made, {"sha256": "../x"}))
+
+
 class DownloadsFolder(helpers.TempCase):
     def test_made_on_a_yes(self):   # (E15)
         game = os.path.join(self.tmp, "The Sims 2")
         os.makedirs(os.path.join(game, "Neighborhoods"))
         place = os.path.join(game, "Downloads")
-        kept = {}
+        kept, made = {}, mock.Mock(downloads=place, folder=os.path.join(place, dbpf_write.FOLDER))
         h = mock.Mock(store=mock.Mock(set_setting=kept.__setitem__, setting=kept.get))
-        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, self.tmp, mock.Mock(downloads=place))), \
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, self.tmp, made)), \
                 mock.patch.object(studio, "_game_running", lambda: is_open[0]):
             is_open = [True]   # (1323: not while the game's running)
             self.assertIn("The Sims 2 is open", studio.make_downloads(h, None, {"hood": "x"})["error"])
@@ -138,6 +165,29 @@ class DownloadsFolder(helpers.TempCase):
             self.assertEqual([x["what"] for x in gamechanges._downloads_folder(h.store, game)], ["Downloads folder made"])   # (1365)
             self.assertEqual(studio.make_downloads(h, None, {"hood": "x"}), {"ok": True})
             self.assertEqual(studio.made_ready(None, None, {"hood": ["x"]}), {"downloads": True})
+            # Undo (1365): only while it's empty, and the game closed
+            line = lambda **k: [(x["what"], bool(x["undo"]), bool(x["undone"])) for x in gamechanges._downloads_folder(h.store, game, **k)]   # noqa: E731
+            made.folder = os.path.join(place, dbpf_write.FOLDER)
+            os.mkdir(made.folder)
+            self.assertEqual(line(), [("Downloads folder made", True, False)])
+            is_open = [True]
+            self.assertIn("The Sims 2 is open", studio.unmake_downloads(h, None, {"hood": "x"})["error"])
+            is_open = [False]
+            for where in (place, made.folder):
+                open(os.path.join(where, "sofa.package"), "wb").close()
+                self.assertIn("there are things in the Downloads folder", studio.unmake_downloads(h, None, {"hood": "x"})["error"])
+                self.assertTrue(os.path.isfile(os.path.join(where, "sofa.package")))
+                os.remove(os.path.join(where, "sofa.package"))
+            self.assertEqual(studio.unmake_downloads(h, None, {"hood": "x"}), {"ok": True})
+            self.assertFalse(os.path.exists(place))
+            self.assertTrue(os.path.isdir(os.path.join(game, "Neighborhoods")))
+            self.assertEqual(line(), [("Downloads folder made", False, True)])
+            self.assertEqual(line(now=time.time() + 40 * 86400), [])
+            self.assertIn("no record", studio.unmake_downloads(h, None, {"hood": "x"})["error"])
+            self.assertEqual(studio.make_downloads(h, None, {"hood": "x"}), {"ok": True})   # (and made again)
+            self.assertEqual(line(), [("Downloads folder made", True, False)])
+            os.rmdir(place)
+            self.assertEqual(line(), [])   # (taken away by hand since)
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, self.tmp, mock.Mock(downloads=os.path.join(self.tmp, "Other", "Downloads")))):
             self.assertIn("wasn't found", studio.make_downloads(None, None, {"hood": "x"})["error"])
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "Other")))

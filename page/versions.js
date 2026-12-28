@@ -743,7 +743,7 @@ $("#drawer").addEventListener("click", async e => {
   if (!btn) return;
   const c = panel.changes?.[+btn.dataset.chgUndo], u = c?.undo;
   if (!u) return;
-  if (u.kind !== "extender" && !await ask({title: "Undo this change?", ok: "Undo", html: `<p>${u.kind === "livelink" ? "The tracker takes the Live link out of the game again."
+  if (u.kind !== "extender" && !await ask({title: "Undo this change?", ok: "Undo", html: `<p>${u.kind === "livelink" ? "The tracker takes the Live link out of the game again." : u.kind === "downloads" ? "The tracker takes the game's Downloads folder away again, if it's still empty."
     : `<b>${esc(c.what)}.</b> The tracker takes it out of the game again and keeps a copy.${c.worn_by?.length ? ` ${esc(c.worn_by.length > 3 ? `${c.worn_by.slice(0, 3).join(", ")} and ${c.worn_by.length - 3} more` : c.worn_by.join(", "))} in the Sim Bin ${c.worn_by.length === 1 ? "wears" : "wear"} it, and will be without it until ${c.worn_by.length === 1 ? "that Sim is" : "those Sims are"} put in the game again from Studio.` : ""}`} The game must be closed.</p>`})) return;   // (plan 278f: it said "puts back" of things it takes out)
   btn.disabled = true;
   try {
@@ -756,6 +756,10 @@ $("#drawer").addEventListener("click", async e => {
       if (!r) { btn.disabled = false; return; }
       toast(r.left?.length ? `Undone, except ${r.left.length} file${r.left.length === 1 ? "" : "s"} changed since` : "Undone: your game is as it was before.", false, 7000);
       liveLinkChanged(hood); liveRail();
+    } else if (u.kind === "downloads") {   // (1365)
+      const r = await api(u.route, {hood});
+      if (r.error) throw Object.assign(new Error(r.error), {body: r});
+      toast("The game's empty Downloads folder is taken away again.");
     } else if (u.kind === "made") {
       const body = {hood, file: u.file, ...(u.station ? {station: u.station} : {})};
       const r = await madeUndo(u.route, body);
@@ -781,20 +785,13 @@ async function madeUndo(route, body) {
   return r;
 }
 /* After Undo: the message, with Put it back where the kept copy can go in again. */
-/* (1406) What a thing made with Change it again was changed from, once that's out of the game too ({its file: {file, name}}):
-   Undo of the new one offers the old one back, or the game would be left with neither. */
-function madeFrom(file, old) {
-  const all = {...(store.get("madeFrom", {}) || {})};
-  delete all[file];
-  if (old) all[file] = old;
-  store.set("madeFrom", Object.fromEntries(Object.entries(all).slice(-50)));
-}
+/* (1406, 1453, 1493) r.from: what a thing made with Change it again was changed from, when that's out of the game too (the tracker keeps
+   which: made_again.py). Either can go back, or the game would be left with neither. */
 function madeUndoneToast(r, hood, it) {   // (it: {file, place, station})
-  const old = !it.place && store.get("madeFrom", {})?.[it.file];
-  if (old) return toast(`Taken out of the game, and so is ${old.name}, which it was changed from. A copy of each is kept.`, false, 12000,
-    {one: "made", action: {label: "Put the old one back", run: async () => { if (await madePutBack(hood, {file: old.file})) { madeFrom(it.file, null); if (panel?.kind === "changes") renderChangesPanel(); } }}});
-  toast("Taken out of the game. A copy is kept.", false, 10000,
-    !r?.put_back ? {one: "made"} : {one: "made", action: {label: "Put it back", run: async () => { if (await madePutBack(hood, it) && panel?.kind === "changes") renderChangesPanel(); }}});
+  const back = x => async () => { if (await madePutBack(hood, x) && panel?.kind === "changes") renderChangesPanel(); };
+  const mine = r?.put_back && {label: "Put it back", run: back(it)}, old = r?.from && {label: "Put the old one back", run: back({file: r.from.file, sha: r.from.sha})};
+  toast(old ? `Taken out of the game, and so is ${r.from.what}, which it was changed from. A copy of each is kept.` : "Taken out of the game. A copy is kept.", false, old ? 12000 : 10000,
+    {one: "made", ...(mine || old ? {action: mine || old} : {}), ...(mine && old ? {other: old} : {})});
 }
 let putBackBefore = false;   // (1059: only the first says why it's slow)
 async function madePutBack(hood, it) {   // (1035: said while it's made ready, which takes a few seconds the first time)
@@ -803,6 +800,7 @@ async function madePutBack(hood, it) {   // (1035: said while it's made ready, w
     const r = await api("/api/studio/made/putback", {hood, file: it.file, ...(it.place ? {place: it.place} : {}), ...(it.station ? {station: it.station} : {}), ...(it.sha ? {sha: it.sha} : {})});
     if (r?.error) throw Object.assign(new Error(r.error), {body: r});
     putBackBefore = true;
+    dispatchEvent(new Event("made-put-back"));   // (You've made reads its list again)
     for (const el of [...$("#toast").children]) if (el.dataset.one === "made" && el.dataset.of === it.file) el.remove();   // (1181: that it couldn't be, said before)
     toast(it.place === "lotcatalog" ? `${r.what || "The lot"} is back in the lot bin` : `Put back as “${r.file.replace(/\.(package|mp3|wav)$/i, "")}”`, false, 0, {one: "made"});
     return true;
