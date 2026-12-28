@@ -874,9 +874,9 @@ class SceneFiles(TempCase):
         """723: the route's test puts its own mesh in place of this."""
         import struct as st
         square = ([(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)], [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2), (0, 2, 3)])
-        planner = mock.Mock(spec=["tex", "pngs"])
+        planner = mock.Mock(spec=["tex", "texture"])
         planner.tex._load = lambda name, size, get: (1, 1, bytes([30, 200, 40, 255])) if name == "small" else None
-        planner.pngs = {"ob-big": b"S2TX" + st.pack("<3I", 1, 1, 0) + bytes([200, 40, 40, 255])}
+        planner.texture = {"ob-big": b"S2TX" + st.pack("<3I", 1, 1, 0) + bytes([200, 40, 40, 255])}.get
         pieces = lambda planner, model, mats: [(t, False, False, *square, []) for t in ("ob-small", "ob-big", "ob-none")]
         with mock.patch.object(studio, "_object_pieces", pieces):
             got = studio._thing_pieces(planner, "m")
