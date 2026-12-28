@@ -39,6 +39,37 @@
       } finally { f3dTex = real; view?.close?.(); cv.remove(); await closeScene(); }
     });
 
+    await check("sunken hot tubs: the floor and the ground are left out under one, where it stands, and nothing else is", async () => {
+      await Studio.scene({}); await until(() => sceneOpen() && window.S3View, "Scene");
+      const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+      const flat = (z, r) => ({n: 4, pos: b64(new Float32Array([-r, -r, z, r, -r, z, r, r, z, -r, r, z])), nor: b64(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1])), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]))});
+      const cv = document.body.appendChild(Object.assign(document.createElement("canvas"), {style: "position:fixed;left:0;top:0;width:120px;height:120px;opacity:0;pointer-events:none"}));
+      const real = f3dTex;
+      f3dTex = () => Promise.resolve({w: 1, h: 1, rgba: new Uint8Array([255, 255, 255, 255])});
+      let view, hidden = false;
+      try {
+        // the ground, a terrace's floor 0.75 m over it, and a tub on that: drawn here as only a small square down in its basin
+        const lot = {label: "Lot", room: true, body: {parts: [{tex: "g", mesh: {...flat(0, 8), ground: true}}, {tex: "f", mesh: {...flat(0.75, 8), floor: true}}]}, hair: null};
+        const tub = {body: {mesh: flat(-1, 0.1), tex: "t"}, holes: [[0, 0, 0, 0, -0.49, -0.49, 2.49, 2.49]]};
+        const places = [{x: 0, y: 0, z: 0, turn: 0}, {x: 1, y: 0, z: 0.75, turn: Math.PI / 2}];
+        const open = async (stages, at) => { view?.close(); const c2 = cv.cloneNode(false); document.body.appendChild(Object.assign(c2, {className: "holes8"}));
+          view = S3View(c2, stages, {size: [120, 120], backdrop: () => [[0, "#000"], [1, "#000"]], places: at, shadows: () => false, hidden: k => k === 1 && hidden, frame: {s: 0.2, cx: 0, cz: 0.75}});
+          await new Promise((r, no) => { view.whole().then(r); setTimeout(() => no(new Error("the view never had its pictures")), 6000); }); };
+        const lit = (x, y, z = 0.75) => { view.draw(0, -80 * Math.PI / 180, 1, 0, [0, 0]); const p = view.project([x, y, z], 0), px = new Uint8Array(4), k = 120 / view.gl.canvas.clientWidth;
+          view.gl.readPixels(Math.round(p.x * k), Math.round(120 - p.y * k), 1, 1, view.gl.RGBA, view.gl.UNSIGNED_BYTE, px); return px[0] > 20; };
+        await open([lot, tub], places);
+        // turned a quarter: its own (1, 1) is at (1 - 1, 0 + 1), and it covers x -1.49 to 1.49, y -0.49 to 2.49
+        eq([lit(0, 1), lit(-0.9, 1.6), lit(0.9, 0.1)], [false, false, false], "open under it, the ground below the terrace too");
+        eq([lit(1.8, 1), lit(0, -0.9), lit(-1.8, 1)], [true, true, true], "the floor round it still there");
+        places[1].x = 3; eq([lit(0, 1), lit(2, 1)], [true, false], "the opening goes with it as it's moved");
+        hidden = true; eq(lit(2, 1), true, "hidden, the floor is whole"); hidden = false;
+        // the lot's own tub: the opening comes with the lot, and turns with it
+        await open([{...lot, holes: [[0, 0, 0.75, 0, -0.49, -0.49, 2.49, 2.49]]}], [{x: 0, y: 0, z: 0, turn: 0}]);
+        eq([lit(1, 1), lit(-1, -1)], [false, true], "a lot's own");
+        await open([lot], [{x: 0, y: 0, z: 0, turn: 0}]); eq([lit(1, 1), lit(-1, -1)], [true, true], "no tub, no opening");
+      } finally { f3dTex = real; view?.close?.(); cv.remove(); qa(".holes8").forEach(c => c.remove()); await closeScene(); }
+    });
+
     await check("plan 136: skin between two bones is lit as brightly as the skin beside it", async () => {
       await Studio.scene({}); await until(() => sceneOpen() && window.S3View, "Scene");
       const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));

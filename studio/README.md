@@ -708,7 +708,7 @@ Create parts) fill the window.
     kept in the data folder.
   - **The bowl** a Sim eats from sits on the table's own eating slot when they're at one of its places.
   - **Double-click** on a lot lands on the ground or floor under the pointer, on any storey.
-  - **Hot tubs.** Add furniture has a hot tub (the raised one). Its four corner seats come from its own file
+  - **Hot tubs.** Add furniture has a hot tub (the raised one; the sunken one is its other style, see Hot tubs below). Its four corner seats come from its own file
     (`slot0-3_grip`, each facing the middle), and On furniture offers soaking, chatting, leaning back and floating,
     each played from the seat slot as the game plays them: the Sim's hips 0.123 m above the seat, which is 0.457 m
     below the slot (research list D 1b). Teens, adults and elders; the game has no child hot tub clips.
@@ -2647,8 +2647,11 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 - Play in bed (0.38): the hands don't land where the game's clip sends them (its targets are 0.5-1.4 m from the
   shoulder in any frame tried, 1.05), so the arms reach out stiffly. Which frame the game keeps them in is asked of
   the research.
-- Hot tubs (1.05): only the raised tub is offered, and one taken from a lot can't be sat in (the sunken tub's seats
-  are at floor level, below a lot's floor that isn't cut for it). Two Sims in one (8.47): each half of the game's pair clips is made from its own
+- Hot tubs (1.05; the sunken one December 2026): both of the game's, raised and sunken, as a hot tub's two styles, and a lot's own can be sat in
+  too. The sunken tub's seats are at the water, level with the ground, and the soaks are made at the raised tub's height, so its stage has
+  "sink" (-0.911 m, `sunken_tub`): `pieceUp` adds it as a Sim sits down, and `scene/tubs.js` takes it off again however they leave. The floor
+  and the ground under it are left out by the 3D view, as the game leaves them ("holes" on the tub's stage, or on the lot's for its own
+  tubs; `s3view.js`), so pictures and videos have the opening as well. Two Sims in one (8.47): each half of the game's pair clips is made from its own
   corner seat, the second in the next corner round; `face3d.pair_frames` takes a (turn, x, y) for it.
 - Music videos (0.75): the song's own video cuts are kept where they are; from 1.07 they can be cross-fades instead
   (`fadeAt`: half a second, each side held at its nearest frame outside its own shot, so a Sim stands still for up to

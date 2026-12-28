@@ -3187,6 +3187,19 @@
         rec.locked = true; ok(!X.seatUnder(0) || !X.dropSit(false), "a locked Sim stays"); delete rec.locked;
       });
     });
+    await check("sunken hot tubs: a Sim goes down into one and comes up again however they leave it", async () => {
+      await sc202(async (S, rec) => {
+        const a = S.actors[0], it = S.items[0], X = StudioScene, z = () => +(rec.place.z || 0).toFixed(3);
+        a.stage = {object_poses: []}; a.sim = a.sim || {guid: rec.guid, age: "Adult"};
+        Object.assign(it, {use: "tub", slots: [[0.5, 0.5, 0, 0]], stage: {...it.stage, sink: -0.911}});
+        const sit = () => { rec.seat = {item: 0, slot: 0}; X.seatPlace(0, true); };
+        sit(); eq(z(), -0.911, "down in it");
+        X.unseat(0, true); eq([z(), rec.seat], [0, null], "dragged out of it: on the floor");
+        it.rec.place.z = 0.5; sit(); eq(z(), -0.411, "one on a platform half a metre up"); X.unseat(0, true); eq(z(), 0.5, "and up on the platform");
+        delete it.rec.place.z; sit(); rec.place.z = 0.2; X.unseat(0); eq(z(), 0.2, "raised by hand since: left there");
+        it.stage = {...it.stage, sink: undefined}; sit(); eq(z(), 0, "a raised tub: on the floor, as its soaks lift them");
+      });
+    });
     await check("1492: a Sim with a movement made on their feet, put on a seat, loses the movement and is told; one made sitting stays", async () => {
       await sc202(async (S, rec) => {
         const a = S.actors[0], it = S.items[0], X = StudioScene, bone = (n, p, x, z, y = 0) => [n, p, p + 1, 0, 0, 0, 1, x, y, z];

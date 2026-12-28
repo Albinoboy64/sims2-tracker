@@ -25,7 +25,7 @@ in vec4 bi; in vec4 bw; uniform int skinned; uniform vec4 B[288]; uniform float 
 uniform float lift;   // (8.37, item 45: a thing raised above the floor)
 uniform vec4 PL[12]; uniform vec3 PC; uniform int pn;   // (8.47) a lot's lamps: where each is and how far it reaches, and their colour
 uniform vec4 uvx;   // (1.05, C) a moving texture's place: its picture scaled by xy and moved by zw (1, 1, 0, 0: as made)
-out vec2 vt; out vec3 vc; out float wz; out float wn; out float wu;
+out vec2 vt; out vec3 vc; out float wz; out float wn; out float wu; out vec2 wxy;
 vec3 xf(int b, vec3 v, float w1) { vec4 r0 = B[3 * b], r1 = B[3 * b + 1], r2 = B[3 * b + 2]; return vec3(dot(r0.xyz, v) + r0.w * w1, dot(r1.xyz, v) + r1.w * w1, dot(r2.xyz, v) + r2.w * w1); }
 vec3 turn(vec3 q) { float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x; return vec3(x, y * rot.z - q.z * rot.w, y * rot.w + q.z * rot.z); }
 ${ZCLIP}void main() {
@@ -51,6 +51,7 @@ ${ZCLIP}void main() {
     float a = 1.0 - q2 / (r * r); near += a * a * (0.3 + 0.7 * max(dot(un, d) / max(sqrt(q2), 0.001), 0.0));
   }
   vc = min(gain * dif + PC * min(near, 1.3), vec3(1.0)); vt = t * uvx.xy + uvx.zw;
+  wxy = pp.xy;
   wz = pp.z; wn = q.y;   // (13d: its height, and how far in front of what the camera looks at)
   wu = nn.z / max(length(nn), 0.0001);   // (phase 3.3: how much it faces up, for snow lying on it)
   float depth = dist - q.y;
@@ -73,9 +74,16 @@ precision mediump float; uniform sampler2D tex; uniform float cut; uniform float
 uniform sampler2D eyeTex; uniform sampler2D topTex; uniform int eyes; uniform vec2 eyeOff;
 in float wz; in float wn; uniform vec4 clip;
 uniform int terr; uniform vec2 trep; uniform vec2 tmap; uniform float tdet;
+// where a floor or the ground is left out, under a sunken hot tub: where each is (x, y, the cosine and sine of its turn), its
+// corners in its own space, and its height (the basin is 1.04 m deep, so the ground under a raised terrace goes too); holes: how many (0 for anything that isn't a floor)
+in highp vec2 wxy; uniform int holes; uniform highp vec4 holeAt[8]; uniform vec4 holeBox[8]; uniform float holeZ[8];
 in float wu; uniform float snow;   // (phase 3.3) snow lying on a lot: 0 none, about 0.5 light, 0.9 heavy (0 on Sims)
 const vec3 SNOW = vec3(0.93, 0.95, 0.98);
 void main() {
+  for (int i = 0; i < holes; i++) {
+    highp vec2 d = wxy - holeAt[i].xy; vec2 l = vec2(holeAt[i].z * d.x + holeAt[i].w * d.y, holeAt[i].z * d.y - holeAt[i].w * d.x);
+    if (wz < holeZ[i] + 0.35 && wz > holeZ[i] - 1.1 && l.x > holeBox[i].x && l.y > holeBox[i].y && l.x < holeBox[i].z && l.y < holeBox[i].w) discard;
+  }
   // (13d) a lot's walls as the game's Walls up, Cutaway and Walls down (ours: cut where they're nearer the camera than
   // what it looks at, or everywhere, down to clip.z above the floor), roofs off (clip.x 3), and nothing above the
   // highest floor shown (clip.y)
@@ -210,7 +218,7 @@ void main() {
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "PL", "PC", "pn", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx", "snow", "lift"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "PL", "PC", "pn", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff", "clip", "zr", "terr", "trep", "tmap", "tdet", "uvx", "snow", "lift", "holes", "holeAt", "holeBox", "holeZ"].map(k => [k, gl.getUniformLocation(prog, k)]));
       Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                           bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
@@ -290,7 +298,7 @@ void main() {
       }
       const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
       return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-                     light: m.light || 0.4, uvanim: m.uvanim || null, oneside: !!m.oneside, skinBase: !!m.skin, ground: !!m.ground, floor: !!m.floor, wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
+                     light: m.light || 0.4, uvanim: m.uvanim || null, oneside: !!m.oneside, skinBase: !!m.skin, ground: !!m.ground, floor: !!m.floor, opens: !!(m.ground || m.floor || m.base), wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
     };
     // every stage's parts: outfit, face, then hair (a piece of furniture: its "body" parts and see-through "hair")
     let parts = [];
@@ -306,6 +314,7 @@ void main() {
       if (stg?.face && !stg.pet) for (const pt of got) pt.outside = pt.kind !== "hair" || pt.skinBase;
       // (step 4b) a room: drawn first, under the floor shadows, and left out of the framing
       if (stg?.room) for (const pt of got) pt.under = true;
+      if (stg?.holes?.length && got.length) got[0].holes = stg.holes;   // (once an actor)
       return got;
     };
     stages.forEach((stg, k) => parts.push(...partsOf(stg, k)));
@@ -862,7 +871,21 @@ void main() {
           if (pt.wall) return [lv.walls === "cut" ? 1 : lv.walls === "down" ? 2 : 0, top, WALL_LOW];
           return [0, top, 0];
         };
+        // the floor left out under each sunken hot tub, where it stands now: the first 8
+        const open = {n: 0, at: new Float32Array(32), box: new Float32Array(32), z: new Float32Array(8)};
+        for (const pt of parts) {
+          if (!pt.holes || hiddenOf(pt.actor)) continue;
+          const pl = places[pt.actor] || {}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
+          for (const [x, y, z, turn, ...box] of pt.holes) {
+            if (open.n > 7) break;
+            const w = (pl.turn || 0) + turn;
+            open.at.set([c * x - sn * y + (pl.x || 0), sn * x + c * y + (pl.y || 0), Math.cos(w), Math.sin(w)], 4 * open.n);
+            open.box.set(box, 4 * open.n); open.z[open.n++] = z + (pl.z || 0);
+          }
+        }
+        gl.uniform4fv(loc.holeAt, open.at); gl.uniform4fv(loc.holeBox, open.box); gl.uniform1fv(loc.holeZ, open.z);
         const drawPart = (pt, ghost) => {
+          gl.uniform1i(loc.holes, pt.under && pt.opens ? open.n : 0);
           const pl = places[pt.actor] || {x: 0, y: 0, turn: 0};
           gl.uniform4f(loc.uvx, ...uvAt(pt.uvanim, view.clock ?? performance.now() / 1000));
           gl.uniform4f(loc.clip, ...clipOf(pt), 0);

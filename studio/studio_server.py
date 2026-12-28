@@ -162,7 +162,8 @@ def extras(planner):
 OBJ_FAMILY = {"sofa": "sofa", "loveseat": "loveseat", "armchair": "chairliving", "diningchair": "chairdining",
               "diningtable": "tabledining", "coffeetable": "tablecoffee", "doublebed": "beddouble", "singlebed": "bedsingle",
               "plant": "plant", "lamp": "lightingfloor", "bookcase": "bookcase", "fireplace": "fireplace", "stereo": "stereo",
-              "rug": "rug", "crib": "crib"}
+              "rug": "rug", "crib": "crib", "hottub": "hottub"}
+STYLE_NAMES = {"hottubraisedvalue": "Raised"}   # (the game has two hot tubs, this and the sunken one)
 def _cache(planner):
     """The lists below, kept with the planner (made again when it is: a changed install or Objects package)."""
     return planner.__dict__.setdefault("_studio_lists", {})
@@ -177,8 +178,8 @@ def object_models(planner, key):
     if key not in _models:
         fam, own = OBJ_FAMILY[key], next(o[2] for o in face3d.OBJECTS if o[0] == key)
         bases = sorted({n.split("_", 1)[0] for n in planner._objects()["shpe"] if n.startswith(fam) and "_" in n})
-        bases = [b for b in bases if re.fullmatch(r"[a-z0-9_]+", b) and not re.search(r"lod\d+$|texinfo$", b)]
-        label = lambda b: _words(b[len(fam):]) or "Plain"
+        bases = [b for b in bases if re.fullmatch(r"[a-z0-9_]+", b) and not re.search(r"lod\d+$|texinfo$|^hottubopaque$", b)]   # (hottubopaque: a tub's water by itself)
+        label = lambda b: STYLE_NAMES.get(b) or _words(b[len(fam):]) or "Plain"
         if bases:   # (an empty read isn't kept)
             _models[key] = [[own, label(own)]] + [[b, label(b)] for b in bases if b != own]
         return _models.get(key, [])

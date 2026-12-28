@@ -44,7 +44,6 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 39 | **Sunken hot tubs.** Two Sims in a raised one, and every baby hold, are done | Research. Lowest priority (25 December) |
 | 40 | **Sprinklers that spray on a lot.** Lamps, TVs, computers and fires are done | Research: they're particle effects. Lowest priority (25 December) |
 | 41 | **Your own video on the game's TVs.** The first test showed a grey screen. A short video in a painting works, and is done | Research. Lowest priority (25 December) |
 | 42 | **Quick sits under 1.2 seconds, and dancers crossing over**, when copying a video | Test clips and work |

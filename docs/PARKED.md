@@ -957,7 +957,6 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   node (research E5). The node is worked out from what saved lots show, not from the container's own SLOT resource;
   where no single node fits and the record has no fresh lot-space place, the thing is left out (on the Legacy lots:
   about one in four, nearly all inside game helpers or with no container record).
-- **The sunken hot tub:** its seats are at floor level, under a lot floor that isn't cut for it.
 - **Lots' hidden things:** a busy lot draws its things up to a triangle budget (LOT_TRIS) and leaves the rest out
   (360 of 750 on 113 Wright Way); which to leave out is first come, not nearest the scene.
 
