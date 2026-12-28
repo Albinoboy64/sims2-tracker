@@ -53,6 +53,8 @@ Create parts) fill the window.
   - **A camera that turns:** the body comes as the camera sees it, so the Sim turned with the camera. The background round the people is matched with the shot's first picture, and a turn over 4
     degrees is taken back out, shot by shot. A 30 degree turn put into a clip was found within 1 to 2 degrees, and the dancer's place within 4 cm; five clips with a still camera
     weren't touched. GVHMR's own follower, tried first, adds up its slips: it had two of those turning. A camera that travels is left alone.
+  - **The Smooth and fix recheck** (28 Dec 2026), ten clips the new way and GVHMR's demo's: the way they face 0.2 to 2 degrees apart on average (jumpstyle 7), no one the wrong way round
+    before or after Smooth and fix, the lindy's real turns kept, sitting read the same in 99% of frames, planted feet after it 1.2 to 8.0 cm a second (demo 1.2 to 8.4). 40 to 74 s where the demo took 89 to 179.
   - **The extra fitting step** (`--fit`, off): waiting for the owner.
 - **Children's and teens' photos** (646, 28 Dec 2026, waiting for a release). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
   small eyes and heavy noses. Now `youngAverage` (online.js) puts the average grown-up on the teen's or child's own head, made a child for a child (`photo_young.json`, `tools/young_faces.py`, from the 3D Facial

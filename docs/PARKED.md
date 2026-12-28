@@ -51,7 +51,7 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 ## Built 28 Dec 2026, waiting for a game test
 
 - **A wardrobe and a chest of drawers from sizes** (`MOVING_FURNITURE_IN_GAME`, off): what the sitting needs to see is in `studio/README.md` under "Furniture that opens". When it's
-  switched on, add to What's new: "Make for the game: wardrobes whose doors open and chests of drawers, to your own sizes." Not made: clothes inside, or a drawer other than the top one opening.
+  switched on, add to What's new: "Make for the game: wardrobes whose doors open and chests of drawers, to your own sizes." Not made: clothes inside, or more than one drawer opening (always the second row, where the game puts a hand).
 
 ## Eyeshadow squares and one outfit in two colours on the Legacy copy, 28 Dec 2026 (after 8.94)
 
