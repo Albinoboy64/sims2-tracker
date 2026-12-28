@@ -280,6 +280,14 @@ def _table_source(planner, install):
 
 FURNITURE_SIZES_IN_GAME = True   # (8.47: dining tables, a desk, chairs, sofas and a bookcase from sizes, studio/madeshapes.py: on since the 22 Dec
                                  # 2026 sitting: a Sim sat on the sofa and used the bookcase; the desk and dining table were placed, not used)
+MOVING_FURNITURE_IN_GAME = False   # (28 Dec 2026: a wardrobe whose doors open and a chest of drawers whose drawer slides: off until a sitting has
+                                   # seen a Sim use one, and it come back after saving and reopening the lot)
+
+
+def _sizes_uses(kind):
+    """The switches a kind of furniture from sizes goes into the game by (none for the two end tables)."""
+    from studio import madeshapes
+    return () if kind not in madeshapes.KINDS else ("FURNITURE_SIZES_IN_GAME",) + (("MOVING_FURNITURE_IN_GAME",) if kind in madeshapes.MOVING else ())
 
 
 def _table_asked(body):
@@ -347,8 +355,8 @@ def tables_info(h, sc, qs):
     planner, install, _ = got
     heights = _table_source(planner, install).heights()
     mats = room_materials(planner) or {}
-    more = lambda v: {"fields": {f: list(x) for f, x in v["sizes"].items()}, "bases": v["bases"], "finishes": list(v["finishes"]), "tested": FURNITURE_SIZES_IN_GAME} if v.get("sizes") else {}
-    return {"kinds": [{"key": k, "label": v["label"], "height": round(heights[k] * 100), **more(v)} for k, v in measured.KINDS.items() if k in heights],
+    more = lambda k, v: {"fields": {f: list(x) for f, x in v["sizes"].items()}, "bases": v["bases"], "finishes": list(v["finishes"]), **({"opens": True} if v.get("bones") else {}), "tested": all(globals()[n] for n in _sizes_uses(k))} if v.get("sizes") else {}
+    return {"kinds": [{"key": k, "label": v["label"], "height": round(heights[k] * 100), **more(k, v)} for k, v in measured.KINDS.items() if k in heights],
             "finishes": mats.get("floors", []), "bases": list(measured.BASES), "sizes": measured.SIZE, "price": list(measured.PRICE),
             "tested": MEASURED_IN_GAME}
 
@@ -362,7 +370,7 @@ def tables_shape(body, planner=None):
     if "shape" not in k:   # (the two end tables: the same shapes, at their own heights)
         k = dict(madeshapes.KINDS["diningsmall"], height={"lowtable": 0.5}.get(body["kind"], 0.8))
     try:
-        tops, frame = madeshapes.boxes(k, measured.sizes_of(body, body["kind"]), body["base"], k.get("height", 0.8))
+        tops, frame = madeshapes.shut(k, *madeshapes.boxes(k, measured.sizes_of(body, body["kind"]), body["base"], k.get("height", 0.8)))
     except measured.MeasuredError as e:
         return {"error": "Couldn't draw it: %s." % e}
     return {"boxes": [["top", *b] for b in tops] + [["frame", *b] for b in frame], "tiles": k.get("tiles", 1),
@@ -408,7 +416,7 @@ def tables_check(h, sc, body):
     import gamegate
     facts = gamegate.inspect_bytes(raw)
     return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]),
-            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": MEASURED_IN_GAME, **_plain_words(body, *[_make_title(body, "tables")] * 2)}
+            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": MEASURED_IN_GAME and all(globals()[n] for n in _sizes_uses(body["kind"])), **_plain_words(body, *[_make_title(body, "tables")] * 2)}
 
 
 def tables_put(h, sc, body):
@@ -418,8 +426,8 @@ def tables_put(h, sc, body):
     if not MEASURED_IN_GAME:
         return {"error": "Couldn't put it in the game: made tables wait for their test in the game first."}
     from studio import madeshapes
-    if body["kind"] in madeshapes.KINDS and not FURNITURE_SIZES_IN_GAME:
-        return {"error": "Couldn't put it in the game: furniture from sizes waits for its test in the game first."}
+    if not all(globals()[n] for n in _sizes_uses(body["kind"])):
+        return {"error": "Couldn't put it in the game: %s for its test in the game first." % ("furniture that opens waits" if body["kind"] in madeshapes.MOVING else "furniture from sizes waits")}
     if _game_running():
         return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
     got = _table_made(h, sc, body, "put it in the game")
@@ -435,7 +443,7 @@ def tables_put(h, sc, body):
         stem, n = "%s %d" % (first, n), n + 1
     try:
         rec = made.save(stem, raw, world, "the %s “%s”" % (word, title), kind="table",
-                        uses=("FURNITURE_SIZES_IN_GAME",) if body["kind"] in madeshapes.KINDS else ())
+                        uses=_sizes_uses(body["kind"]))
     except dbpf_write.Refused as e:
         return {"error": str(e)}
     return {"file": rec["file"], "kind": "table", "size": len(raw), **_plain_words(body, title, title)}

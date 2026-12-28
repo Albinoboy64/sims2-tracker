@@ -338,7 +338,7 @@ def sizes_of(body, kind=None):
         lo, hi = limits[k]
         if type(v) not in (int, float) or isinstance(v, bool) or not math.isfinite(v) or not lo <= v <= hi:
             word = KINDS[kind]["sizes"][k][0].lower() if kind in madeshapes.KINDS else k
-            raise MeasuredError("its %s must be from %d to %d%s" % (word, lo, hi, "" if word == "shelves" else " cm"))
+            raise MeasuredError("its %s must be from %d to %d%s" % (word, lo, hi, "" if word.capitalize() in madeshapes.COUNTS else " cm"))
         out.append(round(float(v), 1) / 100)
     return tuple(out)
 
@@ -413,8 +413,9 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
         raise MeasuredError("the game table's model has no surface slot")
     height = nodes[k["slot"]] if k.get("slot") else top
     parts = shape_parts(shpe)
-    main = next((m for g_, m in parts if "shadow" not in g_.lower() and m), None)
+    main = k.get("material") or next((m for g_, m in parts if "shadow" not in g_.lower() and m), None)
     shadow = next((m for g_, m in parts if g_.lower() == SHADOW), None)
+    joints = _bones(scene("gmdc", gmdc_name)) if k.get("bones") else ()
     mat = scene("txmt", main.lower() + "_txmt") if main else None
     if mat is None or shadow is None:
         raise MeasuredError("the game table's materials aren't in the game's 3D files")
@@ -426,11 +427,21 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
                    [(SHADOW, shadow), (TOP, w.PREFIX + mtop), (FRAME, w.PREFIX + mframe)],
                    madeshapes.groups(k, (width, depth, top, leg), base, height, nodes[k["hang"]] if k.get("hang") else 0.0) if "shape" in k
                    else shape_groups(height, width, depth, top, base, leg), [(mtop, finishes[0]), (mframe, finishes[1])],
-                   height, taken_guids, taken_groups)
+                   height, taken_guids, taken_groups, joints)
+
+
+def _bones(gmdc):
+    """The bones of the game's own mesh, [(turn, place)], for a made one with moving parts to move with: none of them turned."""
+    if gmdc is None:
+        raise MeasuredError("the game's mesh isn't in the game's 3D files")
+    out = [(tuple(j[:4]), tuple(j[4:])) for j in cc_check.read_rcol(gmdc, T["GMDC"])["block"]["bones_at"]]
+    if any(q != (0.0, 0.0, 0.0, 1.0) for q, _ in out):
+        raise MeasuredError("the game's mesh isn't one the tracker copies")
+    return out
 
 
 def _copied(obj, model, chain, mat, stem, kind, label, description, price, parts, groups, finishes, height, taken_guids,
-            taken_groups):
+            taken_groups, joints=()):
     """make()'s resources: the game object's model chain renamed to `stem` (its shape's parts `parts`, its mesh
     `groups`), a material per (name, finish) from the game's `mat`, and its object files in a group of its own."""
     cres, shpe, shape_name, gmnd, gmnd_name, gmdc_name = chain
@@ -453,7 +464,7 @@ def _copied(obj, model, chain, mat, stem, kind, label, description, price, parts
     sd = shape_with_parts(renamed(shpe, model, new_model, keys), parts)
     res.append(_keyed(T["SHPE"], sd))
     mesh_base = (new_model + gmdc_name[len(model):])[:-len("_gmdc")]
-    res.append(w.mesh(mesh_base, groups, click=True))
+    res.append(w.mesh(mesh_base, groups, joints, click=True))
     m = cc_check.read_rcol(mat, T["TXMT"])["block"]
     base_tex = m["props"].get("stdMatBaseTextureName")
     if not base_tex:
@@ -623,6 +634,25 @@ MAX_TRIANGLES = 2000
 TILE = 0.5            # (a made table stays inside its tile: the middle to an edge)
 
 
+def _by_bone(mesh, solid, bones):
+    """{bone: [three corners a triangle]} of the first `solid` groups of a mesh whose every triangle moves with one bone alone, or MeasuredError."""
+    import face3d
+    which, much = face3d.element(mesh._g, cc_check.E_BONES, "<4B"), face3d.element(mesh._g, cc_check.E_WEIGHTS, "<3f")
+    out, count = {}, sum(mesh.group_sizes[:solid])
+    for tri in mesh.t[:count]:
+        used = {(tuple(which[j]), tuple(much[j])) for j in tri} if max(tri) < min(len(which), len(much)) else set()
+        one = next((n for n in range(len(bones)) if used == {((n, 0xFF, 0xFF, 0xFF), (1.0, 0.0, 0.0))}), None)
+        if one is None:
+            raise MeasuredError("part of its mesh doesn't move as one piece")
+        out.setdefault(bones[one], []).append(tuple(tuple(mesh.v[j]) for j in tri))
+    return out
+
+
+def _same_triangles(a, b):
+    """Two lists of triangles alike, in the mesh's order, to a hundredth of a millimetre (one is in a bone's own space, so its numbers are rounded)."""
+    return len(a) == len(b) and all(abs(x - y) <= 1e-5 for s, t in zip(a, b) for p, q in zip(s, t) for x, y in zip(p, q))
+
+
 def _game_model(scene, model):
     """The game table's model files the checker compares against, read by name."""
     shapes = [n for n in scene("names", model + "_") if n.endswith("_shpe") and not re.search(r"thumbnail|lod\d|shadow", n)]
@@ -676,7 +706,8 @@ def check(raw, world, objects, scene):
             keys[(t, gg, i0, i20)] = (t, g1, i1, i21)
     want = {T["CRES"]: renamed(gm["cres"], model, new_model, keys), T["GMND"]: renamed(gm["gmnd"], model, new_model, keys)}
     shadow = next((mt for g_, mt in shape_parts(gm["shpe"]) if g_.lower() == SHADOW), None)
-    main = next((mt for g_, mt in shape_parts(gm["shpe"]) if "shadow" not in g_.lower() and mt), None)
+    main = k.get("material") if more and k.get("bones") else next((mt for g_, mt in shape_parts(gm["shpe"]) if "shadow" not in g_.lower() and mt), None)
+    bones = tuple(k.get("bones") or ())
     mtop, mframe = new_model + "_" + TOP, new_model + "_" + FRAME
     mbody = new_model + "_" + BODY
     own_parts = [(BODY, w.PREFIX + mbody)] if decor else [(TOP, w.PREFIX + mtop), (FRAME, w.PREFIX + mframe)]
@@ -695,20 +726,29 @@ def check(raw, world, objects, scene):
         raise MeasuredError("its mesh isn't named after its model")
     b = cc_check.read_rcol(got[mkey], T["GMDC"])["block"]
     names = [BODY, SHADOW] if decor else [TOP, FRAME, SHADOW]
-    if [g_["name"] for g_ in b["groups"]] != names or b["joints"] or b["morphs"] or b["triangles"] > MAX_TRIANGLES:
+    if [g_["name"] for g_ in b["groups"]] != names or bool(b["joints"]) != bool(bones) or b["morphs"] or b["triangles"] > MAX_TRIANGLES:
         raise MeasuredError("its mesh isn't one the tracker makes")
-    if [g_["opacity"] for g_ in b["groups"]] != [0xFFFFFFFF] * (len(names) - 1) + [3] or any(g_["bones"] for g_ in b["groups"]):
+    if [g_["opacity"] for g_ in b["groups"]] != [0xFFFFFFFF] * (len(names) - 1) + [3] or [tuple(g_["bones"]) for g_ in b["groups"]] != [bones] * (len(names) - 1) + [()]:
         raise MeasuredError("its mesh isn't one the tracker makes")
     import face3d
     mesh = face3d.Mesh(got[mkey])
-    if not b["shape"]:   # (8.47)
+    if bones and [(q[:4], q[4:]) for q in map(tuple, b["bones_at"])] != _bones(scene("gmdc", gmdc_name)):
+        raise MeasuredError("its moving parts don't move as the game's do")
+    if not b["shape"] and not bones:   # (8.47)
         raise MeasuredError("it was made before 8.47 and can't be clicked on in the game: make it again")
     solid, at = [], 0
     for gname, n in zip(mesh.groups, mesh.group_sizes):
         if gname != SHADOW:
             solid += [tuple(tuple(mesh.v[j]) for j in tri) for tri in mesh.t[at:at + n]]
         at += n
-    if sorted(solid) != sorted(b["shape"]):
+    if bones:   # (28 Dec 2026: the clickable shape is each bone's own, in its own space)
+        by_bone = _by_bone(mesh, len(names) - 1, bones)
+        if b["shape"] or any(not _same_triangles([[tuple(c + d for c, d in zip(p, q[4:])) for p in tri] for tri in by_bone.get(n, [])], b["bone_shapes"][n]) for n, q in enumerate(b["bones_at"])):
+            raise MeasuredError("its shape for clicking on isn't the mesh's own")
+        why = madeshapes.check_moving(kind.group(1), by_bone)
+        if why:
+            raise MeasuredError(why)
+    elif sorted(solid) != sorted(b["shape"]):
         raise MeasuredError("its shape for clicking on isn't the mesh's own")
     if more:   # (8.47: read by madeshapes.check's own numbers)
         why = madeshapes.check(kind.group(1), madeshapes.triangles(mesh), nodes.get(k["hang"], 0.0) if k.get("hang") else 0.0)
@@ -850,7 +890,7 @@ class GameSource:
         out = {}
         for key, k in KINDS.items():
             d = self.scene("cres", k["model"] + "_cres")
-            h = _node_heights(d).get(k["slot"]) if d and k.get("slot") else madeshapes.SEAT if d and k.get("seats") else 1.0 if d and k.get("shape") == "bookcase" else None
+            h = _node_heights(d).get(k["slot"]) if d and k.get("slot") else madeshapes.SEAT if d and k.get("seats") else 1.0 if d and k.get("shape") in ("bookcase", "wardrobe", "drawers") else None
             if h:
                 out[key] = h
         return out

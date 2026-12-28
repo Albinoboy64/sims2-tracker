@@ -27,7 +27,7 @@
     {key: "paintings", title: "Paintings", text: "A photo or short video of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings in new colours or from a picture.", status: "ready"},
     {key: "outdoors", title: "Roofs, fences and ground", text: "Roof coverings, fences and ground paints in new colours or from a picture.", status: "ready", as: "walls"},
-    {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas and bookcases to your own sizes, used by Sims like the game's.", status: "ready"},
+    {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas, bookcases, wardrobes and drawers to your own sizes, used by Sims like the game's.", status: "ready"},
     {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "ready"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for adults.", status: "ready"},
     {key: "shapes", title: "New shapes", text: "Clothes, hair, glasses and jewellery made looser, longer or larger, or reshaped in Blender.", status: "ready"}];
@@ -1081,6 +1081,7 @@
   // A copy of one of the game's tables (so Sims use it as that table) in a shape of the player's sizes; its top stays
   // at the game table's height, where things are put on it (studio/measured.py). Checked here; Put waits for its test.
   const TB_FIELDS = [["width", "Width"], ["depth", "Depth"], ["top", "Top thickness"], ["leg", "Leg width"]];
+  const TB_COUNTS = ["Shelves", "Rows of drawers"];   // (how many, not centimetres)
   const tbKind = () => M.tb.info.kinds.find(x => x.key === M.tb.kind) || M.tb.info.kinds[0];
   const tbLimits = f => { const x = tbKind().fields?.[f]; return x ? [x[1], x[2]] : M.tb.info.sizes[f]; };   // (8.47: each kind its own sizes)
   function tbChosen() {   // (another kind: its own starting sizes and base)
@@ -1114,14 +1115,14 @@
     if (!I) return `<div class="mk-tables">${errP(T.err)}</div>`;
     if (!I.kinds.length) return `<div class="mk-tables">${say("The game's tables to copy aren't in its files, so none can be made.")}</div>`;
     const k = tbKind(), tested = k.fields ? k.tested : I.tested, finishes = k.finishes || ["Top finish", "Frame finish"];
-    const num = ([f, label]) => { const [lo, hi] = tbLimits(f), word = k.fields?.[f][0] || label; return `<label class="sc-field"><span>${word}${word === "Shelves" ? "" : " (cm)"}</span><input type="number" data-tb="${f}" min="${lo}" max="${hi}" step="1" value="${T[f]}"></label>`; };
+    const num = ([f, label]) => { const [lo, hi] = tbLimits(f), word = k.fields?.[f][0] || label; return `<label class="sc-field"><span>${word}${TB_COUNTS.includes(word) ? "" : " (cm)"}</span><input type="number" data-tb="${f}" min="${lo}" max="${hi}" step="1" value="${T[f]}"></label>`; };
     const fin = (f, label) => { const pic = T[f.replace("finish", "picture")]; return `<label class="sc-field"><span>${label}</span><canvas class="mk-tb-look" width="24" height="24" data-look="${f}" aria-hidden="true"></canvas><select data-tb="${f}">`
       + (pic ? `<option value="photo"${T[f] === "photo" ? " selected" : ""}>Your photo</option>` : "")
       + `${I.finishes.map(([v, l]) => `<option value="${esc(v)}"${v === T[f] ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`; };
     const P = T.photo, mark = (k, label) => `<button type="button" class="btn small${P?.mode === k ? " primary" : ""}" data-tb-mark="${k}"${P ? "" : " disabled"}>${label}</button>`;
     const c = T.check;
     return `<div class="mk-tables"><div class="mk-tb-form">`
-      + `<p class="hint">A copy of one of the game's own, so Sims use it the same way, in a shape of your own sizes. Tops and seats stay at the game's height.</p>`
+      + `<p class="hint">A copy of one of the game's own, so Sims use it the same way, in a shape of your own sizes. Tops and seats stay at the game's height${k.opens ? ", and what opens stays where a Sim's hand goes" : ""}.</p>`
       + `<label class="sc-field"><span>Kind</span><select data-tb="kind">${I.kinds.map(x => `<option value="${x.key}"${x.key === k.key ? " selected" : ""}>${esc(x.label)}${x.fields ? "" : ` (top at ${x.height} cm)`}</option>`).join("")}</select></label>`
       + TB_FIELDS.map(num).join("") + `<p class="hint" id="mkTbFit" role="status">${esc(T.fit || "")}</p>`
       + `<label class="sc-field"><span>Style</span><select data-tb="base">${Object.entries(k.bases || TB_BASES).map(([b, w]) => `<option value="${b}"${b === T.base ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>`
@@ -1255,7 +1256,7 @@
         T[f] = given ? Math.max(lo, Math.min(hi, n)) : T[f];
         e.target.value = T[f];
         // (plan 277: a size brought into what the kind takes says so)
-        const name = f === "price" ? "Price" : tbKind().fields?.[f][0] || TB_FIELDS.find(x => x[0] === f)[1], unit = f === "price" || name === "Shelves" ? "" : " cm";
+        const name = f === "price" ? "Price" : tbKind().fields?.[f][0] || TB_FIELDS.find(x => x[0] === f)[1], unit = f === "price" || TB_COUNTS.includes(name) ? "" : " cm";
         T.fit = given && n !== T[f] ? `${name} takes ${lo} to ${hi}${unit}, so it's ${T[f]}.` : "";
         $m("#mkTbFit").textContent = T.fit;
       } else T[f] = v;

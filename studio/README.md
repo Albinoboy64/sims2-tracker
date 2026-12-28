@@ -484,6 +484,14 @@ Create parts) fill the window.
   (a size's change keeps the plan if it fits: `shiftFor`, `shiftPlan`, then `thingsFit` against the new size's things) and `answers.js` (Check's answer,
   the names the game can't show). `picker.js` lies over the plan and takes things too; their pictures come from `/api/studio/lots/thingpic.json`
   (`server_parts/thing_pics.py`: the game's mesh with its small texture level, drawn on the server in about 0.05 s and kept in memory).
+- **Furniture that opens** (28 Dec 2026, `madeshapes.MOVING`, switched off by `MOVING_FURNITURE_IN_GAME` until its Legacy sitting): a wardrobe (the
+  game's Armoire - Art Nouveau) and a chest of drawers (Dresser - Colonial). The game's animations turn the wardrobe's bones `l_door_rot` and `r_door_rot`
+  90 degrees and slide the dresser's `drawerup_trans` 56 cm, always from the same place, so the hinges (x -0.147 and 1.148), the drawer's height and the
+  handles stay the game's and the size changes round them. Every corner moves with one bone. The mesh carries the game mesh's own bones, and the shape it's
+  clicked by goes on each bone in that bone's space, with none for the whole, as all the game's have it (`dbpf_write.bone_shapes`, held to the game's own two
+  in `tests/test_gamebytes.py`). `madeshapes.check_moving` reads one by its own numbers: each part shut within its room, something to hold where the hand
+  goes, nothing still in the way. For the sitting: a Sim changes clothes at each, the doors and drawer open with the hand on the handle and nothing shows
+  through, it's clicked on, moved and sold by its doors and its sides, and it's still there after saving and reopening the lot.
 - **Furniture from sizes in 3D** (8.61, plan 277): `web/makersizes.js` draws the server's own boxes (`tables/shape`) with the chosen finishes on a 2D canvas.
 - **The Lot maker: foundations and porch steps** (8.45; `studio/lotfoundation.py`, `studio/lotsteps.py`,
   `web/lotmaker/foundation.js`): the plan's `foundation` is "brick" or a wall covering's GUID for its sides, and `steps` rows are

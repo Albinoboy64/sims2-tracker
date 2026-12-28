@@ -13,7 +13,11 @@ try:
 except ImportError:   # (a copy without Studio)
     madeshapes = None
 
-TILES = (0x1111AAAA, 0x2222BBBB, 0x3333CCCC)
+TILES = (0x1111AAAA, 0x2222BBBB, 0x3333CCCC, 0x4444DDDD)
+# the bones of the game's wardrobes and dressers, as their meshes keep them: (its turn, and back to where it stands)
+BONES = {k: [((0.0, 0.0, 0.0, 1.0), tuple(-c for c in at)) for at in v] for k, v in {
+    "wardrobe": ((0, 0, 0), (0, 0, 0), (0.5, 0, 0), (-0.1474, 0.4152, 0.25), (1.1476, 0.4152, 0.2525)),
+    "drawers": ((0, 0, 0), (0.5877, 0, 0), (0.5879, 0, 0), (0.4977, 0.424, 1.02))}.items()}
 
 
 def objd(name, guid, tile):
@@ -34,9 +38,22 @@ def kinds():
     """madeshapes' kinds as copies of the made-up table."""
     out = {}
     for k, v in madeshapes.KINDS.items():
-        tiles = v.get("tiles", 1)
-        out[k] = dict(v, source=tm.SOURCE, model=tm.MODEL, objds=1 if tiles == 1 else tiles + 1, slot="slot_table_std_0" if v.get("slot") else None, hang=None)
+        out[k] = dict(v, source=tm.SOURCE, model=tm.MODEL, objds=v.get("objds", 1) if records(k) > 1 else 1, slot="slot_table_std_0" if v.get("slot") else None, hang=None, **({"material": tm.MODEL + "_wood"} if v.get("bones") else {}))
     return out
+
+
+def records(kind):   # (one a tile, when it has more than one)
+    return madeshapes.KINDS[kind].get("objds", 1) - 1 or 1
+
+
+def scene(kind):
+    """test_measured's 3D files, with the game's mesh where a kind has parts that move: only its bones are read."""
+    files = tm.scene_files()
+    if kind in BONES:
+        P, N, U, F = measured._box(0, 0, 0, 0.1, 0.1, 0.1)
+        g = {"name": "wood", "pos": P, "norm": N, "uv": U, "faces": F, "bones": [2], "assign": [(0, 255, 255, 255)] * len(P), "weights": [(1.0, 0.0, 0.0)] * len(P)}
+        files["gmdc", tm.MODEL + "_root_rot_tslocator_gmdc"] = w.mesh("s2t_game", [g], BONES[kind], click=True)[4]
+    return tm.scene_of(files)
 
 
 def body(kind, base=None, **sizes):
@@ -45,15 +62,13 @@ def body(kind, base=None, **sizes):
 
 
 def make(kind, ask):
-    tiles = madeshapes.KINDS[kind].get("tiles", 1)
     with mock.patch.dict(measured.KINDS, kinds()):
-        return measured.make(objects(tiles), tm.scene_of(tm.scene_files()), kind, ask, "Oak piece", "Mine.", {tm.GUID, *TILES}, {tm.GROUP})
+        return measured.make(objects(records(kind)), scene(kind), kind, ask, "Oak piece", "Mine.", {tm.GUID, *TILES}, {tm.GROUP})
 
 
 def check(kind, res):
-    tiles = madeshapes.KINDS[kind].get("tiles", 1)
     wld = tm.world(guids=(tm.GUID, *TILES))
-    wld.allow_objects(objects(tiles), tm.scene_of(tm.scene_files()))
+    wld.allow_objects(objects(records(kind)), scene(kind))
     with mock.patch.dict(measured.KINDS, kinds()):
         return cc_check.check(w.package_bytes([tuple(r) for r in res]), wld)
 
@@ -69,7 +84,7 @@ class MadeShapes(unittest.TestCase):
 
     def test_every_kind_can_be_made_as_it_starts(self):
         for kind, k in madeshapes.KINDS.items():   # (8.61: a dining chair started with arms, too narrow for them)
-            sizes = [v[3] / (1 if (kind, f) == ("bookcase", "leg") else 100) for f, v in k["sizes"].items()]
+            sizes = [v[3] / 100 for v in k["sizes"].values()]
             tops, frame = madeshapes.boxes(k, sizes, next(iter(k["bases"])), 0.8)
             self.assertTrue(tops and frame, kind)
 
@@ -121,6 +136,62 @@ class MadeShapes(unittest.TestCase):
         self.assertEqual(look("diningchair", [(-0.2, -0.2, 0, 0.2, 0.2, 0.16)], 0.3), "", "a shape hanging from 30 cm up")
         self.assertIn("outside its tiles", look("bookcase", [(-0.4, -0.4, 0, 0.4, 0, 2.5)]))
 
+    def test_what_opens_moves_with_the_games_own_bones(self):
+        """(28 Dec 2026) A wardrobe's doors and a chest's top drawer: every corner on one bone, the clickable shape on each bone, at every size."""
+        for kind in madeshapes.MOVING:
+            for pick in (1, 2):
+                res = make(kind, body(kind, **{f: v[pick] for f, v in madeshapes.KINDS[kind]["sizes"].items()}))["resources"]
+                self.assertTrue(check(kind, res).ok, (kind, pick, check(kind, res).problems))
+                b = cc_check.read_rcol(next(r[4] for r in res if r[0] == cc_check.T["GMDC"]), cc_check.T["GMDC"])["block"]
+                self.assertEqual([bool(s) for s in b["bone_shapes"]], [n in madeshapes.KINDS[kind]["bones"] for n in range(len(BONES[kind]))])
+                self.assertFalse(b["shape"], "the game's have none for the whole")
+        # each door, turned about its hinge as the game's own animation does, clears the case; its own numbers say where that is
+        tops, case, move = madeshapes.moving(madeshapes.KINDS["wardrobe"], (1.98, 0.84, 2.1, 0.08), "rail")
+        for bone, (hx, turn) in {3: (-0.1474, 1), 4: (1.1476, -1)}.items():
+            for _, b, (x0, y0, z0, x1, y1, z1) in move:
+                if b == bone:
+                    xs = [hx - turn * (y - 0.4152) for y in (y0, y1)]
+                    ys = [0.4152 + turn * (x - hx) for x in (x0, x1)]
+                    for c in tops + case:
+                        inside = max(xs) > c[0] + 1e-3 and min(xs) < c[3] - 1e-3 and max(ys) > c[1] + 1e-3 and min(ys) < c[4] - 1e-3 and z1 > c[2] + 1e-3 and z0 < c[5] - 1e-3
+                        self.assertFalse(inside, (bone, (x0, y0, z0, x1, y1, z1), c))
+
+    def test_what_the_page_draws_of_one_that_opens(self):
+        for kind in madeshapes.MOVING:
+            k = madeshapes.KINDS[kind]
+            for base in k["bases"]:
+                tops, frame = madeshapes.boxes(k, [v[3] / 100 for v in k["sizes"].values()], base, 1.0)
+                shown = madeshapes.shut(k, tops, frame)
+                self.assertEqual(shown[0], tops, "every door and drawer front")
+                self.assertTrue(0 < len(shown[1]) < len(frame), "and not its inside")
+                self.assertEqual(max(b[5] for b in shown[1]), max(b[5] for b in frame))
+        sofa = madeshapes.KINDS["sofa"]
+        got = madeshapes.boxes(sofa, [v[3] / 100 for v in sofa["sizes"].values()], "arms", 1.0)
+        self.assertEqual(madeshapes.shut(sofa, *got), got)
+
+    def test_a_moving_piece_put_together_wrongly_is_refused(self):
+        res = make("wardrobe", body("wardrobe"))["resources"]
+        at = next(n for n, r in enumerate(res) if r[0] == cc_check.T["GMDC"])
+        k = kinds()["wardrobe"]
+        name = cc_check.read_rcol(res[at][4], cc_check.T["GMDC"])["name"].split("!")[-1][:-len("_gmdc")]
+        sizes = [v[3] / 100 for v in k["sizes"].values()]
+
+        def look(change, bones=BONES["wardrobe"]):
+            groups = madeshapes.groups(k, sizes, "rail", 1.0, 0.0)
+            change(groups)
+            bad = [tuple(r) for r in res]
+            bad[at] = bad[at][:4] + (w.mesh(name, groups, bones, click=True)[4],)
+            return check("wardrobe", bad).problems[:1]
+        self.assertEqual(look(lambda g: None), [], "put together as it was")
+        self.assertIn("move as the game's do", look(lambda g: None, [(q, (t[0] + 0.1, *t[1:])) for q, t in BONES["wardrobe"]])[0])
+        self.assertIn("goes outside its place", look(lambda g: g[0].update(assign=[(1, 255, 255, 255)] * len(g[0]["pos"])))[0])
+        self.assertIn("doesn't move as one piece", look(lambda g: g[0].update(assign=[(0, 1, 255, 255)] * len(g[0]["pos"]), weights=[(0.5, 0.5, 0.0)] * len(g[0]["pos"])))[0])
+        self.assertIn("moving parts aren't the game's", look(lambda g: [x.update(assign=[(0, 255, 255, 255)] * len(x["pos"])) for x in g[:2]])[0])
+        still = {2: [((0, 0, 0), (0, 0.1, 0), (0, 0, 0.1))]}
+        self.assertIn("goes outside its place", madeshapes.check_moving("drawers", {**still, 3: still[2]}))
+        self.assertIn("nothing to hold", madeshapes.check_moving("drawers", {**still, 3: [((0, 0.4, 1.0), (0.1, 0.4, 1.0), (0, 0.4, 1.1))]}))
+        self.assertIn("in the way", madeshapes.check_moving("wardrobe", {2: [((0, 0.45, 1), (0, 0.1, 1), (0, 0, 1))], 3: [], 4: []}))
+
     def test_the_lot_maker_reads_a_piece_on_several_tiles(self):
         import dbpf
         got = make("sofa", body("sofa"))
@@ -129,9 +200,11 @@ class MadeShapes(unittest.TestCase):
         with mock.patch.dict(measured.KINDS, kinds()):
             games = lotmade.sources([(p[1], p[4]) for p in objects(3) if p[0] == measured.T_OBJD])
         swaps = lotmade.swaps(read, games)
-        self.assertEqual(set(swaps), {tm.GUID, *TILES})
+        self.assertEqual(set(swaps), {tm.GUID, *TILES[:3]})
         self.assertEqual(swaps[tm.GUID], got["guid"])
         self.assertEqual(len(set(swaps.values())), 4)
+        for kind in ("sofa", *madeshapes.MOVING):   # (one that opens has its clickable shape on its bones)
+            self.assertTrue(lotmade.clickable(dbpf.Package("", w.package_bytes(make(kind, body(kind))["resources"]))), kind)
 
 
 if __name__ == "__main__":

@@ -5384,6 +5384,15 @@ class StudioRoutes(TempCase):
                 self.assertEqual(self.req("POST", "/api/studio/tables/shape", dict(sofa, base="four"))[0], 400)
                 with mock.patch.object(studio, "FURNITURE_SIZES_IN_GAME", False):
                     self.assertIn("waits for its test", self.req("POST", "/api/studio/tables/put", sofa)[1]["error"])
+                # (28 Dec 2026) what opens has a switch of its own, off until its sitting
+                doors = dict(ask, kind="wardrobe", width=140, depth=84, top=210, leg=8, base="rail")
+                got = self.req("POST", "/api/studio/tables/shape", doors)[1]
+                self.assertEqual((got["tiles"], {b[0] for b in got["boxes"]}), (2, {"top", "frame"}))
+                self.assertFalse(studio.MOVING_FURNITURE_IN_GAME)
+                self.assertIn("furniture that opens waits for its test", self.req("POST", "/api/studio/tables/put", doors)[1]["error"])
+                with mock.patch.object(Src, "heights", lambda s: {k: 1.0 for k in measured.KINDS}):
+                    told = {k["key"]: (k.get("tested"), k.get("opens")) for k in self.req("GET", "/api/studio/tables.json?hood=x")[1]["kinds"]}
+                self.assertEqual((told["sofa"], told["wardrobe"], told["drawers"]), ((True, None), (False, True), (False, True)))
             self.assertEqual(len(self.req("POST", "/api/studio/tables/shape", ask)[1]["boxes"]), 3, "a pedestal end table")
             # (plan 277) with the picture each finish wears, for the page's 3D view; none for a photo or a finish not in the list
             with mock.patch.object(studio, "_material_tex", lambda planner, name: "tex " + name):

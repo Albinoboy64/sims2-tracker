@@ -61,6 +61,11 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 
 - **Pictures in the Things list:** stairs built step by step show one of their parts.
 
+## Built 28 Dec 2026, waiting for a game test
+
+- **A wardrobe and a chest of drawers from sizes** (`MOVING_FURNITURE_IN_GAME`, off): what the sitting needs to see is in `studio/README.md` under "Furniture that opens". When it's
+  switched on, add to What's new: "Make for the game: wardrobes whose doors open and chests of drawers, to your own sizes." Not made: clothes inside, or a drawer other than the top one opening.
+
 ## Eyeshadow squares and one outfit in two colours on the Legacy copy, 28 Dec 2026 (after 8.94)
 
 - **Eyeshadow squares** (1581): made from the base game's mint, purple, yellow and blue eyeshadows in green, purple, yellow and orange. Each has a square of its own colour in Create-a-Sim, though duller

@@ -1511,14 +1511,18 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   whole tiles at the room size chosen; a room left open by a doorway with no door gets no floor until
   you close it.
 
-- **Furniture from sizes in Make for the game:** tables, desks, chairs, sofas and
-  bookcases, each a copy of one of the game's, so its seat and top stay at the
+- **Furniture from sizes in Make for the game:** tables, desks, chairs, sofas,
+  bookcases, wardrobes and chests of drawers, each a copy of one of the game's, so its seat and top stay at the
   heights Sims use. Finishes are the game's own floor textures or a part of your
   own photo. Sizes read off a photo are only as good as the marks: an edge seen at
   an angle reads short, so check them. A Sim has sat on a made sofa and used a made
   bookcase; one eating at a made table hasn't been watched yet. The small dining
   table can't go on a Lot maker lot, as none of the game's own lots has one.
-  Shelves, counters, beds and wardrobes aren't there.
+  Wardrobes and chests of drawers can be made and checked, but not put in the game
+  yet: they wait for their test in it. The wardrobe's two doors are always 1.3 m
+  across together and the drawer that opens keeps its height, where the game puts
+  a Sim's hand; a wider wardrobe gets wider sides. Neither has clothes inside.
+  Shelves, counters and beds aren't there.
 - **Tables and decor made before 8.47** can be placed but not clicked, moved or sold
   in the game. They're marked under You've made: undo each and make it again.
 - **Decor from a photo in Make for the game** is a copy of the game's Vase

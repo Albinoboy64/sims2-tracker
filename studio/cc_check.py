@@ -1188,8 +1188,7 @@ def read_mesh(r, ver):
     shape = hull(r, "The mesh's bounding shape")
     if r.count(MAX_BONES, "bone shapes") != len(joints):
         raise Bad("The mesh doesn't have one shape for each of its bones.")
-    for _ in joints:
-        hull(r, "A bone's shape in the mesh")
+    bone_shapes = [hull(r, "A bone's shape in the mesh") for _ in joints]
     tris = sum(len(g["faces"]) // 3 for g in groups)
     if tris > MAX_TRIANGLES:
         raise Bad(f"The mesh has {tris:,} triangles; the tracker makes {MAX_TRIANGLES:,} at most.")
@@ -1200,7 +1199,7 @@ def read_mesh(r, ver):
     for q in joints:
         if not 0.98 < q[0] ** 2 + q[1] ** 2 + q[2] ** 2 + q[3] ** 2 < 1.02:
             raise Bad("A bone's turn in the mesh isn't a proper rotation.")
-    return {"groups": groups, "joints": len(joints), "morphs": morphs, "triangles": tris, "shape": shape}
+    return {"groups": groups, "joints": len(joints), "morphs": morphs, "triangles": tris, "shape": shape, "bones_at": joints, "bone_shapes": bone_shapes}
 
 
 def hull(r, what):

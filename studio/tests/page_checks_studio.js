@@ -5053,7 +5053,9 @@
     await check("Studio: (Phase 6 stage 5) tables from their sizes in Make for the game", async () => {
       const info = {kinds: [{key: "endtable", label: "End table", height: 80}, {key: "lowtable", label: "Low side table", height: 50},
                             {key: "sofa", label: "Sofa", height: 100, tested: false, bases: {arms: "With arms", plain: "Without arms"}, finishes: ["Cushions", "Frame"],
-                             fields: {width: ["Width", 235, 296, 260], depth: ["Depth", 70, 90, 80], top: ["Back height", 75, 110, 90], leg: ["Arm width", 8, 25, 14]}}],
+                             fields: {width: ["Width", 235, 296, 260], depth: ["Depth", 70, 90, 80], top: ["Back height", 75, 110, 90], leg: ["Arm width", 8, 25, 14]}},
+                            {key: "drawers", label: "Chest of drawers", height: 100, tested: false, opens: true, bases: {bars: "Long handles", knobs: "Knobs"}, finishes: ["Drawers", "Case"],
+                             fields: {width: ["Width", 125, 198, 160], depth: ["Depth", 70, 90, 84], top: ["Height", 122, 150, 130], leg: ["Rows of drawers", 3, 6, 4]}}],
                     finishes: [["floor_ash", "Oakley Street"], ["floor_oakdark", "KwikGro"]], bases: ["four", "pedestal", "solid"],   // (1020: named as the catalogue does, which says nothing of what they're made of)
                     sizes: {width: [30, 98], depth: [30, 98], top: [2, 8], leg: [3, 12]}, price: [10, 5000], tested: false};
       const realFetch = window.fetch, asked = [];
@@ -5142,6 +5144,16 @@
         await until(() => asked.length === 2 && !StudioMaker.state.tb.busy, "the second check");
         eq(asked[1].top_finish + " " + asked[1].width + " " + asked[1].depth, "photo 70 40", "the photo's sizes and finish sent");
         ok(asked[1].top_picture === StudioMaker.state.tb.top_picture && !("frame_picture" in asked[1]), "only the picked finish's picture");
+        // (28 Dec 2026) one that opens: a count without cm, and what stays put is said
+        const chest = q('[data-tb="kind"]'); chest.value = "drawers"; chest.dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => q('[data-tb="leg"]')?.max === "6", "the chest of drawers' own sizes");
+        eq(q('[data-tb="leg"]').previousElementSibling.textContent, "Rows of drawers", "how many, not centimetres");
+        ok(/what opens stays where a Sim's hand goes/.test(q(".mk-tb-form .hint").textContent), "and what doesn't change with its size");
+        const drawerRows = q('[data-tb="leg"]'); drawerRows.value = "9"; drawerRows.dispatchEvent(new Event("change", {bubbles: true}));
+        eq(q("#mkTbFit").textContent, "Rows of drawers takes 3 to 6, so it's 6.", "no unit there either");
+        // two boxes that can't hide each other (above it but behind it) say nothing, so what covers the drawers' inside comes after it
+        const drawn = (...b) => StudioSizes.ordered(b, [0.5, 0.7, 0.5]).map(x => x[0]).join("");
+        eq([drawn(["a", 0, 0, 0, 1, 1, 1], ["b", 0, 0, 1, 1, 1, 2]), drawn(["b", 0, 1, 0, 1, 2, 1], ["a", 0, 0, 0, 1, 1, 1]), drawn(["c", 0, 1, 0, 1, 2, 1], ["d", 0, 0, 1, 1, 1, 2])].join(), "ab,ab,cd", "furthest first");
         q("#mkHome").click();
         await until(() => q('#studioMaker [data-mk-kind="tables"]'), "back to the start");
       } finally {
