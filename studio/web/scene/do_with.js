@@ -37,8 +37,8 @@
     if (use && act(i) === a && a.rec.stance === key) { showDoing(i); sideAndTop(); }
     if (act(i) === a && a.rec.stance === key && seatMoves(a)) playMove([i], "seat:" + key);
   }
-  // (1572) A piece put where the Sim stands went through anyone beside them: the two go together to the nearest place
-  // that's clear of everyone, of the scene's other pieces, and of the lot's walls and things (or the room's walls).
+  // (1572) A piece put where the Sim stands went through anyone beside them, (1642) or through a wall: the two go together to
+  // the nearest place that's clear of everyone, of the scene's other pieces, and of the lot's walls and things (or the room's walls).
   const turnedBox = (p, [x0, y0, x1, y1]) => { const c = Math.cos(p.turn || 0), s = Math.sin(p.turn || 0); return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => [p.x + c * x - s * y, p.y + s * x + c * y]); };
   // whether two of them overlap: they don't where a line along one's side parts them
   const boxesMeet = (A, B) => ![A, B].some(R => [0, 1].some(e => {
@@ -50,7 +50,11 @@
     const mine = [[sl[0], sl[1]], [sl[0] + f[0] * ahead, sl[1] + f[1] * ahead]], here = {...it.rec.place};
     const box = [Math.min(b.x0, ...mine.map(p => p[0] - 0.3)), Math.min(b.y0, ...mine.map(p => p[1] - 0.3)), Math.max(b.x1, ...mine.map(p => p[0] + 0.3)), Math.max(b.y1, ...mine.map(p => p[1] + 0.3))];
     const by = roomBy(r.place, here, box, [i], it, S.items[r.seat?.item]);   // (1583: up from a hammock to a piano, the piano went through the hammock)
-    if (by) { it.rec.place.x += by[0]; it.rec.place.y += by[1]; r.place.x += by[0]; r.place.y += by[1]; }
+    if (by) {
+      it.rec.place.x += by[0]; it.rec.place.y += by[1]; r.place.x += by[0]; r.place.y += by[1];
+      const d = Math.hypot(...by);
+      if (d >= 1) toast(`${who(i)} moved ${d.toFixed(1)} m, to the nearest clear place for it.`, false, 8000, {one: "room"});   // (1603: it was done without a word)
+    }
     else toast(`There's no clear place near ${who(i)} for it, so something's in the way. Drag it, or them.`, false, 8000, {one: "room"});
   }
   // how far to move a box (as it is at `here`) for it to be clear, from where somebody stands: [x, y], or null where nowhere is
@@ -60,14 +64,16 @@
     const people = S.scene.sims.filter((x, j) => !mine.includes(j) && !x.hidden && level(x.place)).map(x => turnedBox(x.place, [-0.25, -0.25, 0.25, 0.25]));
     const at = (dx, dy) => turnedBox({...here, x: here.x + dx, y: here.y + dy}, box), meets = (Q, all) => all.some(o => boxesMeet(Q, o));
     const boxOf = o => { const q = pieceBox(o.stage); return turnedBox(o.rec.place, [q.x0, q.y0, q.x1, q.y1]); }, there = o => o !== it && o?.stage && !o.rec.hidden && level(o.rec.place);
-    if (!meets(at(0, 0), people) && !(there(left) && meets(at(0, 0), [boxOf(left)]))) return [0, 0];
-    const others = S.items.filter(there).map(boxOf);
+    const tucks = it?.use === "dine", others = S.items.filter(o => there(o) && !(tucks && /diningtable/.test(o.key))).map(boxOf);   // (a chair goes under a table)
     const FAR = 4, solid = solidRound(from, FAR + Math.hypot(box[2] - box[0], box[3] - box[1]));
-    for (let d = 0.4; d <= FAR; d += 0.4) for (let k = 0; k < 16; k++) {
+    const through = Q => [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]].some(([m, n]) => solid(Q[m], Q[n], tucks));   // (its sides, and across it)
+    // (1642: with nobody near, a new piece stayed where it was even through a wall or a bookcase; two people only mind people)
+    if (!meets(at(0, 0), people) && (it ? !meets(at(0, 0), others) && !through(at(0, 0)) : !(there(left) && meets(at(0, 0), [boxOf(left)])))) return [0, 0];
+    for (const d of [0.2, 0.4, 0.6, 0.8, 1.2, 1.6, 2, 2.4, 2.8, 3.2, 3.6, FAR]) for (let k = 0; k < 16; k++) {
       const dx = d * Math.cos(k * Math.PI / 8), dy = d * Math.sin(k * Math.PI / 8), Q = at(dx, dy);
       if (meets(Q, people) || meets(Q, others)) continue;
-      if (solid([from.x, from.y], [from.x + dx, from.y + dy], true)) continue;   // (the same side of any wall; round a table is fine)
-      if ([[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]].some(([m, n]) => solid(Q[m], Q[n]))) continue;   // (its sides, and across it)
+      // (the same side of any wall; round a table is fine. 1643: all of it, or it went out through a doorway)
+      if ([[from.x + dx, from.y + dy], ...Q].some(q => solid([from.x, from.y], q, true)) || through(Q)) continue;
       return [dx, dy];
     }
     return null;

@@ -3489,6 +3489,16 @@
         const n = Math.hypot(was.x, was.y), wx = was.x / n * 0.7, wy = was.y / n * 0.7, len = 6, t = [-wy / 0.7 * len, wx / 0.7 * len], pos = new Float32Array([wx - t[0], wy - t[1], 0, wx + t[0], wy + t[1], 0, wx + t[0], wy + t[1], 3, wx - t[0], wy - t[1], 3]);
         const room = S.room; S.room = {id: "stand-in", key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, slot: 2, stage: {body: {parts: [{mesh: {wall: true, pos: b64(pos), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 3]))}}]}}}; S.view.places[2] = {x: 0, y: 0, turn: 0};
         put(); ok(!over() && sofa.rec.place.x * wx + sofa.rec.place.y * wy < 0.49, "not through the wall: " + JSON.stringify(sofa.rec.place));
+        // (1642, 1643) nobody near, but a wall through the sofa: off it, on their side. In a small room, never out through its doorway
+        const walls = (...segs) => ({mesh: {wall: true, pos: b64(new Float32Array(segs.flatMap(([a, b, c, d]) => [a, b, 0, c, d, 0, c, d, 3, a, b, 3]))), uv: b64(new Float32Array(8 * segs.length)), tri: b64(new Uint16Array(segs.flatMap((_, n) => [0, 1, 2, 0, 2, 3].map(v => v + 4 * n))))}});
+        const roomOf = (...segs) => { S.room = {...S.room, stage: {body: {parts: [walls(...segs)]}}}; };
+        one.place.x = 9; roomOf([0.8, -6, 0.8, 6]); put(); ok(sofa.rec.place.x + 1.1 < 0.8, "off the wall it was through: " + JSON.stringify(sofa.rec.place));
+        roomOf([0.8, -6, 0.8, 6], [-0.8, -6, -0.8, 6]); $("#toast").replaceChildren(); put(); eq([sofa.rec.place.x, sofa.rec.place.y], [0, 0], "no room for it: left"); ok(/no clear place/.test($("#toast").textContent), $("#toast").textContent);
+        one.place.x = 1; roomOf([-1.5, -1.2, 1.9, -1.2], [-1.5, -1.2, -1.5, 1.2], [1.9, -1.2, 1.9, 1.2], [-1.5, 1.2, -0.5, 1.2], [0.5, 1.2, 1.9, 1.2]);
+        put(); ok(Math.abs(sofa.rec.place.y) < 1.2, "a small room with a doorway: it stays in the room: " + JSON.stringify(sofa.rec.place));
+        S.room = null; S.scene.sims.push(...[...Array(16).keys()].map(n => [n % 4 - 1.5, (n >> 2) - 1.5]).map(([x, y], n) => ({...one, guid: "n" + n, place: {x, y, turn: 0}}))); $("#toast").replaceChildren();
+        put(); ok(Math.hypot(sofa.rec.place.x, sofa.rec.place.y) >= 1 && /Ann.* moved \d\.\d m, to the nearest clear place/.test($("#toast").textContent), "moved a way off, and said so: " + $("#toast").textContent);
+        S.scene.sims.splice(-16); $("#toast").replaceChildren();
         S.room = room; one.hidden = true; put(); eq([sofa.rec.place.x, sofa.rec.place.y], [0, 0], "somebody hidden isn't in the way"); one.hidden = false;
         // (1584) a chair of the lot's own on a raised floor: they sit at its height, and dragged off it they're back on the scene's floor
         const its = S.items, up = {rec: {model: "lot_3_790_p638", place: {x: 2, y: 0, turn: 0}}, stage: sofa.stage, slots: [[0, 0, 0.638, 0]]}; S.items = [up]; rec.seat = {item: 0, slot: 0}; delete rec.place.z;
