@@ -47,7 +47,6 @@ touches their real game or their own copy of the tracker.
   same way, its mesh a shape from the player's photo (`studio/photoshape.py`) and its one material the game
   sculpture's wearing the photo. Its group holds a TTAB (its pie menu table), the first TTAB the tracker copies: byte
   for byte, never written or edited, like its BHAV and BCON. Same switch and hold.
-  Own video on TVs only once research finds a clean custom-item way and the owner has heard how.
 - Never launch The Sims 2 without asking first. The one standing exception (owner, 6 Dec 2026): Studio's in-game
   tests may start, drive and then close the **Legacy** test copy (`Documents\EA Games\The Sims 2 Legacy`; game
   `C:\Program Files (x86)\Steam\steamapps\common\The Sims 2 Legacy Collection\EP9\TSBin\Sims2EP9.exe`), backing up

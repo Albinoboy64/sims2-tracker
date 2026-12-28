@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of 25 December 2026, after 8.73 (a trial version: everyone else is on 8.52). Numbers missing from the list are done, or taken out (3 to 6, in 8.89). Checked against the switches in the code as well as the notes. The full
+As of 25 December 2026, after 8.73 (a trial version: everyone else is on 8.52). Numbers missing from the list are done, or taken out (3 to 6, in 8.89, and 41). Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you
@@ -45,7 +45,6 @@ could be started now).
 | No. | What | Needs |
 |---|---|---|
 | 40 | **Sprinklers that spray on a lot.** Lamps, TVs, computers and fires are done | Research: they're particle effects. Lowest priority (25 December) |
-| 41 | **Your own video on the game's TVs.** The first test showed a grey screen. A short video in a painting works, and is done | Research. Lowest priority (25 December) |
 | 42 | **Quick sits under 1.2 seconds, and dancers crossing over**, when copying a video | Test clips and work |
 
 ## 6. Not built: the tracker
