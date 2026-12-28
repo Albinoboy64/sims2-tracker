@@ -2,6 +2,21 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.98", ["Scene: sunken hot tubs. The tub sits in the floor and Sims sit in the water, which bubbles while they're in it.",
+            "Scene: cushions on sofas and chairs go down where Sims sit or lie, and come up again after.",
+            "Scene: furniture you add goes to the nearest clear space. It could land in a wall or another piece.",
+            "A calmer look: one slim heading on every page, one main button on each, and the rest quieter or under ⋯.",
+            "Today fills a wide screen with columns of cards, with who's up next first.",
+            "Back says where it goes, there's only one of it, and the Family tree no longer opens under a Sim's page.",
+            "Your ratings are a heart and a thumb down, filled in once you rate a Sim and easy to see in the light theme.",
+            "With larger text, portraits and the side bar's icons grow too, and Scene's top buttons stay on one row in most windows.",
+            "Photo Sims: a face on every row, and about nine Sims on a screen instead of three. Put in the game, Share, Find a partner and See their children are under ⋯.",
+            "A Sim's page starts with what you play with: work, skills, wants and family. Their story and fan memes are at the end.",
+            "Scene's top buttons are in four groups: the scene, who's in it, the tools and Movement. Saving a scene is under its name, and the guide and everything else under ⋯.",
+            "Copying a video says what each way of finding people is best at, and a copied movement says how it was made.",
+            "There's a more accurate way to copy one person's movement, the capture helper, for those happy to set it up by hand: the Studio guide says how.",
+            "In a short window, Scene's controls sit beside the picture instead of under it."],
+    []],
   ["8.97", ["Scene: a photo Sim saved sitting or in a couple pose before 8.96 now opens in that pose. They still stood in scenes saved then.",
             "Scene: when you change a photo Sim's age, the other Sim in their couple pose fits the new age.",
             "Dance from a video: Smooth and fix no longer turns a dancer the wrong way after they really turn round. Copy it again if yours did.",
