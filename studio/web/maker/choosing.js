@@ -224,7 +224,7 @@
   }
   async function keepMade(file) {
     let pic = "";
-    M.madePics.delete(file);
+    M.madePics.delete(file); M.newFile = file;
     try { pic = madePicture(); } catch { /* no picture: its file's own is shown */ }
     const send = pictures => api("/api/studio/made/again", {hood: M.hood, file, pic, draft: draftOut(pictures)});
     try { await send(true); } catch { try { await send(false); } catch (e) { console.warn("kept to change again:", e); } }
@@ -246,7 +246,8 @@
     const it = {file: r.file, ...(k.place ? {place: k.place} : {}), ...(r.station ? {station: r.station} : {})};
     try {
       const got = await madeUndo(k.undo, {hood: M.hood, file: r.file, ...(r.station ? {station: r.station} : {})});
-      if (got) { madeUndoneToast(got, M.hood, it); if (M.again?.file === r.file) M.again = null; }
+      if (got && M.again?.file === r.file) { if (M.newFile) madeFrom(M.newFile, {file: r.file, name: k.name(r)}); M.again = null; }   // (1406)
+      if (got) madeUndoneToast(got, M.hood, it);
     } catch (e) { toast(couldnt("undo it", e), true); }
     M.busy = false;
     if (M.open && !M.item && !form()) await loadMade(); else M.made = null;

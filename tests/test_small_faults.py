@@ -355,8 +355,8 @@ class Studio(TempCase):
             for want in re.split(r"/|\n\s*", names):
                 with self.subTest(want):
                     self.assertEqual(say(want.lower().replace(" ", "")), want)
-        self.assertEqual([studio_server._clothes_label(n) for n in ("asha_nighttop_red", "ammechanic_dkblue", "afbodypajamas_ltblue")],
-                         ["Asha, night top red", "Mechanic, dark blue", "Pyjamas, light blue"])
+        self.assertEqual([studio_server._clothes_label(n) for n in ("asha_nighttop_red", "ammechanic_dkblue", "afbodypajamas_ltblue", "amsuit_red", "aftee_red")],
+                         ["Asha, night top red", "Mechanic, dark blue", "Pyjamas, light blue", "Suit, red", "Tee, red"])   # (1331)
         # (1233: two letters like the game's age and sex, at the start of a creator's own name, stay; 1232, 1280: the game's that no rule gets right)
         self.assertEqual([studio_server._clothes_label(n) for n in ("cuteskirt_pink", "emma_top_01", "amanda_dress_01", "puffsleeve_white", "dudalmatian", "fubodycat", "lubodydogsmall",
                                                                     "afbodyhipbootiscool", "aftopshirt_bloodred")],

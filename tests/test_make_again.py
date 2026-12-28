@@ -8,6 +8,7 @@ from unittest import mock
 import helpers
 from test_lottotals import objd
 
+import gamechanges
 from studio import dbpf_write, garments, paint, recolour, share, sharing
 from studio import studio_server as studio
 
@@ -29,6 +30,8 @@ class Garments(unittest.TestCase):
         w, h, px, hs = outfit()
         areas = garments.areas_of(w, h, px, hs, recolour.lab)
         self.assertEqual([garments.where(a) for a in areas], ["Top half", "Bottom half", "Feet"])   # (the shoes are as white as the top, but apart)
+        self.assertEqual([garments.where({"from": a, "to": b}) for a, b in ((0.0, 0.33), (0.3, 0.5), (0.05, 0.7), (0.0, 0.9), (0.88, 1.0))],   # (1407: short shorts)
+                         ["Top half", "Bottom half", "Top half", "All over", "Feet"])
         self.assertEqual(garments.areas_of(w, h, (bytes(RED) + b"\xff") * (w * h), hs, recolour.lab), [])   # (all one)
 
     def test_each_its_own_colour(self):
@@ -113,11 +116,19 @@ class DownloadsFolder(helpers.TempCase):
         game = os.path.join(self.tmp, "The Sims 2")
         os.makedirs(os.path.join(game, "Neighborhoods"))
         place = os.path.join(game, "Downloads")
-        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, self.tmp, mock.Mock(downloads=place))):
+        kept = {}
+        h = mock.Mock(store=mock.Mock(set_setting=kept.__setitem__, setting=kept.get))
+        with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, self.tmp, mock.Mock(downloads=place))), \
+                mock.patch.object(studio, "_game_running", lambda: is_open[0]):
+            is_open = [True]   # (1323: not while the game's running)
+            self.assertIn("The Sims 2 is open", studio.make_downloads(h, None, {"hood": "x"})["error"])
+            self.assertFalse(os.path.exists(place) or kept)
+            is_open = [False]
             self.assertEqual(studio.made_ready(None, None, {"hood": ["x"]}), {"downloads": False})
-            self.assertEqual(studio.make_downloads(None, None, {"hood": "x"}), {"ok": True})
+            self.assertEqual(studio.make_downloads(h, None, {"hood": "x"}), {"ok": True})
             self.assertTrue(os.path.isdir(place))
-            self.assertEqual(studio.make_downloads(None, None, {"hood": "x"}), {"ok": True})
+            self.assertEqual([x["what"] for x in gamechanges._downloads_folder(h.store, game)], ["Downloads folder made"])   # (1365)
+            self.assertEqual(studio.make_downloads(h, None, {"hood": "x"}), {"ok": True})
             self.assertEqual(studio.made_ready(None, None, {"hood": ["x"]}), {"downloads": True})
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, self.tmp, mock.Mock(downloads=os.path.join(self.tmp, "Other", "Downloads")))):
             self.assertIn("wasn't found", studio.make_downloads(None, None, {"hood": "x"})["error"])

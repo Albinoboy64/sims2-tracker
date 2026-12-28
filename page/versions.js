@@ -8,8 +8,8 @@ const leaveTyping = () => ask({title: "Leave without saving?", html: "<p>What yo
 const sure = (title, line, ok, danger = false) => ask({title, html: `<p>${line}</p>`, ok, danger});
 /* A message with Undo, for quick changes that are easy to put back. */
 /* Undo belongs to the neighbourhood it was done in: after switching to another one it isn't run there (audit PG1). */
-const undoToast = (msg, run) => { const hoodThen = current, nameThen = data?.name || "the other neighbourhood";
-  toast(msg, false, 8000, {action: {label: "Undo", run: async () => {
+const undoToast = (msg, run, opts = {}) => { const hoodThen = current, nameThen = data?.name || "the other neighbourhood";
+  toast(msg, false, 8000, {...opts, action: {label: "Undo", run: async () => {
     if (current !== hoodThen) return toast(`That change was in ${nameThen}. Switch back to it to change it again.`, true);
     try { await run(); } catch (e) { toast(couldnt("undo that", e), true); } }}}); };
 /* (phase 4.1) Copy details for help: the report the tracker makes, names and folders already swapped for stand-ins,
@@ -781,7 +781,18 @@ async function madeUndo(route, body) {
   return r;
 }
 /* After Undo: the message, with Put it back where the kept copy can go in again. */
+/* (1406) What a thing made with Change it again was changed from, once that's out of the game too ({its file: {file, name}}):
+   Undo of the new one offers the old one back, or the game would be left with neither. */
+function madeFrom(file, old) {
+  const all = {...(store.get("madeFrom", {}) || {})};
+  delete all[file];
+  if (old) all[file] = old;
+  store.set("madeFrom", Object.fromEntries(Object.entries(all).slice(-50)));
+}
 function madeUndoneToast(r, hood, it) {   // (it: {file, place, station})
+  const old = !it.place && store.get("madeFrom", {})?.[it.file];
+  if (old) return toast(`Taken out of the game, and so is ${old.name}, which it was changed from. A copy of each is kept.`, false, 12000,
+    {one: "made", action: {label: "Put the old one back", run: async () => { if (await madePutBack(hood, {file: old.file})) { madeFrom(it.file, null); if (panel?.kind === "changes") renderChangesPanel(); } }}});
   toast("Taken out of the game. A copy is kept.", false, 10000,
     !r?.put_back ? {one: "made"} : {one: "made", action: {label: "Put it back", run: async () => { if (await madePutBack(hood, it) && panel?.kind === "changes") renderChangesPanel(); }}});
 }

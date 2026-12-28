@@ -171,9 +171,13 @@ def make_downloads(h, sc, body):
         return {"ok": True}
     if os.path.dirname(os.path.abspath(made.downloads)) != os.path.abspath(game) or not os.path.isdir(os.path.join(game, "Neighborhoods")):
         return {"error": "Couldn't make the Downloads folder: the game's own folder wasn't found."}
+    if _game_running():   # (1323: as everything else put in the game)
+        return {"error": "Couldn't make the Downloads folder: The Sims 2 is open. Close the game, then try again."}
     try:
         os.mkdir(made.downloads)
     except OSError as e:
         return {"error": "Couldn't make the Downloads folder: %s." % why(e)}
+    import gamechanges
+    gamechanges.note_downloads(h.store, game)   # (1365: listed in Tracker's changes)
     log.info("Studio: made the game's Downloads folder")
     return {"ok": True}

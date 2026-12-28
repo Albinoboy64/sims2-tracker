@@ -166,7 +166,8 @@ DATA_PNG = "data:image/png;base64,"
 MAX_LAYER = 6_000_000   # one part's picture (1024 pixels square, as big as a PNG of it can be)
 STAND_IN = {"sex": "f", "tone": 2, "eye": "dkbrown", "brow": "combed", "hair": "brown", "fit": {}}   # (who wears it)
 CLOTHES_WORD = {4: "top", 8: "outfit", 16: "bottom"}
-CLOTHES_START = re.compile(r"^(?:([a-z])([mfu])(body|top|bottom)|([pctyae])([mf])(?=%s))" % "|".join(w for w in CLOTHES_WORDS if len(w) > 4))
+SHORT_WEAR = frozenset("suit coat gown robe vest tank cami tux kilt cape tee".split())   # (1331: "amsuit_red" is a man's suit)
+CLOTHES_START = re.compile(r"^(?:([a-z])([mfu])(body|top|bottom)|([pctyae])([mf])(?=%s))" % "|".join(w for w in {*CLOTHES_WORDS, *SHORT_WEAR} if len(w) > 4 or w in SHORT_WEAR))
 # (1233: every one of the game's own says the part, so "cuteskirt" isn't a child's "teskirt"; "ammechanic", as some creators have it, is a man's)
 PACK_TAG = re.compile(r"_?ep\d+(?=_|$)")   # (the expansion pack a part came with, on the end of a word: 'sportyep8_navy')
 HAIR_COLOURS = ("black", "brown", "blond", "red", "grey")

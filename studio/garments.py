@@ -107,7 +107,9 @@ def where(area):
     mid = (area["from"] + area["to"]) / 2
     if area["from"] < 0.25 and area["to"] > 0.8:
         return "All over"
-    return "Top half" if mid < 0.42 else "Bottom half" if mid < 0.86 else "Feet"
+    if mid >= 0.86:
+        return "Feet"
+    return "Top half" if mid < 0.42 and area["from"] < 0.25 else "Bottom half"   # (1407: short shorts are above the middle, but start at the waist)
 
 
 def checked(v):

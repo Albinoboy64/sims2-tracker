@@ -23,6 +23,7 @@ import madefiles
 KEPT_UNDONE = 30 * 86400   # undone lines stay listed, greyed, this long
 LIVE_KEY = "live_link_log:"
 LIVE_MAX = 50              # notes kept per game folder
+FOLDER_KEY = "made_downloads:"
 MADE_UNDO = {"downloads": "/api/studio/recolour/undo", "savedsims": "/api/studio/photosim/ingame/undo",
              "music": "/api/studio/gamesong/undo", "lotcatalog": "/api/studio/lots/undo"}
 MADE_WORDS = {"recolour": "Colour", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour",
@@ -43,6 +44,19 @@ def note_live_link(store, user_dir, added, now=None):
     log = [x for x in log if isinstance(x, dict)][-(LIVE_MAX - 1):]
     log.append({"at": round(now if now is not None else time.time()), "added": bool(added)})
     store.set_setting(_live_key(user_dir), log)
+
+
+def note_downloads(store, user_dir, now=None):
+    """(1365) Note that the tracker made this game's Downloads folder, at the player's yes."""
+    store.set_setting(FOLDER_KEY + os.path.normcase(os.path.realpath(user_dir)), round(now if now is not None else time.time()))
+
+
+def _downloads_folder(store, user_dir):
+    at = store.setting(FOLDER_KEY + os.path.normcase(os.path.realpath(user_dir)))
+    if not isinstance(at, (int, float)) or isinstance(at, bool):
+        return []
+    return [{"at": at, "source": "studio", "what": "Downloads folder made", "detail": "The game hadn't got one. Leave it: things made for the game go in it",
+             "undo": None, "undone": None}]
 
 
 def _live_link(store, user_dir, now):
@@ -188,7 +202,7 @@ def _made(data_dir, user_dir, studio_on, now):
             words = MADE_WORDS.get(madefiles.kind_of(r))
             what = f"{words}: {name}" if words else f"{name}"
             what += " put in the game"
-            detail = "Make for the game · Downloads\\" + madefiles.FOLDER
+            detail = "Make for the game · Downloads\\" + madefiles.FOLDER + "\\" + r["file"]   # (1406: two of one name are told apart)
         route = MADE_UNDO.get(place) if (place != "downloads" or madefiles.kind_of(r)) else None
         undo = None
         if not undone and route:
@@ -226,6 +240,7 @@ def gather(store, data_dir, inst_id, user_dir, install, changes=None, installer=
     out = []
     for part in (lambda: _downloads(changes, inst_id, now), lambda: _extender(installer, install, now),
                  lambda: _live_link(store, user_dir, now) if user_dir else [],
+                 lambda: _downloads_folder(store, user_dir) if user_dir else [],
                  lambda: _made(data_dir, user_dir, studio_on, now), lambda: _versions(store, inst_id)):
         try:
             out += part()

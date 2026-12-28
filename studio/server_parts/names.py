@@ -200,7 +200,7 @@ fastfood=fast food;fareast=far east;heartsndaisies=hearts and daisies;highendwai
 hmpartytime=party time;hmredcarpetlongdress=red carpet long dress;hmskatepark=skate park;madscientist=mad scientist;manmaid=man maid;neohippie=neo hippie
 neohippiedress=neo hippie dress;nudecut=nude cut;nudesoft=nude soft;pinksil=pink silk;puffypj=puffy pyjamas;redcami=red camisole;redplate=red plate;steelplate=steel plate
 repoman=repo man;skirtuboots=skirt boots;tropicseaswim=tropic sea swim;pjtanktop=pyjama tank top;pjtop=pj top;suitdoublebreasted=suit double breasted;worldcup=world cup;ktdream=dream;mracer=racer
-chickymonkey=chicky monkey;halfmoon=half moon;bloodred=blood red;pinkonblack=pink on black;blendblond=blended blond;blondcap=blond cap;baldlycan=bald lycan
+chickymonkey=chicky monkey;halfmoon=half moon;bloodred=blood red;pinkonblack=pink on black;pinkonblackstreak=pink on black streak;blendblond=blended blond;blondcap=blond cap;baldlycan=bald lycan
 casmannequin=mannequin;cottonpink=cotton pink;frostypurple=frosty purple;frostyblond=frosty blond;rodhumble=rod humble;strawberry=strawberry;tophat=top hat
 towelturban=towel turban;wiltedpetals=wilted petals;updoo=updo;pgchoppy=choppy;pgskater=skater;fuzzylongcp=fuzzy long;shorttuckin=short tuck in
 dreadlocklong=dreadlocks long;dreadlockshort=dreadlocks short;npclunchserver=uniform lunch server;manbun=man bun
