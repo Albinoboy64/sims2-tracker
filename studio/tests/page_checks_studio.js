@@ -925,6 +925,12 @@
       const lights = track(Array.from({length: 40}, (_, f) => f < 20 ? sure(f < 3 ? 0.5 : 0.25) : null)), dancer = track(Array.from({length: 40}, (_, f) => f % 9 ? sure(0.55) : null));
       const head = track(Array.from({length: 40}, (_, f) => f % 4 ? sure(0.6) : null)), clicked = track(lights.f, {pick: 0});
       const waistUp = track(Array.from({length: 40}, () => sure(i => i >= 23 ? 0 : 0.9, P => { for (let i = 23; i < 33; i++) P[i][1] = 1.2; })));
+      // (1812) someone the body calls facing the camera is never turned round for want of a face: nothing's even looked at
+      {
+        const one = {w: Array.from({length: 33}, (_, i) => [i % 2 ? -0.15 : 0.15, i < 11 ? -0.6 : i < 23 ? -0.45 : i < 25 ? 0 : 0.6, 0, 1]), img: Array.from({length: 33}, (_, i) => [i % 2 ? 0.45 : 0.55, 0.2 + i / 60, 0])};
+        const other = {...one, w: one.w.map(q => [-q[0], q[1], q[2], q[3]])}, facing = p => Math.abs(K.M.wrap(K.M.bodyFrame(p.w).heading + Math.PI / 2)) < 1;
+        eq([[one, other].map(facing).sort(), await K.facingCheck({videoWidth: 640, videoHeight: 360}, {f: Array(40).fill(facing(one) ? one : other)}, 0, 1 / 15)], [[false, true], {looked: 0, turned: 0, stretches: 0}], "someone facing the camera stays so when their face can't be made out (1812)");
+      }
       eq(K.clearOnes([lights, dancer, head, clicked, waistUp]).map(t => [lights, dancer, head, clicked, waistUp].indexOf(t)), [1, 2, 3, 4], "stage lights are left out; someone found on and off, a clicked one and someone waist-up stay");
       eq([dancer.clear, head.clear, waistUp.clear, lights.clear], [0.8, 0, 1, 0], "how much of it they're clearly there for");
       eq([{seen: 0.25, clear: 0.24}, {seen: 0.9, clear: 0.2}, {seen: 0.9, clear: 0.2, helper: true}, {seen: 0.9}].map(K.hardToSee), [false, true, false, false], "there for a short while but clear all of it isn't hard to make out (946)");

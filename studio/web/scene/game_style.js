@@ -969,20 +969,23 @@
     } finally { if (fine) try { fine.close(); } catch {} }
     return res;
   }
-  // (0.59) Back turned or facing? The pose model sometimes believes someone faces the camera while their back is to it
-  // (or the reverse): then its depth and its left and right are both the wrong way round, and the Sim faces the wrong
-  // way with its knees bending backwards. Its own points can't tell (they agree with its belief), so the face model
-  // is asked instead, on a square round the head every third frame: a clear head with no face is a back turned, a face
-  // found is someone facing. Where, over at least a second, the body says plainly one thing (within 60 degrees of
-  // facing the camera, or of facing away) and the face plainly the other (seven looks in ten), that stretch is turned
-  // round properly: depth reversed and left and right swapped (MIRROR_PT), which keeps every point where it is in the
-  // picture. Works on the copy of the track secondLook uses.
+  // (0.59) Back turned or facing? The pose model sometimes believes someone's back is to the camera while they face it:
+  // then its depth and its left and right are both the wrong way round, and the Sim faces the wrong way with its knees
+  // bending backwards. Its own points can't tell (they agree with its belief), so the face model is asked instead, on a
+  // square round the head every third frame. Where the body says plainly it's a back (within 60 degrees of facing away)
+  // and three looks in four find a face, that stretch is turned round properly: depth reversed and left and right swapped
+  // (MIRROR_PT), which keeps every point where it is in the picture. Works on the copy of the track secondLook uses.
+  // (1812) The other way about, someone facing the camera turned round because no face was found, is gone: a face against
+  // the light, blurred, bowed or under a cap isn't found either, and in six parts of two freely licensed dances every
+  // stretch it turned was facing the camera. Asking for hair where the face would be didn't cure it (a dark or bowed face
+  // reads as hair): studio/README.md, 1812.
   async function facingCheck(v, tr, from, step, job = {off: false}) {
     const n = tr.f.length, W = v.videoWidth, H = v.videoHeight, res = {looked: 0, turned: 0, stretches: 0};
     const shot = new Array(n).fill(0);
     for (let f = 1; f < n; f++) shot[f] = shot[f - 1] + (tr.cuts?.has(f) ? 1 : 0);
     const belief = tr.f.map(p => { if (!p?.w || p.w.length < 33) return null; const a = M.wrap(M.bodyFrame(p.w).heading + Math.PI / 2); return Math.abs(a) < Math.PI / 3 ? "front" : Math.abs(a) > 2 * Math.PI / 3 ? "back" : null; });
     const saw = new Array(n).fill(null);   // ("face", "noface" or null: not asked, or the head too small to say)
+    if (!belief.includes("back")) return res;
     let fm = null;
     const cv = document.createElement("canvas"); cv.width = cv.height = 256;
     const g = cv.getContext("2d", {willReadFrequently: true});
@@ -991,7 +994,7 @@
       for (let f = 0; f < n; f += 3) {
         if (job.off) return res;
         const p = tr.f[f];
-        if (!belief[f] || !p?.img || p.img.length < 33) continue;
+        if (belief[f] !== "back" || !p?.img || p.img.length < 33) continue;
         // (the head in the picture and the model sure of it: a head cut off at the top, or behind someone, isn't a back)
         if ([0, 7, 8].some(i => p.img[i][0] < 0.02 || p.img[i][0] > 0.98 || p.img[i][1] < 0.02 || p.img[i][1] > 0.98 || (p.w?.[i]?.[3] ?? 1) < 0.5)) continue;
         const hx = [0, 7, 8].map(i => p.img[i][0] * W), hy = [0, 7, 8].map(i => p.img[i][1] * H);
@@ -1007,12 +1010,12 @@
           g.filter = "none";
           return ((await fm.detect(cv)).faceLandmarks || []).filter(L => { const x = L[1].x, y = L[1].y; return x > 0.2 && x < 0.8 && y > 0.15 && y < 0.85; });   // (a face round the middle: theirs, not a neighbour's)
         };
-        saw[f] = (await look(false)).length || (await look(true)).length ? "face" : "noface"; res.looked++;   // (no face twice, the second brightened: a dark or hair-covered face isn't a back)
+        saw[f] = (await look(false)).length || (await look(true)).length ? "face" : "noface"; res.looked++;   // (the second look brightened)
       }
     } catch (e) { console.warn("facing check:", e); return res; }
     // stretches inside a shot where the body's belief holds; turned round where the face plainly disagrees
     for (let a = 0; a < n;) {
-      if (!belief[a]) { a++; continue; }
+      if (belief[a] !== "back") { a++; continue; }
       let b = a;
       // (through frames where they weren't found, or a moment side on of up to 3 frames: one stretch, not several
       // too short to say anything)
@@ -1024,7 +1027,7 @@
           b = c;
         } else break;
       }
-      const looks = saw.slice(a, b + 1).filter(Boolean), against = looks.filter(x => x === (belief[a] === "front" ? "noface" : "face")).length;
+      const looks = saw.slice(a, b + 1).filter(Boolean), against = looks.filter(x => x === "face").length;
       const found = tr.f.slice(a, b + 1).filter(Boolean).length;
       if (found * step >= 0.6 && looks.length >= 3 && against >= 0.75 * looks.length) {   // (0.6 s of them actually seen; three looks in four)
         for (let f = a; f <= b; f++) {

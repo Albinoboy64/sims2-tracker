@@ -1327,6 +1327,13 @@ Create parts) fill the window.
   It was also slower (ATE 4 min 40 s against 2 min 50 s end to end), used 11.7 of the card's 12 GB, and is
   Linux-only. GVHMR stays. The test kit, its downloads and the Ubuntu install were removed afterwards at the owner's
   request (WSL2 itself stays switched on in Windows).
+- **1812 (28 Dec 2026), a dancer facing the camera turned back to front:** `facingCheck` (0.59, below) took "no face
+  found" for a back turned. In six parts of two freely licensed dances every stretch it turned for that was facing the
+  camera: blurred, bowed, dark or under a cap. It now only does the reverse: a back turned round where a face is found.
+  Tried first: asking the part finder for hair where the face would be. It left those six alone too, but on Pexels
+  clips kept only for checking it still turned the worst two (a face against the light, or bowed, reads as hair).
+  What's lost: a back the pose model takes for a front is no longer put right (0.59's own example, the Pexels man
+  walking away; a bald head from behind reads as face skin, so hair couldn't save him either).
 - **0.59** (the merged plan's tracking step 2): **which way they face, and how far they lean.** The pose model sometimes
   believes someone faces the camera while their back is to it: its depth and its left and right are then both the
   wrong way round, and the Sim faced the camera with its knees bending backwards. Its own points can't tell, so
