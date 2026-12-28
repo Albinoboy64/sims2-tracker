@@ -518,7 +518,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0, dress=None):
         else:
             parts.append({"mesh": piece, "tex": tid})
     key = lot_thing_key(model)
-    slots, use, tub = [], "", {}
+    slots, use = [], ""
     if key and model in {b for b, _ in object_models(planner, key)}:
         try:
             st = planner.object_stage(key, model)
@@ -526,10 +526,8 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0, dress=None):
             st = None
         if st:
             slots, use = [[x, y, z + dz, t] for x, y, z, t in st["slots"]], st["use"]
-            tub = {k: v for k, v in sunken_tub(planner, model, st, dz).items() if k in ("sink", "holes")}
-    out = as_station(planner, model, {"body": {"parts": parts}, "hair": {"more": more} if more else None, "slots": slots, "use": use,
-                                      "label": (_words(model)[:60] if model != "placeholder" else "") or "A thing on the lot", "item": key or "thing", **tub}, dz)
-    return lot_thing_moving(planner, model, out, {**mats, **(dress or {})}, lambda v: _qturn(back, _qturn(q, v)), dz)
+    return as_station(planner, model, {"body": {"parts": parts}, "hair": {"more": more} if more else None, "slots": slots, "use": use,
+                                       "label": (_words(model)[:60] if model != "placeholder" else "") or "A thing on the lot", "item": key or "thing"}, dz)
 
 
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
@@ -1015,28 +1013,6 @@ def _seat_lift(planner, use):
         return 0.0
     zs = {round(s[2], 3) for s in (st or {}).get("slots") or []}
     return zs.pop() if len(zs) == 1 else 0.0
-
-
-# A sunken hot tub (the game's "Hot Tub - Sunken") is 3 by 3 tiles: its rim and its own slab lie on the ground, its basin and
-# water below it, and the game leaves the ground out inside it. So whatever floor it stands on is left open under it, just inside its edge.
-SUNKEN_TUB = "hottubsunken"
-SUNKEN_HOLE = (-0.49, -0.49, 2.49, 2.49)   # (x0, y0, x1, y1 in its own space: its mesh is -0.5 to 2.5 each way)
-
-
-def sunken_tub(planner, model, stage, dz=0.0):
-    """A hot tub's stage with, where it's a sunken one, "sink": how far its seats are below the raised tub's (metres, below 0), whose
-    height the soaks and the interactions are made at (_seat_lift), so the page puts the Sims in it that much lower; and "holes":
-    [[x, y, z, turn, x0, y0, x1, y1]], the floor to leave out under it. Any other piece as it is. dz: how high its points were moved."""
-    if not stage or model != SUNKEN_TUB:
-        return stage
-    zs = {round(s[2], 3) for s in stage.get("slots") or []}
-    sink = round(zs.pop() - _seat_lift(planner, "tub"), 3) if len(zs) == 1 else 0.0
-    return dict(stage, holes=[[0, 0, dz, 0, *SUNKEN_HOLE]], **({"sink": sink} if sink else {}))
-
-
-def lot_holes(things):
-    """"holes" (sunken_tub) for a lot's own sunken tubs, from lot_objects' "things"."""
-    return [[x, y, z, turn, *SUNKEN_HOLE] for _, model, _, _, x, y, z, turn in things or () if model == SUNKEN_TUB]
 
 
 def _shaped_points(sk, fat, preg):

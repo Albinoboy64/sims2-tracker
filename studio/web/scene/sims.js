@@ -96,11 +96,10 @@
     if (held()) return false;
     settle();
     stopPlay();
-    const before = parts.map(take), doc = S.docN, sunk = inTubs();
+    const before = parts.map(take), doc = S.docN;
     let r = fn();
     if (r?.then) { S.held = true; try { r = await r; } finally { S.held = false; } }
     if (!S.open || !S.scene || S.docN !== doc) return false;   // (0.74: another scene was opened meanwhile: not its step)
-    outOfTubs(sunk);
     const after = parts.map(take);
     if (JSON.stringify(before) === JSON.stringify(after)) return true;
     S.done.push({parts, before, after});
@@ -404,7 +403,6 @@
           : /^cc[0-9a-f]{16}$/.test(model) ? `/api/studio/ccobject.json?id=${model}`   // (0.44: a piece from Downloads)
           : model ? `/api/studio/object/${encodeURIComponent(it.key)}.json?model=${encodeURIComponent(model)}` : `/api/face3d/object/${encodeURIComponent(it.key)}.json`);
         if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
-        if (!model && /^(sit|tub)$/.test(r.use)) await giveShapes(it.key, r);
         if (lm) { r.model = model; r.dress = it.rec.dress; }
         keepObj(ck, r);
       }
@@ -539,10 +537,8 @@
     a.held = {key, owner: a, label: r.label, stage: heldRig(r, n, r.grip, hand), rec: {get place() { return a.rec.place; }, get hidden() { return a.rec.hidden; }}};
   }
   const syncHeld = async () => { for (const a of S.actors) if (a.sk) await loadHeld(a); };
-  // a view that moves each Sim's prop with them: poseActor for a Sim poses its prop too (slotOf: the prop's slot; slotOfItem: a
-  // piece's, whose own shapes go on as it's drawn, moving.js)
-  const heldFollow = (view, slotOf, slotOfItem) => {
-    if (slotOfItem) shapeFollow(view, slotOfItem);
+  // a view that moves each Sim's prop with them: poseActor for a Sim poses its prop too (slotOf: the prop's slot)
+  const heldFollow = (view, slotOf) => {
     const raw = view.poseActor;
     view.poseActor = (k, bones) => { raw(k, bones); const j = slotOf(k); if (j !== undefined && j >= 0) raw(j, bones); };
   };

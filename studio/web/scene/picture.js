@@ -69,7 +69,7 @@
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt, lot: lotView, wide: () => !!lotInfo()});
     if (S.view) lensDraw(S.view, fxLive);   // (step 8: effects and captions follow every picture; 0.72: Create-a-Sim's closer camera while its view is on)
-    if (S.view) heldFollow(S.view, k => { const a = S.actors.find(x => x.slot === k); return a?.held && heldWant(a) ? a.held.slot : undefined; }, it => it.slot);
+    if (S.view) heldFollow(S.view, k => { const a = S.actors.find(x => x.slot === k); return a?.held && heldWant(a) ? a.held.slot : undefined; });
     S.viewSize = sz.w + "x" + sz.h + "@" + sz.px[0]; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = Studio.no3d(); return true; }
     have.forEach((a, k) => { a.slot = k; });
@@ -315,7 +315,6 @@
     wayOver();   // (1203)
     lotLifeStart();   // (1.05: a lot's fans and doors)
     weatherLoop();   // (phase 3.3: rain, snow and the game's light kept moving)
-    waterLoop();   // (a hot tub's water, while someone's in it)
   }
   const worldOf = (a, bone) => { const i = a.sk?.at[bone]; return i === undefined || a.slot === undefined ? null : S.view.placed(M.world(a.sk)[i].t, a.slot); };
   const projectOf = (a, p) => S.view && a.slot !== undefined ? S.view.project(p, a.slot) : null;

@@ -324,7 +324,7 @@
                         ghost: k => k < have.length ? ghostOfActor(have[k]) : null,   // (this view numbers them in order, not by the scene view's slots)
                         places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)], lot: lotView, wide: () => !!lotInfo()});   // (328: a lot's walls as they show)
       if (!v2) throw new Error("this window can't use the PC's graphics");
-      heldFollow(v2, k => { const j = have[k] ? its.indexOf(have[k].held) : -1; return j >= 0 ? have.length + j : undefined; }, it => { const j = its.indexOf(it); return j >= 0 ? have.length + j : undefined; });
+      heldFollow(v2, k => { const j = have[k] ? its.indexOf(have[k].held) : -1; return j >= 0 ? have.length + j : undefined; });
       try {
       await Promise.race([ready, new Promise(r => setTimeout(r, 4000))]);
       await new Promise(r => setTimeout(r, 150));

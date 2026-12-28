@@ -1127,7 +1127,7 @@
     const view = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: k.backdropOf, size: [W, H], onReady: () => ready(), shadows: () => !k.S.scene.noshadows,
       ghost: q => q < have.length ? k.ghostOfActor(have[q]) : null, hidden: q => hidden.has(q), places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)], lot: k.lotView, wide: k.lotWide});   // (328)
     if (!view) throw new Error("3D isn't available");
-    k.heldFollow(view, q => { const j = have[q] ? its.indexOf(have[q].held) : -1; return j >= 0 ? have.length + j : undefined; }, it => { const j = its.indexOf(it); return j >= 0 ? have.length + j : undefined; });
+    k.heldFollow(view, q => { const j = have[q] ? its.indexOf(have[q].held) : -1; return j >= 0 ? have.length + j : undefined; });
     const before = cast.map(i => k.act(i)?.shown || null);   // (the scene's own view as it was, put back after)
     const proxies = cast.map(i => { const a = k.act(i); a.blinks ||= {seed: k.blinkSeed(a)}; return {...a, rec: {...a.rec, keys: [], motion: null, more: []}, blinks: a.blinks}; });
     let enc2 = null;

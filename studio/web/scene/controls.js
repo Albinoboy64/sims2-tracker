@@ -131,7 +131,6 @@
   function unseat(i, moved = false) {
     const r = simRec(i), it = S.items[r.seat?.item];
     if (moved && it && /^lot_/.test(it.rec.model || "") && Math.abs((r.place.z || 0) - pieceUp(it)) < 0.002) putUp(r, it.rec.place.z);
-    upFrom(r);
     r.seat = null; r.stance = ""; r.with = ""; act(i).pending = null;
     if (dragStep) dragStep.reload = true;
   }

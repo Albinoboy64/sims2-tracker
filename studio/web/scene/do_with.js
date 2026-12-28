@@ -68,9 +68,9 @@
     const z = from.z || 0, level = p => Math.abs((p.z || 0) - z) < 1.5;
     const people = S.scene.sims.filter((x, j) => !mine.includes(j) && !x.hidden && level(x.place)).map(x => turnedBox(x.place, [-0.25, -0.25, 0.25, 0.25]));
     const at = (dx, dy) => turnedBox({...here, x: here.x + dx, y: here.y + dy}, box), meets = (Q, all) => all.some(o => boxesMeet(Q, o));
-    const inWay = o => { const q = pieceBox(o.stage); return !!o.stage.holes || q.z1 > 0.2 && q.z0 < 1; };   // (1653: not a rug, or a lamp or picture up above; as solidRound looks at the lot's own. A sunken hot tub is, low as its rim is)
+    const inWay = o => { const q = pieceBox(o.stage); return q.z1 > 0.2 && q.z0 < 1; };   // (1653: not a rug, or a lamp or picture up above; as solidRound looks at the lot's own)
     const boxOf = o => { const q = pieceBox(o.stage); return turnedBox(o.rec.place, [q.x0, q.y0, q.x1, q.y1]); }, there = o => o !== it && o?.stage && !o.rec.hidden && level(o.rec.place);
-    const tucks = it?.use === "dine" || it?.key === "diningtable", under = tucks && (it.use === "dine" ? /diningtable/ : /diningchair/), others = S.items.filter(o => there(o) && inWay(o) && !(tucks && under.test(o.key) || only && o === left)).map(boxOf).concat(lotTubs(z));   // (a chair goes under a table)
+    const tucks = it?.use === "dine" || it?.key === "diningtable", under = tucks && (it.use === "dine" ? /diningtable/ : /diningchair/), others = S.items.filter(o => there(o) && inWay(o) && !(tucks && under.test(o.key) || only && o === left)).map(boxOf);   // (a chair goes under a table)
     const FAR = 4, solid = solidRound(from, FAR + Math.hypot(box[2] - box[0], box[3] - box[1]), under);
     let doors = !only;   // (1741) a doorway is as good as a wall, unless nowhere else is clear: from just inside one, a piano went out into the next room
     const through = Q => [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]].some(([m, n]) => solid(Q[m], Q[n], only === "walls", doors));   // (its sides, and across it)

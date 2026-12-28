@@ -296,7 +296,7 @@
   }
   // (1584) sits: they've just been put on it, so at its height too: up on a platform, or a chair of the lot's own on another level,
   // which carries its height in its drawing (lotPiece). They sank through the floor. Raised or lowered since by hand, they stay as they are
-  const pieceUp = it => { const m = /^lot_\d+_\d+_([mp])(\d+)/.exec(it?.rec.model || ""); return (it?.rec.place.z || 0) + (m ? (m[1] === "m" ? -1 : 1) * m[2] / 1000 : 0) + (it?.stage?.sink || 0); };   // (sink: a sunken hot tub's seats, tubs.js)
+  const pieceUp = it => { const m = /^lot_\d+_\d+_([mp])(\d+)/.exec(it?.rec.model || ""); return (it?.rec.place.z || 0) + (m ? (m[1] === "m" ? -1 : 1) * m[2] / 1000 : 0); };
   const putUp = (r, z) => { if (Math.abs(z || 0) > 0.0005) r.place.z = Math.max(-10, Math.min(10, Math.round(z * 1000) / 1000)); else delete r.place.z; };
   function seatPlace(i, sits = false) {
     const r = simRec(i), it = S.items[r.seat?.item], sl = it?.slots?.[r.seat?.slot];

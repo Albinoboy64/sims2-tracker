@@ -175,7 +175,7 @@
       ghost: q => q < have.length ? k.ghostOfActor(have[q]) : null, places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)], lot: k.lotView, wide: k.lotWide});
     if (!view) throw new Error("3D isn't available");
     k.lensDraw(view);
-    k.heldFollow(view, q => { const j = have[q] ? its.indexOf(have[q].held) : -1; return j >= 0 ? have.length + j : undefined; }, it => { const j = its.indexOf(it); return j >= 0 ? have.length + j : undefined; });
+    k.heldFollow(view, q => { const j = have[q] ? its.indexOf(have[q].held) : -1; return j >= 0 ? have.length + j : undefined; });
     await Promise.race([isReady, wait(6000)]);
     const slots = new Map([...S.actors, ...S.items].map(o => [o, o.slot]));
     const sceneView = S.view;
