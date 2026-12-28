@@ -530,7 +530,7 @@ def _accessory_label(props):
     words = [x for x in stem.split("_") if x and not re.fullmatch(r"ep\d+", x)]
     text = ", ".join(_split_words(x, ACCESSORY_WORDS, loose=True).lower() for x in words) or "accessory"
     text = re.sub(r"^([lr]) ", lambda m: "left " if m.group(1) == "l" else "right ", text)   # (the packs' left- and right-hand pieces)
-    text = text.replace("evenmore", "even more").replace("noframe", "rimless")
+    text = text.replace("cuff c piece", "cuff").replace("evenmore", "even more").replace("noframe", "rimless")
     return text[:1].upper() + text[1:]
 
 
@@ -546,7 +546,7 @@ def _makeup_label(props):
             break
     words = [x for x in stem.split("_") if x and not re.fullmatch(r"ep\d+", x)]
     text = ", ".join(_split_words(x, MAKEUP_WORDS, loose=True).replace("dk ", "dark ").replace("lt ", "light ").replace("vandyke", "Van Dyke")
-                     .replace("twotone", "two-tone").replace("gray", "grey") for x in words)
+                     .replace("twotone", "two-tone").replace("drenched p", "drenched").replace("gray", "grey") for x in words)
     if not text or stem == "makeup" or text.isdigit():
         text = kind["what"] + (" " + text if text.isdigit() else "")   # ('uuface_makeup2': "Blush 2")
     return text[:1].upper() + text[1:]
