@@ -1,15 +1,12 @@
 """Studio: furniture that moves with the Sims on it (studio/server_parts/moving_pieces.py)."""
 import array
 import base64
-import os
 import struct
-import sys
 import types
 import unittest
 from unittest import mock
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+import helpers  # noqa: E402,F401 (the PC's real game can't be changed from here on)
 import face3d  # noqa: E402
 from studio import studio_server as studio  # noqa: E402
 
