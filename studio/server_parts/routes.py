@@ -279,11 +279,12 @@ def handle_get(h, path, qs):
                 oseed = int(qs.get("oseed", ["0"])[0] or 0) % 2_000_000_000
             except ValueError:
                 raise Bad("bad request") from None
-            if age is None or stance not in [""] + face3d.STANCE_KEYS + face3d.OBJECT_POSE_KEYS:
+            mate = AGES.get(qs.get("mate", [""])[0])   # (1587: the other one's age, in a couple pose)
+            if age is None or stance not in [""] + face3d.STANCE_KEYS + face3d.COUPLE_STANCE_KEYS + face3d.OBJECT_POSE_KEYS:
                 raise Bad("bad request")
             try:
                 wear, whair, low = _wear_args(qs)
-                out = photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face", lists=qs.get("lists", ["1"])[0] != "0")
+                out = photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face", lists=qs.get("lists", ["1"])[0] != "0", partner=mate)
                 own = [(None, own_style_at(planner, spec, age), None)] if spec.get("style") and not whair else []   # (0.48: their own hairstyle; 1092: as it is at this age)
                 if spec.get("outfit") and not wear and qs.get("outfit", ["everyday"])[0] in ("", "everyday") and qs.get("view", [""])[0] != "face":   # (0.50: their own everyday clothes; the dialog's face alone needs none)
                     low1 = spec.get("bottom")
@@ -298,14 +299,14 @@ def handle_get(h, path, qs):
                 for o, hk, lo in own:   # (one not made for this age, or gone, leaves the game's)
                     try:
                         out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], skin_guid=spec.get("skin", ""),
-                                      shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0), bottom=lo)
+                                      shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0), bottom=lo, partner=mate)
                     except Bad:
                         pass
                     except Exception as e:  # noqa: BLE001 - an odd custom content file shouldn't stop the Sim being drawn
                         log.info("Studio: a photo Sim's %s couldn't be put on: %s", "clothes" if o else "hairstyle", e)
                 if wear or whair:
                     try:
-                        out = wear_on(planner, game, out, age, spec["sex"], stance, wear, whair, tone=spec["tone"], skin_guid=spec.get("skin", ""), shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0), bottom=low)
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, wear, whair, tone=spec["tone"], skin_guid=spec.get("skin", ""), shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0), bottom=low, partner=mate)
                     except Bad as e:
                         return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})
                     except Exception:  # noqa: BLE001 - an odd custom content file shouldn't break the Studio

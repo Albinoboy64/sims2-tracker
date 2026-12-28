@@ -2815,7 +2815,7 @@ class Handler(BaseHTTPRequestHandler):
             other = next((s for s in (self.store.hood(hood) or {}).get("sims", []) if s["guid"] == partner), None) if partner else None
             out = planner.sim_face(f, dict(sim.get("genes") or {}, body=face3d.body_flags(sim)), outfit, oseed, pose, whole=whole == "whole", stance=stance, anim=anim,
                                    studio=studio == "1", age=stage if stage not in (3, 4) else None,
-                                   partner=self.FACE3D_STAGE.get(other.get("age")) if other and stance in face3d.COUPLE_STANCE_KEYS else None)
+                                   partner=self.FACE3D_STAGE.get(other.get("age") if other else qs.get("mate", [""])[0]) if partner and stance in face3d.COUPLE_STANCE_KEYS else None)
         except ValueError as e:
             log.warning("3D face for %s: %s", sim.get("first"), e)
             return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make a 3D face for this Sim: part of their saved face couldn't be read."})

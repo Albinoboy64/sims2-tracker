@@ -191,6 +191,9 @@
   const newActor = rec => ({rec, sim: whoOf(rec.guid, hoodOf(rec)), stage: null, start: null, sk: null, loaded: "", busy: false, err: "", slot: undefined, pending: rec.pose || null});
   const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}|${r.age || ""}|${r.kid ? JSON.stringify(r.kid) : ""}|${r.wear ? JSON.stringify(r.wear) : ""}`;
   const AGES = ["Toddler", "Child", "Teen", "Adult", "Elder"];   // (G5: any of these; Scene draws from toddler up)
+  // (a couple pose: the other one, if they're here and from the same neighbourhood; and the age they're drawn at, for a photo Sim's half)
+  const mateOf = r => /^c-/.test(r.stance || "") && r.with ? S.scene.sims.find(x => x.guid === r.with && hoodOf(x) === hoodOf(r)) || null : null;
+  const ageOf = r => (r.age || (r.photo ? (PH.sims || []).find(x => x.id === r.photo)?.age : S.actors[S.scene.sims.indexOf(r)]?.sim?.age) || "Adult").replace("Young ", "");
   const faceQuery = r => new URLSearchParams({outfit: r.outfit || "everyday", oseed: r.oseed || 0, pose: ""});   // (the outfit and seed, as Faces asks for them)
   async function ready3d() {   // the very first time, the game's 3D files are read once (a few minutes; D17: the page's one wait)
     await face3dReady(() => S.open, s => busy(`Reading the game's 3D files (the first time takes a few minutes)`, s.progress?.pct || 1));
@@ -288,13 +291,13 @@
     }
     r.name = fullName(a.sim);
     try {
-      const mateRec = r.with && S.scene.sims.find(x => x.guid === r.with && hoodOf(x) === hood);   // (a couple pose: both from one neighbourhood)
-      const mate = /^c-/.test(r.stance || "") && mateRec ? r.with : "";
+      const mateRec = mateOf(r), mate = mateRec ? r.with : "";
       const q = faceQuery(r);
       q.set("body", "whole"); q.set("studio", "1");
       const useKey = /^u-/.test(r.stance || "") ? r.stance : "";   // (step 4b) one of Studio's own poses: its skeleton comes from Studio's route
       if (r.stance && !useKey) q.set("stance", r.stance);
       if (mate) q.set("with", mate);
+      if (mateRec?.photo) { await photoSims(); q.set("mate", ageOf(mateRec)); }   // (1587: a photo Sim isn't in the save)
       const wq = mate ? "" : wearQuery(r), own = a.sim.age === "Young Adult" ? "Adult" : a.sim.age;
       const ck = `${hood}|${a.sim.guid}|${q}|${r.age || ""}|${wq}|${readOf(hood, a.sim)}`;
       const url = r.age || wq ? `/api/studio/sim/${encodeURIComponent(hood)}/${a.sim.guid}.json?${q}&age=${encodeURIComponent(r.age || own)}${wq}`

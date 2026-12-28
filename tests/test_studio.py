@@ -6336,6 +6336,33 @@ class StudioRoutes(TempCase):
                 self.assertEqual(raw.count(b"s2t_tghair"), raw.count(b"s2t_ghair"), "only each model's own node keeps its name")
                 self.assertIn(b"_t_cres", raw)
 
+    def test_a_photo_sim_is_drawn_in_a_couple_pose(self):   # (1587: the pose was left out and they stood)
+        seen = []
+
+        class Planner:
+            def __init__(self):
+                self.install = self
+
+            def ready(self, _):
+                pass
+
+            def rig(self, _):
+                seen.append((self._stance_key, self._partner_age))
+                return None, "Stopped here."
+
+            def _pose_turns(self, *_):
+                seen.append((self._stance_key, self._partner_age))
+                raise ValueError("Stopped here.")
+
+        spec = {"sex": "f", "tone": 2, "hair": "black"}
+        for stance, partner in (("c-kisscheek-a", 4), ("o-sit", None)):
+            p = Planner()
+            self.assertRaises(ValueError, studio.photo_face, p, "", spec, stance=stance, age=3, partner=partner)
+            self.assertRaises(ValueError, studio.wear_on, p, "", {}, 3, "f", stance, tone=2, partner=partner)
+            self.assertEqual(seen, [(stance, partner)] * 2)
+            self.assertIsNone(p._partner_age, "let go of afterwards")
+            seen.clear()
+
     def test_photo_sims_through_the_routes(self):
         sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
         code, got = self.req("POST", "/api/studio/photosim", {"sim": sim})

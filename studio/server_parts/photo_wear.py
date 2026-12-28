@@ -814,7 +814,7 @@ def part_made_for(planner, key, part, age, sex):
     return bool(v and v[5] == part and (v[2] or 0) & (8 if age == 3 else face3d.AGE_BITS.get(age, 8)) and (not v[3] or v[3] & face3d.GENDER_BITS[sex]))
 
 
-def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", shape=None, bottom=None, making=False):
+def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid="", shape=None, bottom=None, making=False, partner=None):
     """The Sim in out (sim_face's or photo_face's) wearing this outfit or hairstyle instead (keys from wardrobe).
     tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes). shape (0.72): face3d.body_shape's,
     for a fat or fit Sim.
@@ -840,8 +840,8 @@ def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=N
             if not p or p["sex"] not in (sex, "u") or not p["ages"] & bit or (p["name"].startswith("casie_") and not p.get("cc")):
                 raise Bad("it isn't made for their age and sex")
         try:
-            planner._whole, planner._studio, planner._anim_key, planner._partner_age = True, True, "", None
-            planner._stance_key = stance if stance in face3d.STANCE_KEYS + face3d.OBJECT_POSE_KEYS else ""
+            planner._whole, planner._studio, planner._anim_key, planner._partner_age = True, True, "", partner if partner in (2, 3, 4) else None
+            planner._stance_key = stance if stance in face3d.STANCE_KEYS + face3d.COUPLE_STANCE_KEYS + face3d.OBJECT_POSE_KEYS else ""
             planner._turns = planner._head_turns = None
             planner._turns = planner._pose_turns(age, sex, None)
             rig, _ = planner.rig(game)

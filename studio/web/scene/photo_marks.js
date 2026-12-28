@@ -1024,10 +1024,12 @@
   async function loadPhoto(a) {
     const r = a.rec;
     try {
-      const ps = (await photoSims()).find(x => x.id === r.photo), own = PHOTO_AGES.includes(ps?.age) ? ps.age : "Adult";   // (0.74: their own age is the photo's)
+      const ps = (await photoSims()).find(x => x.id === r.photo) || (await photoSims(true)).find(x => x.id === r.photo), own = PHOTO_AGES.includes(ps?.age) ? ps.age : "Adult";   // (0.74: their own age is the photo's)
       if (r.age === own) r.age = "";   // (scenes from 0.67-0.73 kept the photo's age as a change of age)
       const q = new URLSearchParams({hood: S.scene.hood, id: r.photo, outfit: r.outfit || "everyday", oseed: r.oseed || 0, age: r.age || own});
-      if (r.stance && !/^(c-|o-|u-)/.test(r.stance)) q.set("stance", r.stance);
+      if (r.stance && !/^u-/.test(r.stance)) q.set("stance", r.stance);   // (1586, 1587: on furniture and in a couple pose too: they stood)
+      const mate = mateOf(r);
+      if (mate) q.set("mate", ageOf(mate));
       try { await ready3d(); } catch (e) { throw new Error(e.message || "the game's 3D files aren't read yet"); }
       const wq = wearQuery(r), ck = `photo|${q}${wq}`, got = stageCache.get(ck) || await api(`/api/studio/photo/face.json?${q}${wq}`);
       if (got?.error) throw new Error(got.error);

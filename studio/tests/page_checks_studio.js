@@ -1943,6 +1943,33 @@
         await api("/api/studio/photosim/delete", {id: made.id});
       }
     });
+    await check("1586, 1587: a photo Sim on furniture or in a couple pose is asked for in that pose, with the other one's age", async () => {
+      const made = [], realFetch = window.fetch, asked = {};
+      for (const [name, age] of [["Edda", "Adult"], ["Ulf", "Elder"]]) made.push(await api("/api/studio/photosim", {sim: {name, sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black", ...(age === "Elder" ? {age} : {}), v: 2}}));
+      window.fetch = async (u, o, ...a) => {
+        const s = String(u), give = v => new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}});
+        if (s.startsWith("/api/face3d/status")) return give({state: "ready", error: null, progress: null});
+        if (!s.startsWith("/api/studio/photo/face.json")) return realFetch(u, o, ...a);
+        const p = new URL(s, location.href).searchParams;
+        asked[p.get("id")] = [p.get("stance"), p.get("mate")];
+        return give({error: "nothing to draw here"});
+      };
+      try {
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        const X = StudioScene, sim = (k, stance, w) => ({guid: made[k].id, photo: made[k].id, name: "", stance, with: w === undefined ? "" : made[w].id, expr: "", hands: "", seat: null, place: {x: k, y: 0, turn: 0}, pose: null});
+        const open = async (...sims) => { for (const k in asked) delete asked[k]; await X.openDoc({...X.sceneDoc(), items: [], sims}); await until(() => Object.keys(asked).length === sims.length, "asked for"); };
+        await open(sim(0, "o-sit"));
+        eq(asked[made[0].id], ["o-sit", null], "sitting: they stood through the seat");
+        await open(sim(0, "c-kisscheek-a", 1), sim(1, "c-kisscheek-b", 0));
+        eq([asked[made[0].id], asked[made[1].id]], [["c-kisscheek-a", (await api("/api/studio/photosims")).sims.find(x => x.id === made[1].id).age || "Adult"], ["c-kisscheek-b", "Adult"]], "each half, with the other's age");
+        await open(sim(0, "u-relax"));
+        eq(asked[made[0].id], [null, null], "Studio's own poses come from its own route");
+      } finally {
+        window.fetch = realFetch;
+        await closeScene();
+        for (const m of made) await api("/api/studio/photosim/delete", {id: m.id});
+      }
+    });
     await check("8.38: a photo Sim's clothes are drawn as soon as they're changed, one drawing at a time, with a bar while it takes a moment", async () => {
       const made = await api("/api/studio/photosim", {sim: {name: "Edda", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black", outfit: "2c17b74a:0cbffb00", oname: "afbodypirate_black"}});
       const realFetch = window.fetch, asked = [];
