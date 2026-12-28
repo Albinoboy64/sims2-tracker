@@ -44,28 +44,31 @@ FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascr
          "face_points_model.json": "application/json", "photo_average_moves.json": "application/json", "makeup.json": "application/json", "accessories.json": "application/json",
          "online_means.json": "application/json", "photo_look.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
-# MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
+# MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.5.0 from npm (checked against
 # npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
 MP = os.path.join(HERE, "vendor", "mediapipe")
 MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_internal.js": "text/javascript; charset=utf-8",
             "vision_wasm_internal.wasm": "application/wasm", "pose_landmarker_full.task": "application/octet-stream",
             "face_landmarker.task": "application/octet-stream", "hand_landmarker.task": "application/octet-stream",
             "pose_landmarker_heavy.task": "application/octet-stream", "selfie_multiclass_256x256.tflite": "application/octet-stream",
-            "mp4box.all.min.js": "text/javascript; charset=utf-8",
+            "mp4box.all.mjs": "text/javascript; charset=utf-8", "styp-BbiO7KT1.mjs": "text/javascript; charset=utf-8", "rolldown-runtime-CNh9ExCG.mjs": "text/javascript; charset=utf-8",
             "ort.wasm.min.mjs": "text/javascript; charset=utf-8", "ort-wasm-simd-threaded.mjs": "text/javascript; charset=utf-8",
             "ort-wasm-simd-threaded.wasm": "application/wasm", "face_recognition_sface_2021dec_int8.onnx": "application/octet-stream",
             "osnet_ain_x1_0.onnx": "application/octet-stream", "osnet_x1_0_market.onnx": "application/octet-stream"}
 WORKER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; base-uri 'none'"
 # (0.25) each file's SHA-256 as it was checked when added: a changed file is never served (as sound.py's SPEEX_SHA256)
-MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db4019cc4d0430db7a9b5",
-             "vision_wasm_internal.js": "2aa5fd3fdd3d8208cd7587df0bb19fb6925c4ea16a76dd025aedc1f64d6a6309",
-             "vision_wasm_internal.wasm": "225bc06c0f51a9cf31fea0e9e0b0243e9e01fb5ef332cc1a7fa6656dbdfdaabf",
+MP_SHA256 = {"vision_bundle.mjs": "841243fae6e875aabc14ee1578edb8ca3eb718aaa2914685dedb9ad198a5e43e",
+             "vision_wasm_internal.js": "67b4ad679449712b3711f2979a580f893980e05e6ccec74c89149094387ed8b4",
+             "vision_wasm_internal.wasm": "19a52123f13011bc106556d5c40f5deda922e01220ebb9acca9b2c7292bd0122",
              "pose_landmarker_full.task": "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1",
              "face_landmarker.task": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
              "hand_landmarker.task": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",   # (0.26, float16)
              "pose_landmarker_heavy.task": "64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b",   # (0.26, float16; MD5 matched Google's)
              "selfie_multiclass_256x256.tflite": "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",   # (0.48: hair, skin and clothes in a photo; float32)
-             "mp4box.all.min.js": "07ccf31d127803dd1cca1208bbfd0983b21f795cb0d2b80687a7ec6bdb391219",   # (0.51: GPAC mp4box.js 0.5.2, BSD-3-Clause, in vendor/mp4box)
+             # (0.51: GPAC mp4box.js, BSD-3-Clause, in vendor/mp4box; 2.6.0 from npm, its SHA-512 checked: a module and the two it imports by these names)
+             "mp4box.all.mjs": "9aecb7d7d6f0b089614469bf94f54616cbf09c9925657366983f4dc932bc46d6",
+             "styp-BbiO7KT1.mjs": "7c3390228027d284cee2f66129de83214a05cd6ed4db262af7aae6e9d49be9a0",
+             "rolldown-runtime-CNh9ExCG.mjs": "be065d52a250755063b5b89dfa6786ad988b57ba020cb91c415afd1b15fdf635",
              # (0.62, in vendor/onnx: ONNX Runtime Web 1.31.1, MIT, from npm (its SHA-512 checked), the WebAssembly build
              # only; OpenCV zoo's SFace face recogniser, 8-bit, Apache 2.0, matching the repository's own SHA-256)
              "ort.wasm.min.mjs": "c21d9c326d453a4a61398270c804d5979e118540597cb0c07f7b3d64e6098234",
@@ -79,7 +82,7 @@ log = logging.getLogger("tracker")   # (0.48: the tracker's own log)
 _mp_ok = {}   # (name: (size, mtime) last found to match, so a file is hashed once, not on every request)
 
 
-MP_HOME = {"mp4box.all.min.js": os.path.join(HERE, "vendor", "mp4box"),
+MP_HOME = {**{n: os.path.join(HERE, "vendor", "mp4box") for n in ("mp4box.all.mjs", "styp-BbiO7KT1.mjs", "rolldown-runtime-CNh9ExCG.mjs")},
            **{n: os.path.join(HERE, "vendor", "onnx") for n in ("ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm", "face_recognition_sface_2021dec_int8.onnx", "osnet_ain_x1_0.onnx", "osnet_x1_0_market.onnx")}}   # (a vendored file kept apart from MediaPipe's)
 
 
