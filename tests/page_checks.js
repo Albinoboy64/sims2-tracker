@@ -632,8 +632,9 @@
           ok(!q("#dActions [data-heir]"), "👑 Heir offered without a legacy");
           data.prefs = {...(prefs || {}), legacy_founder: s.guid}; renderPanel();
         }
-        q("#dActions [data-heir]").click();
+        q("#dActions .sim-more").open = true; q("#dActions [data-heir]").focus(); q("#dActions [data-heir]").click();
         await until(() => isHeir(s) !== was, "the Heir button");
+        await until(() => document.activeElement?.closest("#dActions .sim-more"), "the keyboard back on the ⋯ the choice was in (1852)");
         await until(() => q("#dActions [data-heir]")?.getAttribute("aria-pressed") === String(!was), "the Heir button pressed");
         q("#dActions [data-heir]").click();
         await until(() => isHeir(s) === was, "the Heir button again");
@@ -2534,6 +2535,13 @@
       ok(!q('#grid [data-sim="0000e003"]'), "a townie rated ugly is still listed");
       h.checked = false; h.dispatchEvent(new Event("change"));
       await settle();
+      openPanel({kind: "sim", guid: "0000e003", tab: "overview"}); await settle();
+      for (const [v, now] of [["ugly", ""], ["ugly", "ugly"], ["pretty", "pretty"], ["ugly", "ugly"]]) {   // (1851: after rating, the keyboard went to the heart)
+        const b = q(`#dHead [data-look][data-v="${v}"]`); b.focus(); b.click();
+        await until(() => (mine(simsByGuid().get("0000e003"), "looks") || "") === now && !b.isConnected, "rated from their page: " + v); await sleep(0);
+        eq(document.activeElement?.dataset.v, v, "the keyboard stays on the one pressed");
+      }
+      closePanel(true); await settle();
       q('#grid [data-look="0000e003"][data-v="ugly"]').click();
       await until(() => !mine(simsByGuid().get("0000e003"), "looks"), "the rating cleared");
       t.checked = false; t.dispatchEvent(new Event("change"));

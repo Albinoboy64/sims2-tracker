@@ -559,7 +559,7 @@ sent anywhere.
 
 - **Family tree:** grandparents down to grandchildren, opening on the last
   Sim you looked at; each card's **⋯** opens, centres, shows life stages or marks
-  the heir. **👑 Legacy family** goes to every generation of a founder's family.
+  the heir. **Legacy family** goes to every generation of a founder's family.
   Save the tree as a picture, or use **Pose in Scene** to set out the family shown
   together in Studio's Scene.
 - **Relationships:** couples first, then crushes, love triangles, best
@@ -750,7 +750,7 @@ sent anywhere.
   **Face animation** (in Babies' bigger view, and under More in Faces) plays one of the game's own face
   animations over and over: natural blinking and swallowing, happy, sad, a laugh,
   a wink, anger and more. A Sim's face moves with a body animation too, as in the
-  game. **Faces** (key F, in the side bar's Studio group, or **See in 3D** on a Sim's page) shows any
+  game. **Faces** (key F, in the side bar's Studio group, or **See in 3D** under ⋯ on a Sim's page) shows any
   Sim, baby to elder, townies and the Social Bunny included (a baby as a head only; Scene draws the whole baby). Type in
   the box above a long list of Sims to find one. Choose a second Sim under **Beside them** to see them
   side by side, or **Whole household** for everyone in the Sim's household. With two Sims, **Their children** opens

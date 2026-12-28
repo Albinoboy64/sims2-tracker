@@ -328,7 +328,7 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .loc-row input.name:hover { border-color: var(--line); }
 .loc-row input.name:focus { border-color: var(--accent); background: var(--panel); }
 .switch { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
-.switch input { accent-color: var(--accent); width: 16px; height: 16px; }
+.switch input { accent-color: var(--accent); }
 .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

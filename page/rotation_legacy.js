@@ -207,8 +207,8 @@ document.addEventListener("click", e => {
   if (d.skipDo === "later") return rotToEnd(id);
   return rotSkip(id, d.skipDo);
 });
-/* A menu in the side panel closes when you click anywhere else. */
-document.addEventListener("click", e => { for (const m of document.querySelectorAll("#drawer details.menu[open], #ccview details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
+/* A menu in the side panel, the Downloads check or the family tree closes when you click anywhere else. */
+document.addEventListener("click", e => { for (const m of document.querySelectorAll("#drawer details.menu[open], #ccview details.menu[open], #treeMore[open]")) if (!m.contains(e.target)) m.open = false; });
 /* One opened on a low row of a list (Photo Sims, backups, households) fell below the screen: the list moves up to show it. */
 document.addEventListener("toggle", e => { if (e.target.open && e.target.matches?.("#dBody details.menu")) e.target.querySelector(".menu-panel")?.scrollIntoView({block: "nearest"}); }, true);
 /* Your own order: drag a household (or use ▲▼) and the whole order is saved at once. */

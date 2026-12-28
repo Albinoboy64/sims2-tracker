@@ -508,7 +508,7 @@
         const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];
         // one line a Sim: their face, who they are, the two things done most, and the rest under ⋯
         const item = (attr, label, small) => `<button type="button" class="menu-item" ${attr}>${label}<small>${small}</small></button>`, called = esc(x.name || "A photo Sim");
-        return `<div class="ph-row" data-ph="${esc(x.id)}"><span class="face ${x.sex === "m" ? "Male" : "Female"} ph-face" aria-hidden="true">${esc((x.name || "?").slice(0, 1).toUpperCase())}</span>`
+        return `<div class="ph-row" data-ph="${esc(x.id)}"><span class="face ${x.sex === "m" ? "Male" : "Female"} ph-face" aria-hidden="true">${esc([...(x.name || "?")][0].toUpperCase())}</span>`
           + `<div class="ph-who"><b title="${called}">${called}</b><small>${esc(PHOTO_AGES_WORDS[x.age] || x.age || "Adult")}${x.made ? ` · <span title="Made ${esc(when(x.made))}">made ${esc(when(x.made).split(",")[0])}</span>` : ""}</small>`
           + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""}` : "Not in the game"}</small></div>`
           + `<div class="ph-acts"><button class="btn small subtle" type="button" data-ph-edit>Change…</button><button class="btn small subtle" type="button" data-ph-pose>Pose in Scene</button>`
