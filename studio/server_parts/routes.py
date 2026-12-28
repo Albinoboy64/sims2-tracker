@@ -74,7 +74,10 @@ def handle_get(h, path, qs):
         if path == "/api/studio/unsaved":   # (8.37, item 25)
             return h._send(200, _scenes(h).unsaved())
         if path == "/api/studio/picture":
-            return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
+            try:
+                return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
+            except Gone as e:
+                return h._send(404, {"error": str(e)})
         if path == "/api/studio/poses":
             return h._send(200, _scenes(h).poses())
         if path == "/api/studio/lots/health.json":   # (Phase 6 extra: Lot check, this neighbourhood's lots)

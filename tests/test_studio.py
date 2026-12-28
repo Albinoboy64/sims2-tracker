@@ -3972,9 +3972,9 @@ class StudioRoutes(TempCase):
         for bad in ('not base64!', base64.b64encode(b'<svg onload=x>').decode(), base64.b64encode(b'PNG....').decode(), big[:3_900_000], 5, None):
             with self.subTest(bad=str(bad)[:30]):
                 self.assertEqual(self.req('POST', '/api/studio/picture', {'data': bad})[0], 400)
-        for pid in ('../tracker', '0' * 15, '0123456789abcdef'):
+        for pid, code in (('../tracker', 400), ('0' * 15, 400), ('0123456789abcdef', 404)):   # (1651: 404 is only for one that's gone)
             with self.subTest(pid=pid):
-                self.assertEqual(self.req('GET', f'/api/studio/picture?id={pid}')[0], 400)
+                self.assertEqual(self.req('GET', f'/api/studio/picture?id={pid}')[0], code)
 
     def test_sounds_through_the_routes(self):
         import discovery

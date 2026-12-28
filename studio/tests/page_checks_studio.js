@@ -3512,7 +3512,12 @@
         } finally { S.items = its; rec.seat = null; delete rec.place.z; }
         // (1583) the piece they get up from is still there: the new one goes beside it, not through it
         const items = S.items, bed = {rec: {place: {x: 0, y: 0, turn: 0}}, stage: sofa.stage, slots: sofa.slots}; one.place.x = 9; S.items = [bed]; rec.seat = {item: 0, slot: 0};
-        try { put(); ok(Math.abs(sofa.rec.place.x) >= 2.2 || Math.abs(sofa.rec.place.y) >= 1, "clear of the piece they left: " + JSON.stringify(sofa.rec.place)); } finally { S.items = items; rec.seat = null; one.place.x = 1; }
+        const thing = (z0, z1) => ({key: "thing", rec: {place: {x: 0, y: 0, turn: 0}}, slots: [], stage: {body: {parts: [{mesh: {pos: b64(new Float32Array([-1, -1, z0, 1, -1, z0, 1, 1, z1, -1, 1, z1]))}}]}}});
+        try {
+          put(); ok(Math.abs(sofa.rec.place.x) >= 2.2 || Math.abs(sofa.rec.place.y) >= 1, "clear of the piece they left: " + JSON.stringify(sofa.rec.place));
+          // (1653) a rug is stood on and a lamp hangs over it; a low table is in the way
+          rec.seat = null; for (const [z0, z1, stays] of [[0, 0.02, true], [2, 2.6, true], [0, 0.4, false]]) { S.items = [thing(z0, z1)]; put(); eq(sofa.rec.place.x === 0 && sofa.rec.place.y === 0, stays, `a thing from ${z0} to ${z1} m`); }
+        } finally { S.items = items; rec.seat = null; one.place.x = 1; }
         window.api = async (p, b) => { if (/pair\.json/.test(p)) { asked.push(p); return {error: "not in this test"}; } return real(p, b); };
         for (const x of S.actors) Object.assign(x, {err: "", busy: false, stage: {pairs: [["hug", "Hug", 0.5, "ab"]]}});
         try { S.sel = ["s0", "s1"]; Object.assign(rec.place, {x: 0, y: 0, turn: 0}); await X.playPair("hug"); } finally { window.api = real; }

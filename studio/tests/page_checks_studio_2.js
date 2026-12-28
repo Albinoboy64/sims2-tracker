@@ -248,6 +248,14 @@
         // (a photo added makes the face again: a spec with no photo in it)
         StudioScene.photoOpen.spec = {...StudioScene.photoOpen.spec, photo: ""}; await save();
         eq(await kept(), [first, [side]], "both photos kept"); await shut();
+        // (1651) their photo can't be read when the window opens: saved then, it's still theirs, and the file's still kept
+        const realFetch = window.fetch; let tried = 0;
+        window.fetch = async (u, ...a) => String(u).includes("/api/studio/picture?id=" + first) ? (tried++, new Response("{}", {status: 503})) : realFetch(u, ...a);
+        try {
+          await open(); await until(() => !q("#scPhAgain").hidden && /still kept with them/.test(q("#scPhAgain").textContent), "said");
+          ok(q("#scPhKeep").checked, "Keep the photos stays ticked"); StudioScene.photoOpen.spec = {...StudioScene.photoOpen.spec, photo: ""}; await save();
+        } finally { window.fetch = realFetch; }
+        eq([await kept(), (await fetch("/api/studio/picture?id=" + first)).status], [[first, [side]], 200], "still theirs"); await shut();
         // one whose first photo was let go of by 8.90 or 8.91: a save doesn't lose the others too
         await api("/api/studio/photosim", {id: made.id, sim: {...(await api("/api/studio/photosims")).sims.find(v => v.id === made.id), photo: ""}});
         await open(); ok(!q("#scPhAgain").hidden && /brings back the one from another angle/.test(q("#scPhAgain").textContent), "says what's kept: " + q("#scPhAgain").textContent);

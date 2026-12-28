@@ -410,14 +410,14 @@
   }
   // (13e) a thing from the scene's lot: lot_<lot>_<record>_<p or m><its height above the floor, mm>
   const LOT_MODEL = /^lot_(\d{1,5})_(\d{1,5})_([pm])(\d{1,6})$/;
-  const pieceBox = r => {   // a piece's footprint, so it's placed by its middle
-    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  const pieceBox = r => {   // a piece's footprint, so it's placed by its middle (and z0, z1: how high it hangs and stands)
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
     const bytes = b64 => new Float32Array(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
     for (const pt of [...r.body.parts, ...(r.hair?.more || [])]) {
       const p = bytes(pt.mesh.pos);
-      for (let k = 0; k < p.length; k += 3) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); y0 = Math.min(y0, p[k + 1]); y1 = Math.max(y1, p[k + 1]); }
+      for (let k = 0; k < p.length; k += 3) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); y0 = Math.min(y0, p[k + 1]); y1 = Math.max(y1, p[k + 1]); z0 = Math.min(z0, p[k + 2]); z1 = Math.max(z1, p[k + 2]); }
     }
-    return {x0, x1, y0, y1};
+    return {x0, x1, y0, y1, z0, z1};
   };
 
   // ---- (0.46) things a Sim holds: the game's own hand props (studio_server.HELD), each drawn as a piece of its own

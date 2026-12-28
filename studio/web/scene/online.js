@@ -1817,18 +1817,21 @@
         if (!S.photoSliders) { const got = await api(`/api/studio/photo/sliders.json`).catch(() => null); if (Object.keys(got?.sliders || {}).length) S.photoSliders = got.sliders; }
         if (edit) { try { await headMap(edit.sex, ph.age); } catch {} settings(); show(); }
         if (edit?.photo) {   // (0.49)
-          let src = null;
+          let src = null, gone = false;
+          ph.keptId = edit.photo;   // (1651: theirs from the start, so a save before it's shown, or when it can't be, leaves it with them)
           try {
             const r = await fetch(`/api/studio/picture?id=${edit.photo}`);
-            if (!r.ok) throw new Error("gone");
+            gone = r.status === 404;
+            if (!r.ok) throw new Error("not read");
             const bmp = await createImageBitmap(await r.blob()), cv = box.querySelector("#scPhPhoto");
             src = document.createElement("canvas");
             src.width = cv.width = bmp.width; src.height = cv.height = bmp.height;
             src.getContext("2d").drawImage(bmp, 0, 0); bmp.close?.();
             if (!box.isConnected) return;
             ph.src = src; ph.cv = cv; ph.kept = src; ph.keptId = edit.photo; cv.hidden = false; cv.parentElement.hidden = false;
-          } catch {   // (it's gone: not kept again unless another photo is chosen)
-            if (box.isConnected) { prog.textContent = "Their kept photo isn't there any more."; ph.spec.photo = ""; ph.keep = ph.savedKeep = false; box.querySelector("#scPhKeep").checked = false; box.querySelector("#scPhKeepRow").hidden = true; box.querySelector("#scPhAgain").hidden = false; }
+          } catch {   // (it's gone: not kept again unless another photo is chosen; 1651: only when it really is, as Save lets go of the file)
+            if (box.isConnected && !gone) { box.querySelector("#scPhAgain").hidden = false; box.querySelector("#scPhAgain .hint").textContent = "Their photo couldn't be opened just now, but it's still kept with them. Close this and open it again to see it. A photo added now takes its place when you save."; }
+            else if (box.isConnected) { ph.keptId = ""; prog.textContent = "Their kept photo isn't there any more."; ph.spec.photo = ""; ph.keep = ph.savedKeep = false; box.querySelector("#scPhKeep").checked = false; box.querySelector("#scPhKeepRow").hidden = true; box.querySelector("#scPhAgain").hidden = false; }
             return;
           }
           await readKept(src);

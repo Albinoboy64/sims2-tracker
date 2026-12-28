@@ -7,6 +7,10 @@ class Bad(ValueError):
     """A scene (or request) that doesn't fit the layout. The message is shown to the player."""
 
 
+class Gone(Bad):
+    """What was asked for isn't kept any more (1651: told apart from one that couldn't be read just now)."""
+
+
 def _num(v, lo=-1e4, hi=1e4):
     try:
         ok = not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v) and lo <= v <= hi
@@ -824,7 +828,7 @@ class Scenes:
             with open(os.path.join(self.root, "pictures", pid + ".jpg"), "rb") as f:
                 return f.read(self.MAX_PICTURE + 1)
         except FileNotFoundError:
-            raise Bad("that picture isn't there any more") from None
+            raise Gone("that picture isn't there any more") from None
 
     # Pictures kept with Sims (step 8, G7): [{id (a picture above), guids, hood, made}] in <data>/studio/kept.json,
     # newest first, at most MAX_KEPT; shown on each pictured Sim's page. Never written to the game's Album.
