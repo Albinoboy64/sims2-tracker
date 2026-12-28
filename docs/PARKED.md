@@ -54,6 +54,15 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
   skin tone's: the owner's yes and a sitting first. 1285, the names beside an outfit's colours were wrong for shorts and shoes; `garments.where` goes by where the middle half of the colour is worn.
 - Not tried: blush and other made make-up squares, an outfit from Downloads with a colour for each garment, the gabled house inside.
 
+## Coloured hats, make-up squares and garments on the Legacy copy, 28 Dec 2026 (with 8.93)
+
+- **Coloured hats** (1116): a chef's hat made green, a far-east visor made red and a man's cowboy hat made blue, with the hair kept. Listed first under blond, worn right in front and in the mirror, the hair
+  under them unchanged and grey on an elder. Not tried: the two whose hat and hair share picture space (tfhairhatcapup, afhairhattourguide without a style of its own).
+- **A colour for each garment** (1285): a woman's tank top, shorts and shoes took the colours given to the parts as they're named now.
+- **A made make-up's little square** (1284): **not right for every colour.** Lips made green and eyelids made orange were right on the face, but both squares were the same gold brown. `makeup.SQUARES` has no
+  green, yellow or purple from the base game: seven of its eyeshadows (mint, light mint, purple, yellow, burgundy, light grey, silver glitter) have no catalogue entry `src.catalogue` finds, though the game
+  shows their squares, so they were never measured (1581). Orange is likely for the same reason: the nearest orange squares belong to a pack.
+
 ## Hats, Downloads colours and a big house on the Legacy copy, 27 Dec 2026 (for the release after 8.86)
 
 - **A house of four full storeys** (128; 16 rooms each, 95 windows and doors): right in the lot bin, on the map, inside on every storey, after saving, with a family moved in and played for most of
