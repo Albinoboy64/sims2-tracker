@@ -543,8 +543,7 @@ def _bad(msg):
 UNSAVED_KEPT = 5   # (8.37, item 25: unsaved scenes kept for Open a scene)
 
 
-_let_go = {}      # (1652) the pictures of photo Sims just removed, and when: Undo brings them back, so another Sim's Save leaves them
-UNDO_FOR = 3600
+UNDO_FOR = 86400   # (1652, 1703) a removed photo Sim's pictures are kept this long whoever else lets go of them: Undo brings them back
 
 
 class Scenes:
@@ -787,10 +786,31 @@ class Scenes:
                         return None
         return used
 
+    def _let_go(self, ids=(), kept_for=UNDO_FOR):
+        """(1652) The pictures of photo Sims just removed, and when, in <data>/studio/letgo.json: _pictures_named finds them there, so
+        they're kept for Undo. (1703: it was held in memory for an hour, and a restart lost it.) Called with _lock held."""
+        path, now = os.path.join(self.root, "letgo.json"), time.time()
+        try:
+            was = self._read(path)
+        except (Bad, OSError, ValueError):
+            was = {}
+        was = was if isinstance(was, dict) else {}
+        new = {k: t for k, t in was.items() if isinstance(t, (int, float)) and 0 <= now - t < kept_for}
+        new.update(dict.fromkeys(ids, int(now)))
+        try:
+            if new:
+                if new != was:
+                    safefile.write_json(path, new)
+            elif os.path.isfile(path):
+                os.remove(path)
+        except OSError:
+            pass   # (only Undo's pictures would go early)
+
     def _drop_pictures(self, ids):
         """(1580) Picture files nothing names any more, deleted: a photo Sim's, saved again without them. Called with _lock held."""
         folder = os.path.join(self.root, "pictures")
-        ids = {p for p in ids if time.time() - _let_go.get(p, 0) > UNDO_FOR}
+        if ids:
+            self._let_go()
         used = self._pictures_named(folder) if ids else None
         for pid in ids - used if used is not None else ():
             try:
@@ -1113,7 +1133,7 @@ class Scenes:
             if not was:
                 raise Bad("that photo Sim isn't there any more")
             safefile.write_json(os.path.join(self.root, "photosims.json"), [x for x in self._photo_file(strict=True) if not (isinstance(x, dict) and x.get("id") == pid)])
-            _let_go.update(dict.fromkeys(self._photo_pictures(was), time.time()))
+            self._let_go(self._photo_pictures(was))
         return {"was": was}
 
     # Saved poses (step 3): [{id, name, bones: [names], pose: {q, t}}] in <data>/studio/poses.json. A pose fits a Sim
@@ -1231,6 +1251,7 @@ class Scenes:
                     os.remove(path)
                     gone = 1
             elif what == "pictures":
+                self._let_go(kept_for=3600)   # (asked to clear them: only the last hour's are kept)
                 ids = {k for k in (keep if isinstance(keep, list) else []) if isinstance(k, str) and re.fullmatch(r"[0-9a-f]{16}", k)}
                 gone = self._prune_pictures(os.path.join(self.root, "pictures"), ids, spare=0, at_least=0, newer=3600)
             else:

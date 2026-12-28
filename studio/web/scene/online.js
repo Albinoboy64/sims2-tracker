@@ -1698,7 +1698,9 @@
           const keep = !!box.querySelector("#scPhKeep")?.checked;
           // (1693: unticked before the other photos were back in the window, their files went, and ticking it again couldn't bring
           // them back: held here first, and sent again then)
-          if (!keep && ph.unread.length) { ph.let = [...(ph.let || []), ...ph.unread]; await Promise.all(ph.let.map(async k => { try { const r = k.held ? null : await fetch(`/api/studio/picture?id=${k.photo}`); if (r?.ok) k.held = await r.blob(); } catch {} })); }
+          // (1701: only where they're let go of below; where they stay with the Sim, each Save sent them all again, twice as many each time)
+          const letAll = !keep && !(ph.unread.length && box.querySelector("#scPhKeepRow")?.hidden);
+          if (letAll && ph.unread.length) { ph.let = [...(ph.let || []), ...ph.unread]; await Promise.all(ph.let.map(async k => { try { const r = k.held ? null : await fetch(`/api/studio/picture?id=${k.photo}`); if (r?.ok) k.held = await r.blob(); } catch {} })); }
           if (!keep) { sp.photo = ""; ph.kept = null; ph.keptId = ""; for (const m of ph.more || []) m.pic = ""; }   // (1580: the tracker lets go of the picture files too, so ticking it again sends them afresh)
           else if (ph.src && !(ph.kept && ph.kept === ph.src)) {   // (0.49: a photo not sent yet)
             try {
@@ -1711,7 +1713,7 @@
           }
           else if (ph.keptId) sp.photo = ph.keptId;   // (1491: the face made again starts a new spec, with no photo in it, and the kept one was let go of)
           // (ph.unread: kept photos not back in the window, as the first one's missing or they're still loading: they stay with the Sim)
-          if (!keep && !(ph.unread.length && box.querySelector("#scPhKeepRow")?.hidden)) { delete sp.photos; ph.unread = []; }
+          if (letAll) { delete sp.photos; ph.unread = []; }
           else {   // (13 Dec 2026) the other photos too, each sent once
             try {
               for (const k of (ph.let || []).slice()) {

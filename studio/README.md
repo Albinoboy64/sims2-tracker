@@ -23,6 +23,9 @@ Create parts) fill the window.
   - **The page** (`scene/do_with.js`): uses what's there, then the lot's, then adds a piece; a table is put under a meal where the chair has none. All in one step of Undo. On furniture's list has the same pieces to add,
     and Hold has **See them move**. A piece like that is for using, so it isn't offered under Sit down on and a Sim dropped on it doesn't sit.
   - Things stay as they are while the Sim moves: the drum kit's cymbals, the treadmill's belt and the bike's pedals don't. In the page only; nothing goes into the game.
+- **Doorways, meals, let-go photos and Find** (28 Dec 2026, for the release after 8.95; 1701 to 1704, 1741, 1743). `doorways` (do_with.js) makes a wall across each of the lot's openings from its door's triangles; `roomBy` keeps to it first, and goes through only where nowhere else is clear. Counted at
+  every ground floor doorway of one lot (288 tries): left standing in one 47 to 4, out through one 23 to 13. A table (and a dining chair) minds the lot's own things too, all but what goes under it. A removed photo Sim's pictures are noted in `<data>/studio/letgo.json` for a day, so Undo has them after
+  a restart; Clear pictures keeps only the last hour's. Photos that stay with a Sim whose first one is gone aren't sent again at each Save. Find looks at make-up's kind.
 - **A photo Sim's furniture and couple poses** (28 Dec 2026, for the release after 8.95; 1586, 1587). `loadPhoto` left the "o-" (on furniture) and "c-" (couple) poses out of what it asked for, so they stood. It sends them now,
   and `mate`, the other one's age, so a teen, an adult and an elder line up (`mateOf`, `ageOf`); `/api/face3d` takes `mate` too, as a photo Sim isn't in the save. Checked against a town Sim's: the same to the degree on every seat.
 - **The twenty-third check's small faults** (28 Dec 2026, in 8.94).

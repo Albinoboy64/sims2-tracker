@@ -187,7 +187,7 @@
     closestHairAll: async (cv, L, sex, hair, more, say) => closestHairAll({src: cv, L, spec: {sex, hair}}, more.map(m => ({...m, src: m.cv, kind: "side"})), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     set photoHairHead(v) { PH.hairHead = v; },
     set photoGreyHair(v) { PH.greyHair = v; },
-    poseFrom, picGrid, dropSit, seatUnder, holdArms, waysOf, lookPoint, doList, doThis, stopPlay, makeLoop, gameDance, playPair, makeRoom, roomBy, seatPlace, unseat, tableNear, standsIn,   // (E1 to E11: their checks)
+    poseFrom, picGrid, dropSit, seatUnder, holdArms, waysOf, lookPoint, doList, doThis, stopPlay, makeLoop, gameDance, playPair, makeRoom, roomBy, doorways, seatPlace, unseat, tableNear, standsIn,   // (E1 to E11: their checks)
     forMaker,   // (Photo Sims and Make for the game: a photo Sim's window)
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, blinkSeed, lipTrack, mouthTo, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay, holdMove,

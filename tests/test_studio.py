@@ -1430,6 +1430,16 @@ class SceneFiles(TempCase):
         gone = self.sc.delete_photo_sim(next(x["id"] for x in self.sc.photo_sims()["sims"] if x["name"] == "Other"))
         self.sc.save_photo_sim(dict(good, photo=""), pid)
         self.assertEqual([there()[2], gone["was"]["photo"]], [True, ids[2]])
+        # (1703) hours later, or after a restart: still kept; a day later it goes with the next that lets go of it
+        note = os.path.join(self.sc.root, "letgo.json")
+        later = studio.Scenes(os.path.dirname(self.sc.root))
+        for hours, kept in ((20, True), (25, False)):
+            with open(note, "w", encoding="utf-8") as f:
+                json.dump({ids[2]: time.time() - hours * 3600}, f)
+            later.save_photo_sim(dict(good, photo=ids[2]), pid)
+            later.save_photo_sim(dict(good, photo=""), pid)
+            self.assertEqual(there()[2], kept, hours)
+        self.assertFalse(os.path.isfile(note), "nothing left to keep")
 
     def test_photo_sims_move_to_the_games_face_model(self):
         """(0.64) photo Sims saved before 0.64 are re-fitted onto the game's face model once, the file kept first; one
@@ -4647,6 +4657,8 @@ class StudioRoutes(TempCase):
             self.assertEqual(sorted((x["label"], x["what"], x["who"]) for x in got["items"]),
                              [("Bright pink", "lipstick", "everyone"), ("Bushy, black", "eyebrows", "everyone"), ("Eyeliner", "eyeliner", "everyone"),
                               ("Yellow", "eyeshadow", "everyone")], got)
+            for word, label in (("lipstick", "Bright pink"), ("brows", "Bushy, black"), ("eyeshadow", "Yellow")):   # (1743: by what it is, as Find's hint says)
+                self.assertEqual([x["label"] for x in self.req("GET", "/api/studio/make/items.json?hood=x&kind=makeup&find=" + word)[1]["items"]], [label], word)
             got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "makeup", "key": test_makeup.LIP})[1]
             self.assertEqual((got["what"], got["tested"], got["ages"], len(got["textures"])), ("lipstick", True, ["Child", "Teen", "Adult", "Elder"], 1), got)
             blue = {"hood": "x", "kind": "makeup", "key": test_makeup.LIP, "recipe": "#2050d0", "name": "Blue"}
@@ -4662,7 +4674,13 @@ class StudioRoutes(TempCase):
             self.assertEqual(got.get("kind"), "makeup", got)
             listed = self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]
             self.assertEqual(sorted(r["kind"] for r in listed), ["makeup", "recolour"])
-            self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]}), (200, {"ok": True, "put_back": True}))
+            # (1697, 1698) one named for what it is isn't called it twice, and a second of the name is told from the first
+            two = self.req("POST", "/api/studio/make", dict(blue, name="Blue lipstick", recipe="#30a040"))[1]
+            self.assertEqual((got["file"], two.get("file")), ("Sims 2 Tracker Blue lipstick.package", "Sims 2 Tracker Blue lipstick 2.package"), two)
+            what = {r["file"]: r["what"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]}
+            self.assertEqual([what[x["file"]].endswith(" (2)") for x in (got, two)], [False, True], what)
+            for x in (two, got):
+                self.assertEqual(self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": x["file"]}), (200, {"ok": True, "put_back": True}))
             self.assertEqual([r["kind"] for r in self.req("GET", "/api/studio/recolours?hood=x")[1]["recolours"]], ["recolour"])
             # (stage 2) eye colours: their own list, planned with their strength, checked, put in the game (switched on
             # 12 Dec 2026, after their game test and the owner's yes to rule C; refused while EYES_IN_GAME is off)

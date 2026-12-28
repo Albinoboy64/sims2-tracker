@@ -260,6 +260,10 @@
         await api("/api/studio/photosim", {id: made.id, sim: {...(await api("/api/studio/photosims")).sims.find(v => v.id === made.id), photo: ""}});
         await open(); ok(!q("#scPhAgain").hidden && /brings back the one from another angle/.test(q("#scPhAgain").textContent), "says what's kept: " + q("#scPhAgain").textContent);
         await save(); eq(await kept(), ["", [side]], "the other angle still kept");
+        // (1701) saved again in the same window: nothing's sent again, twice as much each time
+        const realApi = window.api, sent = []; window.api = async (p, b) => { if (p === "/api/studio/picture" && b) sent.push(p); return realApi(p, b); };
+        try { await save(); await save(); } finally { window.api = realApi; }
+        eq([sent.length, StudioScene.photoOpen.unread.length, await kept()], [0, 1, ["", [side]]], "saved twice more");
       } finally { store.set("phLow", store0); await shut(); await closeScene(); await api("/api/studio/photosim/delete", {id: made.id}); }
     });
 

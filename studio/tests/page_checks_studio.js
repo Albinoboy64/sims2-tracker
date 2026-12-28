@@ -3523,6 +3523,13 @@
         roomOf([0.8, -6, 0.8, 6], [-0.8, -6, -0.8, 6]); $("#toast").replaceChildren(); put(); eq([sofa.rec.place.x, sofa.rec.place.y], [0, 0], "no room for it: left"); ok(/no clear place/.test($("#toast").textContent), $("#toast").textContent);
         one.place.x = 1; roomOf([-1.5, -1.2, 1.9, -1.2], [-1.5, -1.2, -1.5, 1.2], [1.9, -1.2, 1.9, 1.2], [-1.5, 1.2, -0.5, 1.2], [0.5, 1.2, 1.9, 1.2]);
         put(); ok(Math.abs(sofa.rec.place.y) < 1.2, "a small room with a doorway: it stays in the room: " + JSON.stringify(sofa.rec.place));
+        // (1741) just inside a doorway: neither out through it nor left standing in it, but where there's nowhere else to go
+        const doorAt = (x0, x1, y) => ({mesh: {pos: b64(new Float32Array([x0, y - 0.05, 0, x1, y - 0.05, 0, x1, y + 0.05, 2, x0, y + 0.05, 2])), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array([0, 1, 3])), of: [5, 1]}});
+        const doored = (...segs) => { S.room = {...S.room, stage: {body: {parts: [walls(...segs), doorAt(-0.5, 0.5, 0.6)]}, things: [[5, "doorvalue", "", "Door", 0, 0.5, 0, 0]]}}; };
+        const bench = {...sofa, stage: {body: {parts: [slab(0.4, 0.9, 0.8)]}}}, setDown = () => { Object.assign(rec.place, {x: 0, y: 0, turn: 0}); Object.assign(bench.rec.place, {x: 0, y: 0, turn: 0}); X.makeRoom(0, bench, bench.slots[0], 0.4); return bench.rec.place.y; };
+        const noLot = S.scene.lot; S.scene.lot = {id: 3}; one.place.x = 9; doored([-6, 0.6, -0.5, 0.6], [0.5, 0.6, 6, 0.6]); eq(X.doorways(S.room.stage).slice(0, 6).map(v => +v.toFixed(2)), [-0.5, 0.6, 0, 0.5, 0.6, 0], "the doorway, across its opening");
+        const kept = setDown(); ok(kept + 0.9 <= 0.6, "clear of the doorway, on their own side: " + kept);
+        doored([-6, 0.6, -0.5, 0.6], [0.5, 0.6, 6, 0.6], [-0.6, -0.5, 0.6, -0.5], [-0.6, -0.5, -0.6, 0.6], [0.6, -0.5, 0.6, 0.6]); ok(setDown() > 0.6, "no room on their side: through it, rather than nowhere: " + bench.rec.place.y); S.scene.lot = noLot;
         // (1691) Studio's own room, whose walls aren't marked as walls: a wall just in front, and they stay on their side of it
         one.place.x = 9; const plain = walls([-4, 0.6, 4, 0.6], [-4, -5, 4, -5], [-4, -5, -4, 0.6], [4, -5, 4, 0.6]); delete plain.mesh.wall; S.room = {...S.room, stage: {body: {parts: [plain]}}};
         const deep = {...sofa, stage: {body: {parts: [slab(0.8, 1.6, 0.8)]}}}; Object.assign(rec.place, {x: 0, y: 0, turn: 0}); Object.assign(deep.rec.place, {x: 0, y: 0, turn: 0}); X.makeRoom(0, deep, deep.slots[0], 0.4);
@@ -3530,6 +3537,9 @@
         // (1692) a table: only where it's clear, or not at all
         const table = {key: "diningtable", rec: {place: {x: 0, y: 0, turn: 0}}, stage: sofa.stage}, fits = y => X.roomBy({x: 0, y: -2}, {x: 0, y, turn: 0}, [-1.1, -0.5, 1.1, 0.5], [0], table, null, true);
         eq([fits(-2), fits(0.3)], [[0, 0], null], "a table in the room, and one through its wall");
+        // (1702) and off the lot's own things, but its dining chairs, which go under it
+        const things = kind => { const m = walls([-1, -2, 1, -2]); delete m.mesh.wall; m.mesh.of = [8, 2]; S.scene.lot = {id: 3}; S.room = {...S.room, stage: {body: {parts: [m]}, things: [[8, "x", kind, "X", 0, -2, 0, 0]]}}; return fits(-2); };
+        const lotWas = S.scene.lot; try { eq([things("sofa"), things("diningchair")], [null, [0, 0]], "a table through the lot's sofa, and over its chair"); } finally { S.scene.lot = lotWas; }
         S.room = null; S.scene.sims.push(...[...Array(16).keys()].map(n => [n % 4 - 1.5, (n >> 2) - 1.5]).map(([x, y], n) => ({...one, guid: "n" + n, place: {x, y, turn: 0}}))); $("#toast").replaceChildren();
         put(); ok(Math.hypot(sofa.rec.place.x, sofa.rec.place.y) >= 1 && /Ann.* moved \d\.\d m, to the nearest clear place/.test($("#toast").textContent), "moved a way off, and said so: " + $("#toast").textContent);
         S.scene.sims.splice(-16); $("#toast").replaceChildren();
