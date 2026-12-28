@@ -186,7 +186,7 @@ $("#elsewhere").addEventListener("click", async e => {
   openPanel({kind: "sim", guid, tab: "overview"});
   searchElsewhere();
 });
-document.addEventListener("click", e => { for (const m of [$("#showMenu"), $("#colMenu"), $("#viewMenu")]) if (m.open && !m.contains(e.target)) m.open = false; });
+document.addEventListener("click", e => { for (const m of [$("#showMenu"), $("#colMenu"), $("#viewMenu")]) if (m.open && !e.composedPath().includes(m)) m.open = false; });   // (1722: the path, as what was clicked may be gone from the menu by now)
 $("#showMenu").addEventListener("toggle", () => { if ($("#showMenu").open) closeMenus("showMenu"); });
 
 /* ================= faces & life stages ================= */

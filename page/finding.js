@@ -98,7 +98,7 @@ let qFound = [], qAt = -1;
 const LITTLE = new Set("a an and at by for in is of on or the to with you your".split(" "));
 const tableHasSims = () => !!$("#grid tbody .simlink[data-sim]");
 function tableInView() {
-  const r = $("#tablebox").getBoundingClientRect(), el = document.elementFromPoint(r.left + 60, r.top + r.height / 2);
+  const r = $("#tablebox").getBoundingClientRect(), el = document.elementsFromPoint(r.left + 60, r.top + r.height / 2).find(x => !x.closest("#qList"));   // (1721: the list itself can lie there)
   return !!el && $("#tablebox").contains(el);
 }
 function qListDraw() {
@@ -120,18 +120,28 @@ function qListDraw() {
   qListPlace(seen && !list.hidden);
 }
 /* (1621) Over the table, it lay on Views, Who's listed and Columns, and a click on one of those opened what was found. So it goes
-   beside the last of them, or under them where there isn't the width: and under the column headings too (1671: it lay on those instead). */
+   beside the last of them, or under them where there isn't the width: and under the column headings too (1671: it lay on those instead).
+   (1721) Beside them it hung down over the headings, and what's found in other neighbourhoods moves the headings down once it's
+   there: so it's under both, wherever it doesn't fit above them, and is put there again whenever the table moves. */
+let qOver = false;   // (whether it's over the table now)
 function qListPlace(clear) {
+  qOver = clear;
   const list = $("#qList"), wrap = $("#q").getBoundingClientRect();
   Object.assign(list.style, {left: "", top: "", width: ""});
   const btns = clear ? [...document.querySelectorAll(".tablebar .btn, .tablebar .chip-btn")].filter(b => !b.closest(".menu-panel") && b.offsetWidth).map(b => b.getBoundingClientRect()) : [];
   if (!btns.length) return;
-  const r = list.getBoundingClientRect(), right = Math.max(...btns.map(b => b.right)) + 12, heads = $("#tablebox thead")?.getBoundingClientRect(), low = Math.max(...btns.map(b => b.bottom)) + 6;
+  const r = list.getBoundingClientRect(), right = Math.max(...btns.map(b => b.right)) + 12, low = Math.max(...btns.map(b => b.bottom)) + 6;
   if (low <= r.top) return;   // (scrolled away)
   const room = Math.min(innerWidth - 16, $("#tablebox").getBoundingClientRect().right) - Math.max(right, r.left);   // (not over a side panel)
+  let top = r.top;
   if (room >= 300) Object.assign(list.style, {left: Math.round(Math.max(right, r.left) - r.left) + "px", width: Math.round(Math.min(room, Math.max(wrap.width, 460))) + "px"});
-  else list.style.top = Math.round((heads && heads.top < low + r.height && heads.bottom > low ? heads.bottom + 2 : low) - r.top + list.offsetTop) + "px";
+  else top = low;
+  const high = list.getBoundingClientRect().height;   // (narrower, its lines may wrap)
+  for (const b of [$("#elsewhere"), $("#tablebox thead")].map(x => x?.getBoundingClientRect())) if (b?.height && b.top < top + high && b.bottom > top) top = b.bottom + 2;
+  if (top !== r.top) list.style.top = Math.round(top - r.top + list.offsetTop) + "px";
 }
+{ const again = new ResizeObserver(() => { if (qOver && !$("#qList").hidden) qListPlace(true); });
+  for (const x of ["#tablebox", "#elsewhere", ".tablebar"]) again.observe($(x)); }
 /* (1432) The table has just been searched: what's listed over it goes by whether a Sim matches. Esc's closing it stands. */
 const qListAgain = () => { if (document.activeElement === $("#q") && tableInView() && (!$("#qList").hidden || !qFound.length)) qListDraw(); };
 function qGo(i) {

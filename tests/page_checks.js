@@ -2272,8 +2272,12 @@
           q(".tablebar").style.paddingLeft = pad; await type("backup"); const r = L.getBoundingClientRect();
           ok(!L.hidden && bar().length > 2 && bar().every(b => !lap(b.getBoundingClientRect(), r)) && r.right <= innerWidth, "over a button, or off the window: " + JSON.stringify([pad, r]));
           const heads = q("#tablebox thead").getBoundingClientRect(); ok(!lap(heads, r), "(1671) over the column headings: " + JSON.stringify([pad, heads, r]));
+          // (1721) what's found in other neighbourhoods comes in above them a moment later, and they move down
+          const also = q("#elsewhere"); also.hidden = false; also.innerHTML = '<button class="chip-btn">Someone else</button>'; also.style.minHeight = "90px"; await sleep(60);
+          const now = L.getBoundingClientRect(), low = q("#tablebox thead").getBoundingClientRect(); ok(low.top > heads.top && !lap(low, now) && !lap(also.getBoundingClientRect(), now), "over them once they've moved: " + JSON.stringify([pad, low, now]));
+          also.style.minHeight = ""; also.replaceChildren(); also.hidden = true;
         }
-      } finally { q(".tablebar").style.paddingLeft = padded; }
+      } finally { q(".tablebar").style.paddingLeft = padded; Object.assign(q("#elsewhere"), {hidden: true}).style.minHeight = ""; }
       // (1383) no Sim has it: Enter opens the first thing listed; (1341) the list is over whatever's open below it, a page or a side panel
       await type(""); await until(() => tableHasSims(), "everyone listed");
       await type("backup"); ok(tableHasSims() && searchTimer, "typed fast: the table hasn't been searched yet (1432)"); key("Enter", box); await until(() => panel?.kind === "versions", "Enter opens the first listed");
@@ -6345,6 +6349,9 @@
         await until(() => q("#ask").open && /Replace the view Mine\?/.test(q("#ask").textContent), "Replace the view Mine?", 3000);
         q("#askNo").click();
         eq(myViews().map(v => v.id), ["a19-x"], "No kept the old view");
+        // (1722) one deleted: the menu stays, and the keyboard's on Save this view
+        q("#viewMenu").open = true; await sleep(60); q('#viewPanel [data-view-del="a19-x"]').click(); await sleep(30);
+        eq([myViews().length, q("#viewMenu").open, document.activeElement === q("#viewPanel [data-view-save]")], [0, true, true], "after deleting a view"); q("#viewMenu").open = false;
         // A24
         let fetched = 0, saved = 0;
         window.api = async (p, b) => { if (/\/history\?subject=/.test(p)) { await sleep(400); return {changes: []}; } return real(p, b); };
