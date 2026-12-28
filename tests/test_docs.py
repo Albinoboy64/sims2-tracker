@@ -65,6 +65,8 @@ class Credits(unittest.TestCase):
         import studio_server
         self.assertIn("1.31.1", credits.group(1).split("ONNX Runtime Web", 1)[1][:10], "the ONNX Runtime version credited")
         self.assertIn("vision_bundle.mjs", studio_server.MP_SHA256)
+        with open(os.path.join(vendor, "mediapipe", "vision_bundle.mjs"), encoding="utf-8") as f:   # (it names its own version)
+            self.assertIn("/" + re.search(r"MediaPipe Tasks Vision ([\d.]+),", credits.group(1)).group(1) + '"', f.read(), "the MediaPipe version credited")
 
 
 if __name__ == "__main__":

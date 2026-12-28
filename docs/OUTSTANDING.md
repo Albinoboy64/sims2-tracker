@@ -66,7 +66,6 @@ could be started now).
 | 50 | **Signed updates.** Built and switched off until there's a signing key | If someone took over the GitHub account, they could send out a bad update. You said still later (23 December). It then needs a USB stick or other safe place for the key's spare copy |
 | 52 | **A private key between the window and the tracker** | Would stop other programs on the PC using the tracker |
 | 53 | **Only accepting TS2 Extender versions that have been checked** | Today it takes the author's latest |
-| 54 | **Newer MediaPipe and mp4box** (1.5.0 and 2.6.0) | Could change how photo Sims and dances come out, so they need a before-and-after check. You said yes to trying them (25 December); they're a download, so you'll be asked first |
 | 58 | **Players' own Python.** An update never renews it, so an old copy keeps old security fixes | A way is worked out (PARKED.md); it changes how updates are put in place |
 | 55 | **Automatic checks on GitHub** each time code is sent there | Left for now on 3 December |
 
