@@ -1413,6 +1413,19 @@ class SceneFiles(TempCase):
         with self.assertRaises(studio.Bad):
             studio.check_scene(sc)
 
+    def test_photos_not_kept_leave_the_disk(self):
+        """(1580) Saved again without their photos, or without one of them, the picture files go too, unless something else names them."""
+        good = {"name": "Dolma", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
+        ids = [self.sc.save_picture(base64.b64encode(bytes((0xFF, 0xD8, 0xFF, n)) + bytes(40) + bytes((0xFF, 0xD9))).decode())["id"] for n in range(4)]
+        there = lambda: [os.path.isfile(os.path.join(self.sc.root, "pictures", i + ".jpg")) for i in ids]
+        other = lambda *ns: [{"photo": ids[n], "kind": "side", "yaw": 0.9} for n in ns]
+        pid = self.sc.save_photo_sim(dict(good, photo=ids[0], photos=other(1, 2)))["id"]
+        self.sc.save_photo_sim(dict(good, name="Other", photo=ids[2]))
+        self.sc.save_photo_sim(dict(good, photo=ids[0], photos=other(2)), pid)
+        self.assertEqual(there(), [True, False, True, True], "the removed angle's went, and nothing else")
+        self.sc.save_photo_sim(dict(good, photo=""), pid)
+        self.assertEqual(there(), [False, False, True, True], "theirs went; the other Sim's, and one that was never theirs, stay")
+
     def test_photo_sims_move_to_the_games_face_model(self):
         """(0.64) photo Sims saved before 0.64 are re-fitted onto the game's face model once, the file kept first; one
         that can't be matched within 0.5 mm stays as it was (still drawn the old way) and isn't tried again."""

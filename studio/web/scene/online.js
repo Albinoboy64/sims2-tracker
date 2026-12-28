@@ -1202,7 +1202,7 @@
         return {light: +light.toFixed(1), sharp: +sharp.toFixed(2), span: +span.toFixed(1), smile: +smile.toFixed(3), lop: +lop.toFixed(2), nod: +nod.toFixed(2), roll: +roll.toFixed(2), why};
       };
       const addMore = async files => {
-        const room = 5 - (ph.more || []).length;
+        const room = 5 - (ph.more || []).length - ph.unread.length;   // (1514: those still on their way count)
         if (room <= 0) return toast("Five more photos at most: remove one first.");
         let added = 0;
         for (const f of [...files].slice(0, room)) {
@@ -1691,7 +1691,7 @@
           const sp = ph.spec;
           sp.name = (box.querySelector("#scPhName")?.value || sp.name).trim().slice(0, 60) || "A photo Sim";
           const keep = !!box.querySelector("#scPhKeep")?.checked;
-          if (!keep) sp.photo = "";
+          if (!keep) { sp.photo = ""; ph.kept = null; ph.keptId = ""; for (const m of ph.more || []) m.pic = ""; }   // (1580: the tracker lets go of the picture files too, so ticking it again sends them afresh)
           else if (ph.src && !(ph.kept && ph.kept === ph.src)) {   // (0.49: a photo not sent yet)
             try {
               const blob = await new Promise(ok => ph.src.toBlob(ok, "image/jpeg", 0.9));
@@ -1703,7 +1703,7 @@
           }
           else if (ph.keptId) sp.photo = ph.keptId;   // (1491: the face made again starts a new spec, with no photo in it, and the kept one was let go of)
           // (ph.unread: kept photos not back in the window, as the first one's missing or they're still loading: they stay with the Sim)
-          if (!keep && !(ph.unread.length && box.querySelector("#scPhKeepRow")?.hidden)) delete sp.photos;
+          if (!keep && !(ph.unread.length && box.querySelector("#scPhKeepRow")?.hidden)) { delete sp.photos; ph.unread = []; }
           else {   // (13 Dec 2026) the other photos too, each sent once
             try {
               const out = ph.unread.slice();
@@ -1716,7 +1716,10 @@
                 }
                 if (m.pic) out.push({photo: m.pic, kind: m.kind, yaw: +m.yaw.toFixed(3)});
               }
-              if (out.length) sp.photos = out.slice(0, 5); else delete sp.photos;
+              // (1514: one that came back into the window while another was being sent was in both lists)
+              const once = out.filter((x, n) => out.findIndex(y => y.photo === x.photo) === n);
+              if (once.length > 5) toast(`Only five other photos can be kept with them, so ${once.length === 6 ? "the last one isn't" : `the last ${once.length - 5} aren't`}.`, false, 8000, {one: "photos"});
+              if (once.length) sp.photos = once.slice(0, 5); else delete sp.photos;
             } catch (er) { return toast(`Couldn't keep the other photos: ${stopped(why(er))} Try again, or untick Keep the photos.`, true); }
           }
           let got;
@@ -1775,6 +1778,7 @@
               const L2 = k.kind === "back" ? null : (await findFaces(c2))[0]?.L || null;
               const read2 = L2 ? faceYaw(L2) : 0, m2 = {key: `m${++ph.moreN}`, src: c2, name: `${ANGLE_KINDS.find(a => a[0] === k.kind)?.[1] || "Other"} photo`, L: L2, yaw: yawAs(k.kind, read2), read: read2, kind: L2 || k.kind === "back" ? k.kind : "back", pic: k.photo};
               m2.q = await photoQuality(m2).catch(() => null);
+              if (!ph.unread.includes(k)) m2.pic = "";   // (saved without its photos meanwhile)
               if (!box.isConnected || ph.src !== src) return;
               ph.more.push(m2); ph.unread = ph.unread.filter(x => x !== k);
             } catch {}

@@ -763,6 +763,32 @@ class Scenes:
 
     KEEP_LOOSE_PICTURES = 30
 
+    def _pictures_named(self, folder):
+        """Every picture ID in anything Studio keeps (scenes, the autosave, deleted scenes, kept.json, photo Sims), or None when
+        any of it can't be read, so nothing should be deleted this time."""
+        used = set()
+        for dp, _, fn in os.walk(self.root):
+            if os.path.normcase(dp).startswith(os.path.normcase(folder)):
+                continue
+            for f in fn:
+                if f.endswith(".json"):
+                    try:
+                        with open(os.path.join(dp, f), encoding="utf-8") as fh:
+                            used.update(re.findall(r"[0-9a-f]{16}", fh.read()))
+                    except (OSError, ValueError):
+                        return None
+        return used
+
+    def _drop_pictures(self, ids):
+        """(1580) Picture files nothing names any more, deleted: a photo Sim's, saved again without them. Called with _lock held."""
+        folder = os.path.join(self.root, "pictures")
+        used = self._pictures_named(folder) if ids else None
+        for pid in ids - used if used is not None else ():
+            try:
+                os.remove(os.path.join(folder, pid + ".jpg"))
+            except OSError:
+                pass   # (gone already, or in use: the tidying takes it later)
+
     def _prune_pictures(self, folder, keep, spare=None, at_least=None, newer=0):
         """(0.24) Pictures no scene, autosave or kept picture names any more are deleted, the newest few (spare) kept
         for Undo; only once there are more than at_least. Called with _lock held; only ever touches
@@ -775,18 +801,10 @@ class Scenes:
             return 0
         if len(names) <= at_least:
             return 0
-        used = {keep} if isinstance(keep, str) else set()
-        for dp, _, fn in os.walk(self.root):   # (every scene, the autosave, deleted scenes and kept.json: any picture ID in them)
-            if os.path.normcase(dp).startswith(os.path.normcase(folder)):
-                continue
-            for f in fn:
-                if f.endswith(".json"):
-                    try:
-                        with open(os.path.join(dp, f), encoding="utf-8") as fh:
-                            used.update(re.findall(r"[0-9a-f]{16}", fh.read()))
-                    except (OSError, ValueError):
-                        return 0   # (anything unreadable: nothing deleted this time)
-        used |= set(keep) if isinstance(keep, (set, list, tuple)) else set()
+        used = self._pictures_named(folder)
+        if used is None:
+            return 0
+        used |= {keep} if isinstance(keep, str) else set(keep) if isinstance(keep, (set, list, tuple)) else set()
         cut = time.time() - newer   # (newer than this: kept whatever names it, for a scene not yet kept or Undo)
         loose = sorted((f for f in names if f[:16] not in used and os.path.getmtime(os.path.join(folder, f)) < cut),
                        key=lambda f: os.path.getmtime(os.path.join(folder, f)), reverse=True)
@@ -1070,6 +1088,9 @@ class Scenes:
             have.insert(0, dict(spec, id=pid, made=int(time.time())))
             os.makedirs(self.root, exist_ok=True)
             safefile.write_json(os.path.join(self.root, "photosims.json"), have)
+            of = lambda x: {p for p in [(x or {}).get("photo"), *(m.get("photo") for m in (x or {}).get("photos") or [] if isinstance(m, dict))]
+                            if isinstance(p, str) and re.fullmatch(r"[0-9a-f]{16}", p)}
+            self._drop_pictures(of(was) - of(spec))
         return {"id": pid}
 
     def delete_photo_sim(self, pid):

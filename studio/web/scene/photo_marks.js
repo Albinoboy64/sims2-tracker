@@ -582,7 +582,9 @@
         if (whole.tone) {
           tone = whole.tone;
           if (!opts.ref) {
-            grey = whole.grey;
+            // (1578: for a Sim the player made an elder, hair the pixels call blond is grey when the whole face says grey before blond. Not for
+            // everyone: on the labelled photos left out of the fit it found no more grey hair and lost two blonds in 45)
+            grey = whole.grey || opts.age === "Elder" && hair === "blond" && whole.greyer;
             if (!grey && hair !== "red" && !(hair === "blond" && whole.light)) hair = whole.dark;
           }
         }

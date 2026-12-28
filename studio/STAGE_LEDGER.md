@@ -3742,6 +3742,11 @@ children under 10, 52 of bearded men. The rule now stands on 2,076 with a face f
 | Our portraits, an outside check: skin right / two or more out / three out, of 164 | 110 / 10 / 0 | 115 / 4 / 1 |
 | Our portraits, hair right of 159 (brown of 46) | 130 (29) | 133 (28) |
 
+- **How to read this table (1537):** the first four rows are on FairFace faces left out one sixth at a time, scored by the scripts named below, not by
+  anything in the project. What the project can score again is the portraits (`tools/studio_colours.py`): skin 115 of 164 (70%), hair 133 of 159 (84%),
+  brown hair 28 of 46, which is no better than before. The better figures don't carry over to every kind of photo.
+- **Elders (1578):** when the player says the Sim is an elder, hair the pixels call blond is grey if the whole face scores grey above blond. For everyone it found no
+  more of the 71 grey heads and lost two of the 45 blonds, so it's only for elders.
 - **What it was given made no difference:** the skin above and below the nose, how much darker the lower half is (a beard), the hair where light falls, its
   brightest, the brows, and hair or brows against the skin, alone and together, were all within half a point of the rule without them. So the page reads what it
   did, and only the weights changed. The photos did it.
