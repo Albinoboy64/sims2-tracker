@@ -2,6 +2,14 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["8.97", ["Scene: a photo Sim saved sitting or in a couple pose before 8.96 now opens in that pose. They still stood in scenes saved then.",
+            "Scene: when you change a photo Sim's age, the other Sim in their couple pose fits the new age.",
+            "Dance from a video: Smooth and fix no longer turns a dancer the wrong way after they really turn round. Copy it again if yours did.",
+            "Scene: the panel on the right no longer scrolls sideways.",
+            "Make for the game: Find knows \"beard\", and finds two words in any order, such as \"red lipstick\".",
+            "The arrow keys keep the marked line in sight in a short search list, and still move between a Sim's tabs after a click.",
+            "Photo Sims: a photo you choose not to keep goes at once, even after removing the Sim and pressing Undo."],
+    []],
   ["8.96", ["Scene: a photo Sim put on a sofa, chair or bed sits or lies on it. They stood up through it.",
             "Scene: a photo Sim takes the couple pose you choose, with their hands meeting the other Sim. They just stood there.",
             "Search: what it finds no longer covers the column headings or other neighbourhoods' Sims. A click on a heading could open a page instead.",
