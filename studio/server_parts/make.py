@@ -848,8 +848,12 @@ def make_items(h, sc, qs, every=False):
     # (1039: a file name's pack number, as in ep7, shows nowhere, so Find with 7 gave styles with no 7 to be seen)
     # (1061: nor do the other digits of its name in the game's files, so digits by themselves aren't looked for in it. 1087: "ballcapupep3" too)
     # (1743: make-up by what it is too: Find's own hint says "Lipstick, brows", and neither found anything)
-    shown = lambda x: "\n".join([x["label"], x["file"], x["who"], x.get("plain", ""), x["what"] if kind in OVERLAY_KINDS else ""]).lower()   # noqa: E731
-    items = [x for x in pool if (not find or find in shown(x) or _found_in_name(find, x))
+    # (1792: and by the word its card's group uses, "beards", which the game's own names never do)
+    shown = lambda x: "\n".join([x["label"], x["file"], x["who"], x.get("plain", ""), x["what"] if kind in OVERLAY_KINDS else "",   # noqa: E731
+                                 "beards" if kind in OVERLAY_KINDS and x["what"] == "facial hair" else ""]).lower()
+    # (1792: every word of it, in any order: "red lipstick" is a red one whose kind is lipstick)
+    has = lambda x: all(w in shown(x) or _found_in_name(w, x) for w in find.split())   # noqa: E731
+    items = [x for x in pool if (not find or find in shown(x) or _found_in_name(find, x) or has(x))
              and (not age or age in aged(x)) and (not what or x.get("what") == what)]
     # (1090: an age chosen starts from that age's own part: a style's children's version may be a family of its own, which the adults' wouldn't recolour)
     sent = [{**{f: v for f, v in x.items() if f not in ("by_age", "sex")}, "key": x.get("by_age", {}).get(age, x["key"]),

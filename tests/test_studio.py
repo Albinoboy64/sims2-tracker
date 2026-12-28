@@ -4710,8 +4710,10 @@ class StudioRoutes(TempCase):
             self.assertEqual(sorted((x["label"], x["what"], x["who"]) for x in got["items"]),
                              [("Bright pink", "lipstick", "everyone"), ("Bushy, black", "eyebrows", "everyone"), ("Eyeliner", "eyeliner", "everyone"),
                               ("Yellow", "eyeshadow", "everyone")], got)
-            for word, label in (("lipstick", "Bright pink"), ("brows", "Bushy, black"), ("eyeshadow", "Yellow")):   # (1743: by what it is, as Find's hint says)
+            for word, label in (("lipstick", "Bright pink"), ("brows", "Bushy, black"), ("eyeshadow", "Yellow"),   # (1743: by what it is, as Find's hint says)
+                                ("pink%20lipstick", "Bright pink"), ("lipstick%20%20pink", "Bright pink")):   # (1792: each word, in any order)
                 self.assertEqual([x["label"] for x in self.req("GET", "/api/studio/make/items.json?hood=x&kind=makeup&find=" + word)[1]["items"]], [label], word)
+            self.assertEqual(self.req("GET", "/api/studio/make/items.json?hood=x&kind=makeup&find=yellow%20lipstick")[1]["items"], [])   # (all of them)
             got = self.req("POST", "/api/studio/make/plan", {"hood": "x", "kind": "makeup", "key": test_makeup.LIP})[1]
             self.assertEqual((got["what"], got["tested"], got["ages"], len(got["textures"])), ("lipstick", True, ["Child", "Teen", "Adult", "Elder"], 1), got)
             blue = {"hood": "x", "kind": "makeup", "key": test_makeup.LIP, "recipe": "#2050d0", "name": "Blue"}

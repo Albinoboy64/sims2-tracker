@@ -728,7 +728,10 @@ function setTabs(tabs) {
   queueMicrotask(syncRail);
   // a tab this panel doesn't have (an old link, or one carried over from another panel) opens its first tab
   if (tabs.length && !tabs.some(([id]) => id === panel.tab)) panel.tab = tabs[0][0];
+  const had = $("#dTabs").contains(document.activeElement);
   $("#dTabs").innerHTML = tabs.map(([id, label, count]) => `<button class="tab" role="tab" data-tab="${id}" aria-selected="${panel.tab === id}" aria-controls="dBody" tabindex="${panel.tab === id ? 0 : -1}">${label}${count ? ` <span class="count">${count}</span>` : ""}</button>`).join("");
+  // (a tab clicked was drawn again without the keyboard, so the arrow keys did nothing)
+  if (had && !$("#dTabs").contains(document.activeElement)) $("#dTabs .tab[aria-selected=true]")?.focus({preventScroll: true});
 }
 $("#dTabs").addEventListener("keydown", e => {   // arrow keys, Home and End move between tabs
   const tabs = [...$("#dTabs").querySelectorAll(".tab")], i = tabs.indexOf(document.activeElement);

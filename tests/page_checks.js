@@ -1789,6 +1789,7 @@
       q('#dBody [data-timeline="log"]').click();
       await until(() => panel?.kind === "recent" && panel.tab === "log", "Rotation's link to Play sessions");
       eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["feed", "log"], "the Timeline's tabs");
+      for (const t of ["feed", "log"]) { const b = q(`#dTabs [data-tab="${t}"]`); b.focus(); b.click(); eq([document.activeElement?.dataset.tab, panel.tab], [t, t], "a tab clicked keeps the keyboard"); }
       ok(rot().log?.length ? qa("#dBody ul.feed li .when").length === rot().log.length : /No play sessions yet/.test(q("#dBody").textContent), "every session is listed");
       q('#dTabs [data-tab="feed"]').click(); q('#dTabs [data-tab="log"]').click();   // the news arriving late must not cover the sessions
       await sleep(600);
@@ -2281,6 +2282,13 @@
       // (1383) no Sim has it: Enter opens the first thing listed; (1341) the list is over whatever's open below it, a page or a side panel
       await type(""); await until(() => tableHasSims(), "everyone listed");
       await type("backup"); ok(tableHasSims() && searchTimer, "typed fast: the table hasn't been searched yet (1432)"); key("Enter", box); await until(() => panel?.kind === "versions", "Enter opens the first listed");
+      {   // (1781) the arrow keys keep the mark in sight where the list is short
+        const L = q("#qList"), marked = () => { const l = L.getBoundingClientRect(), r = q("#qo" + qAt).getBoundingClientRect(); return r.top >= l.top - 1 && r.bottom <= l.bottom + 1; };
+        await closeAll(); await type("ba");
+        L.style.maxHeight = "90px"; ok(L.scrollHeight > L.clientHeight + 20, "nothing to scroll");
+        for (let i = 0; i < qFound.length + 1; i++) { key("ArrowDown", box); ok(marked(), "the mark is out of sight at " + qAt); }
+        key("ArrowUp", box); key("ArrowUp", box); ok(marked(), "and going up, at " + qAt); L.style.maxHeight = ""; await type("");
+      }
       await closeAll(); await type("skirting"); await until(() => !tableHasSims(), "no Sim called that"); const late = list(); qListDraw(); eq(late, list(), "listed again once the table's been searched");
       const onTop = () => qa("#qList .finder-item").every(x => { const b = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); });
       for (const p of [{kind: "today"}, {kind: "sim", guid: who.guid, tab: "overview"}]) {

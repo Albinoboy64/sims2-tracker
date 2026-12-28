@@ -159,6 +159,8 @@ $("#q").addEventListener("keydown", e => {
     e.preventDefault();
     qAt = (qAt + (e.key === "ArrowDown" ? 1 : -1) + qFound.length) % qFound.length;
     qListDraw();
+    const list = $("#qList"), li = $("#qo" + qAt), l = list.getBoundingClientRect(), r = li?.getBoundingClientRect();   // (1781: in a short window the mark went out of sight)
+    if (r) list.scrollTop += qAt === 0 ? -list.scrollTop : r.bottom > l.bottom - 6 ? r.bottom - l.bottom + 6 : r.top < l.top + 6 ? r.top - l.top - 6 : 0;
   } else if (e.key === "Enter" && !e.isComposing) {
     if (searchTimer) searchNow();   // (1432: typed fast, the table still had everyone in it, and Enter only closed the list)
     if (qAt >= 0 && qFound[qAt]) { e.preventDefault(); qGo(qAt); }
