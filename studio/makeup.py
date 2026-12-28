@@ -51,7 +51,10 @@ SEEN = 8                  # (alpha from which a texel counts towards the item's 
 
 # (1284) the average colour of the game's own little square for each lipstick and plain eyeshadow that has one, by the overlay's instance (its group is
 # GAME_GROUP), measured on the Legacy copy, 28 Dec 2026. The patterned ones are left out: their squares are mostly skin.
+# (1581: eight of the eyeshadows, the greens and a purple among them, are listed in the game's older way: GameSource.square)
 SQUARES = {0x0C249108: (83, 44, 44), 0x0C24911F: (141, 57, 53), 0x0C63A5BB: (153, 92, 69), 0x2C2490C8: (61, 48, 49), 0x2C63A5B2: (166, 107, 109),
+    0x4C24A0A3: (86, 98, 76), 0x4C24A0CA: (98, 56, 70), 0x4C63A6EF: (92, 77, 79), 0x6C24A0E6: (108, 90, 52), 0xAC63A69F: (106, 118, 97),
+    0xAC63A6C5: (109, 94, 95), 0xAC63A6E0: (98, 57, 50), 0xCC24A108: (124, 107, 104),
     0x2DA97C98: (153, 111, 63), 0x2DA97CCD: (65, 16, 27), 0x2DA97D4B: (138, 71, 62), 0x30A981D5: (207, 27, 68), 0x4C24910E: (117, 52, 85),
     0x6C63A5A7: (223, 170, 195), 0x6DA97C5D: (74, 44, 30), 0x8C249102: (163, 86, 109), 0x8C63A5C5: (146, 108, 99), 0x8DA97E94: (83, 91, 129),
     0x90A96D77: (207, 27, 118), 0x90A96D7A: (211, 143, 96), 0x90A96D7B: (144, 200, 123), 0x90A96D7D: (186, 110, 87), 0x90A96D7F: (118, 118, 118),
@@ -199,7 +202,7 @@ class GameSource:
         """(property items, list of parts) of the game's catalogue entry for the overlay `key`, or None."""
         if self._cat is None:
             import dbpf
-            cat = {}
+            cat, old = {}, {}
             for path in self._catalogue_files:
                 try:
                     pk = dbpf.Package(path)
@@ -207,20 +210,33 @@ class GameSource:
                     continue
                 lists = {e[1:3]: e for e in pk.entries if e[0] == T["3IDR"]}
                 for e in pk.entries:
-                    if e[0] != T["BINX"] or e[1:3] not in lists:
+                    if e[0] != T["BINX"]:
                         continue
                     try:
                         items = recolour.cpf_items(pk.data(e))
+                        if e[1:3] not in lists:   # (1581: the older way: everything it names is written in the entry itself)
+                            q = recolour.props_of(items)
+                            if q.get("objectrestypeid") == T["XTOL"] and q.get("iconrestypeid") == T["IMG"]:
+                                old.setdefault("%08x:%08x" % (q["objectgroupid"], q["objectid"]), (T["IMG"], q["icongroupid"], q["iconid"], 0))
+                            continue
                         refs = game_refs(pk.data(lists[e[1:3]]))
-                    except (recolour.RecolourError, cc_check.Bad, struct.error, ValueError, UnicodeDecodeError, ElementTree.ParseError):
+                    except (recolour.RecolourError, cc_check.Bad, struct.error, ValueError, KeyError, TypeError, UnicodeDecodeError, ElementTree.ParseError):
                         continue
                     p = recolour.props_of(items)
                     nums = all(type(v) is int for k, v in p.items() if k != "creatorid")
                     n = p.get("objectidx")
                     if set(p) == cc_check.BINX_KEYS and nums and 0 <= n < len(refs) and refs[n][0] == T["XTOL"]:
                         cat.setdefault("%08x:%08x" % refs[n][1:3], (items, refs))
-            self._cat = cat
+            self._old, self._cat = old, cat   # (_cat last: another request never sees _old missing)
         return self._cat.get(key)
+
+    def square(self, key):
+        """The game's own little square for the overlay `key` in Create-a-Sim, as (type, group, instance, 0), or None."""
+        cat = self.catalogue(key)
+        if cat is None:
+            return self._old.get(key)
+        n = recolour.props_of(cat[0])["iconidx"]
+        return tuple(cat[1][n]) if 0 <= n < len(cat[1]) and cat[1][n][0] == T["IMG"] else None
 
     def texture(self, name, want=1024):
         got = self.tex.rgba(name, want)
@@ -294,20 +310,19 @@ def unlike(p, q):
     return 0.4 * abs(p[0] - q[0]) + 0.4 * abs(c - d) + 2 * min(c, 60.0) * math.sin(turn / 2)
 
 
-def square_for(src, props, icon, colour):
-    """(1284) The game's own square nearest `colour` (sRGB) for a new colour of a lipstick or eyeshadow whose square is `icon`: a made one can't bring a
+def square_for(src, key, props, icon, colour):
+    """(1284) The game's own square nearest `colour` (sRGB) for a new colour of the lipstick or eyeshadow `key`, whose entry's square is `icon`: a made one can't bring a
     square of its own (cc_check takes that for skin tones only), and the one it was made from shows the old colour. From the base game or
     the item's own pack, so a shared one needs nothing more; the item's own when it isn't in SQUARES."""
+    if int(key[-8:], 16) not in SQUARES:
+        return icon
     near = []
     for inst, rgb in SQUARES.items():
         got = src.item("%08x:%08x" % (GAME_GROUP, inst))
-        cat = src.catalogue("%08x:%08x" % (GAME_GROUP, inst)) if got and got[1].get("product") in (None, props.get("product")) else None
-        n = recolour.props_of(cat[0])["iconidx"] if cat else -1
-        if not cat or not 0 <= n < len(cat[1]) or cat[1][n][0] != T["IMG"]:
-            continue
-        ref = tuple(cat[1][n])
-        near.append((unlike(recolour.lab(colour), recolour.lab(rgb)) + (0 if got[1]["subtype"] == props["subtype"] else 5), inst, ref))   # (its own kind's if as near)
-    return min(near)[2] if any(x[2] == tuple(icon) for x in near) else icon
+        ref = src.square("%08x:%08x" % (GAME_GROUP, inst)) if got and got[1].get("product") in (None, props.get("product")) else None
+        if ref:
+            near.append((unlike(recolour.lab(colour), recolour.lab(rgb)) + (0 if got[1]["subtype"] == props["subtype"] else 5), inst, ref))   # (its own kind's if as near)
+    return min(near)[2] if near else icon
 
 
 def _average(width, height, rgba):
@@ -481,8 +496,8 @@ def make(src, key, target, label, small=False, pixels=None):
     bp = recolour.props_of(bitems)
     has = pl["own_catalogue"] and 0 <= bp["iconidx"] < len(brefs) and brefs[bp["iconidx"]][0] == T["IMG"]
     icon = brefs[bp["iconidx"]] if has else (0, 0, 0, 0)
-    if has and pixels is None:
-        icon = square_for(src, props, icon, _average(tw, th, shows))
+    if pixels is None:
+        icon = square_for(src, key, props, icon, _average(tw, th, shows))
     refs = [brefs[bp["stringsetidx"]], brefs[bp["binidx"]], (T["XTOL"], w.GROUP, inst, 0), icon]
     at = {"stringsetidx": 0, "binidx": 1, "objectidx": 2, "iconidx": 3}
     bnew = [(typ, k, cc_check.ZERO_GUID if k == "creatorid" else at.get(k, v)) for typ, k, v in bitems]

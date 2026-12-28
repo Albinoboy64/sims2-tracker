@@ -15,6 +15,9 @@ GAP = 0.11          # a colour not worn anywhere in this much of the outfit's he
 LEAST = 0.035       # an area smaller than this share of what shows joins the nearest other
 AWAY = 90.0         # what being outside an area's heights costs, in colour distance for the outfit's whole height
 SAMPLE = 6000
+WAIST = (0.30, 0.45)   # what's above the first is a whole outfit's top, below the second its bottom
+APART = 12.0        # (1575) a colour whose top and bottom are this far apart is two garments (a dark top, dark jeans: 17; a dress's: 0 to 6)
+BOTH = 0.12         # and this much of the picture, or more, is each
 
 
 def _far(p, q):
@@ -44,9 +47,10 @@ def _mean(ps):
     return tuple(sum(p[0][j] for p in ps) / len(ps) for j in range(3))
 
 
-def areas_of(width, height, rgba, hs, lab):
+def areas_of(width, height, rgba, hs, lab, piece=8):
     """The areas of a garment's picture, most of it first: [{"lab", "from", "to", "share", "worn"}]; [] when it's all one. "worn" is the
-    heights the middle half of it lies between, for where()."""
+    heights the middle half of it lies between and "above" how much of the picture it is above the waist, for where(). piece: 4 a top, 8 a whole outfit,
+    16 a bottom."""
     side = int(math.sqrt(len(hs)))
     ps = _points(width, height, rgba, hs, side, lab)
     if len(ps) < 50:
@@ -78,7 +82,7 @@ def areas_of(width, height, rgba, hs, lab):
         seeds[b] = _mean(groups[b])
     # each colour divided where none of it is worn for GAP of the height
     parts = []
-    for g in groups:
+    for g in [h for g in groups for h in (_at_waist(g, BOTH * len(ps)) if piece == 8 else [g])]:
         g.sort(key=lambda p: p[1])
         cut = [0] + [i for i in range(1, len(g)) if g[i][1] - g[i - 1][1] > GAP] + [len(g)]
         parts += [g[a:b] for a, b in zip(cut, cut[1:])]
@@ -93,8 +97,21 @@ def areas_of(width, height, rgba, hs, lab):
         min(parts, key=lambda o: far(small, o)).extend(small)
     if len(parts) < 2:
         return []
-    return [{"lab": [round(v, 1) for v in _mean(g)], "from": round(_span(g)[0], 3), "to": round(_span(g)[1], 3), "share": round(len(g) / len(ps), 3), "worn": _middle(g)}
+    return [{"lab": [round(v, 1) for v in _mean(g)], "from": round(_span(g)[0], 3), "to": round(_span(g)[1], 3), "share": round(len(g) / len(ps), 3), "worn": _middle(g),
+             "above": round(sum(p[1] < WAIST[0] for p in g) / len(ps), 3)}
             for g in sorted(parts, key=len, reverse=True)]
+
+
+def _at_waist(g, least):
+    """(1575) A colour as the one or two garments it is: a top and a bottom near enough in colour to be taken for one."""
+    up, down = [p for p in g if p[1] < WAIST[0]], [p for p in g if p[1] > WAIST[1]]
+    if len(up) < least or len(down) < least:
+        return [g]
+    top, bottom, (a, b) = _mean(up), _mean(down), WAIST
+    if _far(top, bottom) < APART:
+        return [g]
+    first = [_far(p[0], top) + AWAY * max(0.0, p[1] - a) <= _far(p[0], bottom) + AWAY * max(0.0, b - p[1]) for p in g]
+    return [[p for p, t in zip(g, first) if t], [p for p, t in zip(g, first) if not t]]
 
 
 def _span(g):
@@ -109,14 +126,17 @@ def _middle(g):
     return round(hs[len(hs) // 4], 3), round(hs[len(hs) * 3 // 4], 3)
 
 
-def where(area):
+def where(area, piece=8):
     """Which part of the outfit an area is, in a word or two, by where the middle half of it is worn (1285: shorts whose dark blue is in the
-    shirt's stripes too aren't the top half, nor are shoes with a buckle's colour higher up the bottom). The waist is a third of the way down."""
+    shirt's stripes too aren't the top half, nor are shoes with a buckle's colour higher up the bottom). The waist is a third of the way down.
+    A top or a bottom on its own (piece 4 or 16; 1582) has an upper and a lower part instead, and only a bottom has shoes in its picture."""
     a, b = area["worn"]
-    if a >= 0.85:
+    if a >= 0.85 and piece != 4:
         return "Feet"
+    if piece != 8:
+        return "Upper part" if b <= 0.5 else "Lower part" if a >= 0.35 else "All over"
     if a >= 0.3:
-        return "Bottom half"
+        return "Bottom half" if area.get("above", 0) < BOTH else "Top and bottom"
     return "All over" if b >= 0.6 else "Top and bottom" if b > 0.42 else "Top half"
 
 

@@ -103,6 +103,8 @@ class FakeGame:
     def catalogue(self, key):
         return self.cat.get(key)
 
+    _old, square = {}, mu.GameSource.square
+
     def collections(self):
         return self.colls
 
@@ -188,6 +190,28 @@ class Making(unittest.TestCase):
         self.assertEqual(square((70, 50, 130), violet), 0xCA2A0401)   # (the pack's own may use the pack's)
         self.assertNotEqual(square((70, 50, 130)), 0xCA2A0401)        # (the base game's may not)
         self.assertEqual(square((122, 31, 160), SHADOW), 0xCA2A0301)  # (one that isn't measured keeps its own)
+        # (1581) one listed in the game's older way, its square named in the entry itself, counts too: green took a brown one
+        mint = "2c17b74a:ac63a69f"
+        g.over[mint], g.refs[mint] = overlay("uuface_eyeshadowmintlight", 7, 7, 30), g.refs[LIP]
+        g._old = {mint: (cc.T["IMG"], ICON_GROUP, 0xCA2A0105, 0)}
+        self.assertEqual(square((47, 174, 74)), 0xCA2A0105)
+        # (1512) and the package passes the safety check with it, where the game has that square, and not where it hasn't
+        got = mu.make(g, LIP, (47, 174, 74), "Bea")
+        raw = w.package_bytes(got["resources"])
+        self.assertTrue(cc.check(raw, world(game=GAME_KEYS | {g._old[mint]})).ok)
+        self.assertFalse(cc.check(raw, world(game=GAME_KEYS)).ok)
+
+    def test_an_entry_in_the_games_older_way(self):
+        """(1581) The game lists eight of its eyeshadows by entries with no list of parts: the group and number of each are in the entry."""
+        q = [(U, k, v) for k, v in (("iconrestypeid", cc.T["IMG"]), ("icongroupid", ICON_GROUP), ("iconid", 0xCA2A0105),
+                                    ("objectrestypeid", cc.T["XTOL"]), ("objectgroupid", SKIN_GROUP), ("objectid", 0xAC63A69F))]
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "globalcatbin.package")
+            with open(p, "wb") as f:
+                f.write(w.package_bytes([(cc.T["BINX"], CAT_GROUP, 7, 0, rc.cpf_bytes(q)), (cc.T["BINX"], CAT_GROUP, 8, 0, rc.cpf_bytes(q[:3]))]))
+            src = mu.GameSource(d, None, [p])
+            self.assertEqual(src.square("2c17b74a:ac63a69f"), (cc.T["IMG"], ICON_GROUP, 0xCA2A0105, 0))
+            self.assertIsNone(src.catalogue("2c17b74a:ac63a69f"))
 
     def test_an_item_without_an_entry_borrows_one_without_its_picture(self):
         """Create-a-Sim lists a made item only through a catalogue entry (Legacy, 12 Dec 2026): the eyeliner, which has

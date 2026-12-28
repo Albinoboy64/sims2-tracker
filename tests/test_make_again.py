@@ -43,6 +43,27 @@ class Garments(unittest.TestCase):
         areas = garments.areas_of(n, n, px, [(y + 0.5) / side for y in range(side) for _ in range(side)], recolour.lab)
         self.assertEqual([(garments.where(a), a["from"] < 0.25) for a in areas], [("Top half", True), ("Bottom half", True)])
 
+    def test_a_dark_top_and_dark_jeans_are_two_garments(self):
+        """(1575) "Adam top jeans, green": one colour by the numbers, and called the bottom half. A dress a little darker lower down stays one."""
+        n, side = 128, paint.MAP
+        hs = [(y + 0.5) / side for y in range(side) for _ in range(side)]
+
+        def of(top, bottom):
+            px = b"".join((bytes(top if y < 46 else bottom) + b"\xff") * n for y in range(n))
+            areas = garments.areas_of(n, n, px, hs, recolour.lab)
+            return areas, [garments.where(a) for a in areas]
+        areas, names = of((38, 62, 52), (56, 58, 68))
+        self.assertEqual(names, ["Bottom half", "Top half"])
+        self.assertAlmostEqual(areas[0]["from"], 46 / n, delta=0.03)
+        self.assertEqual(of((60, 40, 45), (70, 48, 53))[0], [])
+        self.assertEqual(garments.where({"worn": (0.34, 0.7), "above": 0.17}), "Top and bottom")
+
+    def test_a_top_or_a_bottom_on_its_own(self):
+        """(1582) A swimming top's hem was called its feet, and a T-shirt's front a bottom half."""
+        for piece, worn, want in ((4, (0.95, 0.97), "Lower part"), (4, (0.17, 0.39), "Upper part"), (4, (0.60, 0.84), "Lower part"), (4, (0.29, 0.69), "All over"),
+                                  (16, (0.92, 0.98), "Feet"), (16, (0.12, 0.36), "Upper part"), (16, (0.30, 0.78), "All over"), (16, (0.80, 0.87), "Lower part")):
+            self.assertEqual(garments.where({"worn": worn}, piece), want, (piece, worn))
+
     def test_each_its_own_colour(self):
         w, h, px, hs = outfit()
         areas = [{**{k: a[k] for k in ("lab", "from", "to")}, "colour": c} for a, c in zip(garments.areas_of(w, h, px, hs, recolour.lab), [RED, None, (20, 120, 60)])]

@@ -170,6 +170,25 @@
       return {style: r.style, colour: r.colour, second: r.second, amount: r.amount, ...areas, ...(lay ? {layer: lay, ...(r.flat ? {flat: true} : {})} : {})};
     })};
   }
+  // (1580) a lipstick or eyeshadow of one colour is named by that colour, not by the one it was made from (a blue one was
+  // "Classic red"), until the player names it. Anything else painted on it, or nothing changed, and it keeps the item's own name
+  const COLOUR_WORDS = [[15, "Red"], [42, "Orange"], [66, "Yellow"], [165, "Green"], [200, "Turquoise"], [255, "Blue"], [290, "Purple"], [345, "Pink"], [361, "Red"]];
+  const colourWord = h => {
+    const [r, g, b] = rgb(h).map(v => v / 255), top = Math.max(r, g, b), low = Math.min(r, g, b), d = top - low, l = (top + low) / 2, shade = w => l < 0.25 ? "Dark " + w.toLowerCase() : l > 0.75 ? "Pale " + w.toLowerCase() : w;
+    if (d < 0.1) return l > 0.85 ? "White" : l < 0.15 ? "Black" : "Grey";
+    const hue = (60 * (top === r ? (g - b) / d : top === g ? 2 + (b - r) / d : 4 + (r - g) / d) + 360) % 360, word = COLOUR_WORDS.find(([to]) => hue < to)[1];
+    if (word === "Orange" && l < 0.45) return "Brown";
+    return shade(word === "Red" && l > 0.65 ? "Pink" : word);
+  };
+  const madeName = () => {
+    const r = M.recipes[0], what = M.kind === "makeup" && ["lipstick", "eyeshadow"].includes(M.item?.what) ? M.item.what : "";
+    return what && r && !r.keep && r.style === "even" && !layerUrl(r, 0, true) ? `${colourWord(r.colour)} ${what}` : "";
+  };
+  const nameIt = () => {   // (only a name it was given by itself, and only once a colour's been chosen)
+    if (M.autoName === null || M.name !== M.autoName || !M.undo.length && !M.redo.length) return;
+    M.name = M.autoName = madeName() || M.name;
+    const box = $m("#mkName"); if (box) box.value = M.name;
+  };
   // (E16) an outfit's garments, each its own colour: the one picked is what the colour box, the swatches and a photo's colour change
   const areaOf = r => r?.areas ? r.areas[M.areaAt] || r.areas[M.areaAt = 0] : null;
   const tint = r => { const a = areaOf(r); return a ? a.colour || a.own : r.colour; };
@@ -288,7 +307,9 @@
       M.recipes.forEach((r, k) => { if (k !== M.at) r.keep = true; else r.flat = true; });
     }
     M.preset = null;
+    const plain = M.name;
     if (draft) { await draftApply(draft); if (!M.open || M.item !== item) return; M.name = draft.name ?? M.name; }
+    M.autoName = M.name === plain || M.name === madeName() ? M.name : null;
     M.draftSig = draftSig();   // (nothing to keep until it's changed)
     draw();
     await stage();
@@ -613,6 +634,7 @@
   // (the new colours, a moment after the last change; the newest answer only)
   let lookT = 0;
   function look() {
+    nameIt();
     clearTimeout(lookT);
     lookT = setTimeout(async () => {
       if (!M.item || !M.plan) return;

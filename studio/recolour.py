@@ -576,11 +576,11 @@ def _material(d):
 
 def garments_in(src, the_plan):
     """(E16) {texture index: [the areas a full outfit's picture divides into, each with its own colour as "own" and where it's worn]}."""
-    out = {}
+    out, piece = {}, props_of(the_plan["parts"][0][1]).get("outfit", 8)
     for k, m in uv_maps(src, the_plan).items():
         got = src.texture(the_plan["textures"][k], 256)
-        if got and (areas := garments.areas_of(*got, m[0], lab)):
-            out[k] = [{**{f: a[f] for f in ("lab", "from", "to")}, "own": "#%02x%02x%02x" % rgb(a["lab"]), "where": garments.where(a)} for a in areas]
+        if got and (areas := garments.areas_of(*got, m[0], lab, piece)):
+            out[k] = [{**{f: a[f] for f in ("lab", "from", "to")}, "own": "#%02x%02x%02x" % rgb(a["lab"]), "where": garments.where(a, piece)} for a in areas]
     return out
 
 
