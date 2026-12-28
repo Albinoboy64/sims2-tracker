@@ -516,6 +516,9 @@ def gate_problems(raw, rep, lot=False, full_colour=False):
             # has just held each to exactly that, lotmodel.strip)
             model = {(r["type"], r["group"], r["instance"], r["instance2"]) for r in rep.resources if r.get("kind") == "MODEL"}
             facts["textures"] = [t for t in facts["textures"] if t["key"] not in model]
+        elif any(r["type"] == cc_check.T["GROUND"] for r in rep.resources):   # (1590: a ground paint's second picture is DXT3, as the game's own
+            # are, and its checker has just held it to exactly that, cc_outdoors: this refused every ground paint made since it had one, 22 Dec)
+            facts["textures"] = [t for t in facts["textures"] if not (t["fmt"] == 5 and t["name"].lower().endswith("_detail_txtr"))]
         return gamegate.written_problems(facts, full_colour)
     except dbpf.Damaged as e:
         return [f"it couldn't be read back as a package ({e})"]

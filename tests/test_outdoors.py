@@ -88,6 +88,21 @@ class Outdoors(unittest.TestCase):
         with self.assertRaises(co.CoveringError):
             made(GROUND, size=(1024, 1024))
 
+    def test_each_goes_into_downloads(self):
+        """1590: a ground paint passed its checker and was then refused by the gate for its second picture, so none could be put in the game."""
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            dl = os.path.join(tmp, "Downloads")
+            os.makedirs(dl)
+            folder = w.MadeFolder(dl, os.path.join(tmp, "data"), lambda: False)
+            for guid, name in ((ROOF, "s2t_roof_mine"), (GROUND, "s2t_ground_mine"), (RAIL, "s2t_fence_mine")):
+                folder.save(name, w.package_bytes(made(guid)["resources"]), world(), "the " + name)
+            self.assertEqual(len([n for _, _, names in os.walk(dl) for n in names if n.endswith(".package")]), 3)
+        # (any other DXT3 picture is still refused)
+        raw = w.package_bytes(made(GROUND)["resources"])
+        self.assertIn("isn't in DXT1 or DXT5", w.gate_problems(raw, mock.Mock(resources=[]))[0])
+
     def test_a_roofs_edges_take_its_main_colour(self):
         g = FakeGame()
         px = od._source(g, g.items()["%08x" % ROOF], "texturetop", (512, 512))

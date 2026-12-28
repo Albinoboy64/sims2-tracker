@@ -18,6 +18,7 @@ Everything before these went out in 8.91 to 8.99 (28 Dec 2026).
 - Studio: the message with Undo after removing something stays for 8 seconds, as elsewhere in the tracker.
 - Studio: after an update, finding faces and people no longer stops with "aborted()". The window could go on using some of the last version's files for a week.
 - Studio, videos from this PC: one that's cut short says so instead of coming out black, a browser's own recording has its whole length, and a file that isn't a video says so.
+- Make for the game: a ground paint goes into the game again. Since 22 December each was refused with "isn't in DXT1 or DXT5".
 - Photo Sims: a dim photo now says to check the skin tone and hair colour, which are hard to tell in it.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
