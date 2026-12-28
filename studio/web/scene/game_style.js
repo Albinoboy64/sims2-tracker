@@ -982,7 +982,7 @@
     const shot = new Array(n).fill(0);
     for (let f = 1; f < n; f++) shot[f] = shot[f - 1] + (tr.cuts?.has(f) ? 1 : 0);
     const belief = tr.f.map(p => { if (!p?.w || p.w.length < 33) return null; const a = M.wrap(M.bodyFrame(p.w).heading + Math.PI / 2); return Math.abs(a) < Math.PI / 3 ? "front" : Math.abs(a) > 2 * Math.PI / 3 ? "back" : null; });
-    const saw = res.saw = new Array(n).fill(null);   // ("face", "noface" or null: not asked, or the head too small to say)
+    const saw = new Array(n).fill(null);   // ("face", "noface" or null: not asked, or the head too small to say)
     let fm = null;
     const cv = document.createElement("canvas"); cv.width = cv.height = 256;
     const g = cv.getContext("2d", {willReadFrequently: true});
