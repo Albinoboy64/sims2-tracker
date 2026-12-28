@@ -363,7 +363,7 @@
         await change(["s" + i], async () => {
           const r = simRec(i);
           if (!t.value) { r.seat = null; r.stance = ""; r.place.y = 0; }
-          else { const [k, pk, sl] = t.value.split("|"); r.seat = {item: +k, slot: +sl}; r.stance = pk; seatPlace(i); }
+          else { const [k, pk, sl] = t.value.split("|"); r.seat = {item: +k, slot: +sl}; r.stance = pk; seatPlace(i); moveOff(i); }
           r.with = ""; act(i).pending = null;
           await refresh();
         });

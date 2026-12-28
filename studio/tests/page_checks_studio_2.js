@@ -224,6 +224,37 @@
       }
     });
 
+    await check("1491, 1451: a photo Sim's kept photos stay with them, and a bottom that was found is still one when they're opened again", async () => {
+      const pic = async colour => {
+        const c = Object.assign(document.createElement("canvas"), {width: 64, height: 64}), g = c.getContext("2d"); g.fillStyle = colour; g.fillRect(0, 0, 64, 64);
+        return (await api("/api/studio/picture", {data: c.toDataURL("image/jpeg").split(",")[1]})).id;
+      };
+      const [first, side] = [await pic("#a63"), await pic("#36a")], low = "1c050000:0000abce";
+      const made = await api("/api/studio/photosim", {sim: {name: "Orla", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black", outfit: "1c050000:0000abcd", oname: "A top", bottom: low, bname: "A skirt", photo: first, photos: [{photo: side, kind: "side", yaw: 1.2}]}});
+      const kept = async () => { const s = (await api("/api/studio/photosims")).sims.find(v => v.id === made.id); return [s.photo || "", (s.photos || []).map(x => x.photo)]; };
+      const open = async () => {
+        StudioScene.photoDialog((await api("/api/studio/photosims")).sims.find(v => v.id === made.id));
+        await until(() => q("#scPhBody") && !q("#scPhSave").closest("[inert]"), "the window", 20000);
+      };
+      const save = async () => { const n = qa("#toast").length; q("#scPhSave").click(); await until(() => !StudioScene.photoOpen.saving && StudioScene.photoOpen.saved, "saved"); await sleep(50); };
+      const shut = async () => { q("#scDialog [data-sc-dlg-close]")?.click(); await sleep(20); q("#scPhLeave button:last-of-type")?.click(); };
+      const store0 = store.get("phLow", {});
+      try {
+        eq(await kept(), [first, [side]], "as saved");
+        store.set("phLow", {[made.id]: low});
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        await open(); ok(/the closest to the photo/.test(q("#scPhWornWith").textContent), "the bottom they were given reads as chosen: " + q("#scPhWornWith").textContent);
+        await until(() => StudioScene.photoOpen.src, "their photo back");
+        // (a photo added makes the face again: a spec with no photo in it)
+        StudioScene.photoOpen.spec = {...StudioScene.photoOpen.spec, photo: ""}; await save();
+        eq(await kept(), [first, [side]], "both photos kept"); await shut();
+        // one whose first photo was let go of by 8.90 or 8.91: a save doesn't lose the others too
+        await api("/api/studio/photosim", {id: made.id, sim: {...(await api("/api/studio/photosims")).sims.find(v => v.id === made.id), photo: ""}});
+        await open(); ok(!q("#scPhAgain").hidden && /brings back the one from another angle/.test(q("#scPhAgain").textContent), "says what's kept: " + q("#scPhAgain").textContent);
+        await save(); eq(await kept(), ["", [side]], "the other angle still kept");
+      } finally { store.set("phLow", store0); await shut(); await closeScene(); await api("/api/studio/photosim/delete", {id: made.id}); }
+    });
+
     await check("plan 264: Save and close keeps a photo Sim's changes and closes", async () => {
       const made = await api("/api/studio/photosim", {sim: {name: "Rana", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black"}});
       try {

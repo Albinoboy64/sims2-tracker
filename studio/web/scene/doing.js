@@ -32,7 +32,7 @@
   function sitIn(i, s) {
     const r = simRec(i);
     r.seat = {item: s.item, slot: s.slot}; r.stance = s.pk; r.with = ""; act(i).pending = null;
-    seatPlace(i);
+    seatPlace(i); moveOff(i);
   }
   async function sitOn(i, k, at = null) {
     if (!sitAble(i)) return;
@@ -278,6 +278,13 @@
     const end = (mo.lift.length - 1) / mo.fps, rests = [0.1, 0.3, 0.5, 0.7, 0.9].map(u => poseRest(moved({rec: {motion: {...mo, at: 0}}}, M.copySk(a.start0 || a.sk), u * end)));
     return rests.filter(x => x === "stand").length > 2;
   };
+  // (1492) and the other way round: put on a seat with one made on their feet, it comes off, and says so (it played standing inside the sofa)
+  function moveOff(i) {
+    const r = simRec(i), a = act(i), use = S.items[r.seat?.item]?.use;
+    if (!a?.sk || !(SITS.has(use) || use === "hammock") || !copiedMoves(r).some(m => standsIn(a, m))) return;
+    MOTION_REPORTS.delete(r.guid || ""); r.motion = null; delete r.more; a.shown = null;
+    toast(`${who(i)}'s copied movement is done standing, so it's off now they're seated. Undo puts it back.`, false, 10000, {one: "seated"});
+  }
   async function standUp(i) {
     await change(["s" + i], async () => { offSeat(i); await refresh(); });
     draw(); sideAndTop();

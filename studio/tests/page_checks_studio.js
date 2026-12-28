@@ -3154,6 +3154,18 @@
         rec.locked = true; ok(!X.seatUnder(0) || !X.dropSit(false), "a locked Sim stays"); delete rec.locked;
       });
     });
+    await check("1492: a Sim with a movement made on their feet, put on a seat, loses the movement and is told; one made sitting stays", async () => {
+      await sc202(async (S, rec) => {
+        const a = S.actors[0], it = S.items[0], X = StudioScene, bone = (n, p, x, z, y = 0) => [n, p, p + 1, 0, 0, 0, 1, x, y, z];
+        a.sim = a.sim || {guid: rec.guid, first: "Ann", age: "Adult"}; Object.assign(it, {use: "sit", slots: [[0, 0, 0, 0]]});
+        const legs = (knee, foot) => S3.skeleton([bone("root_trans", -1, 0, 0), bone("pelvis", 0, 0, knee ? 0.5 : 0.95), ...["l", "r"].flatMap((s, n) => [bone(s + "_thigh", 1, n ? 0.1 : -0.1, 0), bone(s + "_calf", 2 + 3 * n, 0, ...knee || [-0.45]), bone(s + "_foot", 3 + 3 * n, 0, ...foot || [-0.45])])]);
+        const copy = () => ({bones: [], q: [], lift: [0, 0, 0, 0, 0, 0], turn: [0, 0, 0, 0, 0, 0], fps: 5, at: 0});
+        const put = sk => { a.sk = sk; a.start0 = null; rec.motion = copy(); rec.seat = {item: 0, slot: 0}; X.moveOff(0); };
+        put(legs()); eq([rec.motion, /copied movement is done standing/.test(q("#toast").textContent)], [null, true], "off, and said");
+        put(legs([0, -0.45], [-0.45, 0])); ok(rec.motion, "one made sitting stays");
+        a.sk = legs(); rec.seat = {item: 0, slot: 0}; it.use = "easel"; X.moveOff(0); ok(rec.motion, "and at an easel they're on their feet anyway"); rec.motion = null; rec.seat = null;
+      });
+    });
     await check("E5: a moment kept puts every bone where the animation had it", async () => {
       const bone = (n, p, x, z) => [n, p, n === "loose" ? -1 : p + 1, 0, 0, 0, 1, x, 0, z];
       const sk = S3.skeleton([bone("root_trans", -1, 0, 0), bone("pelvis", 0, 0, 0.95), bone("loose", 1, 0.1, 0.1), bone("head", 1, 0, 0.7)]), W0 = S3.world(sk);

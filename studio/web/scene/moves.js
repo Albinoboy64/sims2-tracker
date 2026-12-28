@@ -212,7 +212,7 @@
         Object.assign(it.rec.place, {x: r.place.x - (c * sl[0] - sn * sl[1]), y: r.place.y - (sn * sl[0] + c * sl[1]), turn: t});
       }
       r.seat = {item: k, slot: 0}; r.stance = pk; r.with = ""; act(i).pending = null;
-      seatPlace(i);
+      seatPlace(i); moveOff(i);
       await refresh();
       if (then) await then();
       ok = true;

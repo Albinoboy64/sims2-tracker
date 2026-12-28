@@ -237,8 +237,8 @@
     window.Studio?.maker?.({hood: S.scene?.hood || current, ...(start ? {start} : {}), ...(onMade ? {onMade} : {})});
   }
   function photoDialog(edit = null) {
-    const ph = {run: 0, sexTouched: !!edit, accOn: PH.accOn ?? (edit ? !!Object.keys(edit.acc || {}).length : undefined), sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0, more: [], moreN: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
-    if (ph.id) ph.saved = photoKey(ph);   // (8.38: as opened)
+    const ph = {run: 0, sexTouched: !!edit, accOn: PH.accOn ?? (edit ? !!Object.keys(edit.acc || {}).length : undefined), sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0, more: [], moreN: 0, unread: [...(edit?.photos || [])]};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
+    if (ph.id) { ph.saved = photoKey(ph); lowSeed(ph.id, ph.spec); }   // (8.38: as opened; 1451: and a bottom that was found is still one)
     ph.keep = ph.savedKeep = edit ? !!edit.photo : store.get("scPhKeep", true);   // (8.41: kept unless the player unticks it, which is remembered)
     PH.open = ph;   // (the bench reads the whole fit from here: the dialog shows one slider group, in steps of 5)
     ph.goGame = !!PH.goGame; PH.goGame = false;
@@ -251,7 +251,7 @@
         + field("Sex", `<select id="scPhSex"><option value="f">Female</option><option value="m">Male</option></select>`)
         + field("Age", `<select id="scPhAge" title="The age the photo shows">${PHOTO_AGES.map(a => `<option${a === "Adult" ? " selected" : ""}>${a}</option>`).join("")}</select>`) + `</div>`
         + `<input type="file" id="scPhIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp, .heic, .heif" hidden>`)
-      + (edit ? `<div id="scPhAgain"${edit.photo ? " hidden" : ""}><button type="button" class="btn small" id="scPhAgainGo">Add their photo again…</button><p class="hint">Their photo isn't kept here. Adding it again leaves their face as it is.</p><input type="file" id="scPhAgainIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp" hidden></div>` : "")
+      + (edit ? `<div id="scPhAgain"${edit.photo ? " hidden" : ""}><button type="button" class="btn small" id="scPhAgainGo">Add their photo again…</button><p class="hint">Their photo isn't kept here. Adding it again leaves their face as it is${edit.photos?.length ? `, and brings back the ${edit.photos.length === 1 ? "one from another angle" : `${edit.photos.length} from other angles`}` : ""}.</p><input type="file" id="scPhAgainIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp" hidden></div>` : "")
       + `<div class="sc-phbox" id="scPhPhotoBox"${edit ? " hidden" : ""}><canvas id="scPhPhoto" aria-label="The photo"></canvas><p class="sc-phempty">Your photo shows here<small>A clear photo, face on, works best. Or drop one here. A second one from the side helps a lot.</small></p></div>`
       + `<div id="scPhMore"></div>`
       + `<label class="sc-check" id="scPhKeepRow"${edit?.photo ? "" : " hidden"}><input type="checkbox" id="scPhKeep"${(edit ? edit.photo : store.get("scPhKeep", true)) ? " checked" : ""}> Keep the photos with them, to change them from these later</label>`
@@ -1245,6 +1245,7 @@
       const CMK = {brow: ["brows"], beard: ["beard", "stubble"]};
       function keepLook(g, prev, sp) {
         for (const k of KEYS[g] || []) { if (prev[k] === undefined) delete sp[k]; else sp[k] = prev[k]; }
+        if (g === "outfit" && prev.bottom && LOW_FOUND.get(prev) === prev.bottom) LOW_FOUND.set(sp, prev.bottom);   // (1451)
         const cm = g === "makeup" ? Object.keys(prev.cmk || {}).filter(k => !["brows", "beard", "stubble"].includes(k)) : CMK[g] || [];
         if (!cm.length && g !== "makeup") return;
         const m = {...(sp.cmk || {})};
@@ -1697,13 +1698,15 @@
               if (!blob) throw new Error("this window couldn't make the picture");
               const data = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => no(new Error("the photo couldn't be read")); rd.readAsDataURL(blob); });
               sp.photo = (await api("/api/studio/picture", {data})).id || "";
-              ph.kept = ph.src;
+              ph.kept = ph.src; ph.keptId = sp.photo;
             } catch (er) { return toast(`Couldn't keep the photo: ${stopped(why(er))} Try again, or untick Keep the photos.`, true); }
           }
-          if (!keep) delete sp.photos;
+          else if (ph.keptId) sp.photo = ph.keptId;   // (1491: the face made again starts a new spec, with no photo in it, and the kept one was let go of)
+          // (ph.unread: kept photos not back in the window, as the first one's missing or they're still loading: they stay with the Sim)
+          if (!keep && !(ph.unread.length && box.querySelector("#scPhKeepRow")?.hidden)) delete sp.photos;
           else {   // (13 Dec 2026) the other photos too, each sent once
             try {
-              const out = [];
+              const out = ph.unread.slice();
               for (const m of ph.more || []) {
                 if (!m.pic) {
                   const blob = await new Promise(ok => m.src.toBlob(ok, "image/jpeg", 0.9));
@@ -1713,7 +1716,7 @@
                 }
                 if (m.pic) out.push({photo: m.pic, kind: m.kind, yaw: +m.yaw.toFixed(3)});
               }
-              if (out.length) sp.photos = out; else delete sp.photos;
+              if (out.length) sp.photos = out.slice(0, 5); else delete sp.photos;
             } catch (er) { return toast(`Couldn't keep the other photos: ${stopped(why(er))} Try again, or untick Keep the photos.`, true); }
           }
           let got;
@@ -1761,16 +1764,17 @@
           ph.L = faces[ph.pick]?.L || null;
           if (ph.L) { try { const c = await photoColours(src, ph.L, null, {look: false}); ph.codes = c.codes; ph.look = {...c.look, ...(edit.look?.hair ? {hair: edit.look.hair} : {})}; } catch {} }   // (0.77: the photo's colours, for a recolour in them)
           if (!box.isConnected || ph.src !== src) return;
-          for (const k of edit.photos || []) {   // (13 Dec 2026: their other kept photos)
+          for (const k of ph.unread.slice()) {   // (13 Dec 2026: their other kept photos)
             try {
               const r2 = await fetch(`/api/studio/picture?id=${k.photo}`);
-              if (!r2.ok) continue;
+              if (!r2.ok) { if (r2.status === 404) ph.unread = ph.unread.filter(x => x !== k); continue; }
               const bm = await createImageBitmap(await r2.blob()), c2 = document.createElement("canvas");
               c2.width = bm.width; c2.height = bm.height; c2.getContext("2d").drawImage(bm, 0, 0); bm.close?.();
               const L2 = k.kind === "back" ? null : (await findFaces(c2))[0]?.L || null;
               const read2 = L2 ? faceYaw(L2) : 0, m2 = {key: `m${++ph.moreN}`, src: c2, name: `${ANGLE_KINDS.find(a => a[0] === k.kind)?.[1] || "Other"} photo`, L: L2, yaw: yawAs(k.kind, read2), read: read2, kind: L2 || k.kind === "back" ? k.kind : "back", pic: k.photo};
               m2.q = await photoQuality(m2).catch(() => null);
-              ph.more.push(m2);
+              if (!box.isConnected || ph.src !== src) return;
+              ph.more.push(m2); ph.unread = ph.unread.filter(x => x !== k);
             } catch {}
             if (!box.isConnected || ph.src !== src) return;
           }
@@ -1811,7 +1815,7 @@
             src.width = cv.width = bmp.width; src.height = cv.height = bmp.height;
             src.getContext("2d").drawImage(bmp, 0, 0); bmp.close?.();
             if (!box.isConnected) return;
-            ph.src = src; ph.cv = cv; ph.kept = src; cv.hidden = false; cv.parentElement.hidden = false;
+            ph.src = src; ph.cv = cv; ph.kept = src; ph.keptId = edit.photo; cv.hidden = false; cv.parentElement.hidden = false;
           } catch {   // (it's gone: not kept again unless another photo is chosen)
             if (box.isConnected) { prog.textContent = "Their kept photo isn't there any more."; ph.spec.photo = ""; ph.keep = ph.savedKeep = false; box.querySelector("#scPhKeep").checked = false; box.querySelector("#scPhKeepRow").hidden = true; box.querySelector("#scPhAgain").hidden = false; }
             return;
