@@ -30,9 +30,17 @@ class Garments(unittest.TestCase):
         w, h, px, hs = outfit()
         areas = garments.areas_of(w, h, px, hs, recolour.lab)
         self.assertEqual([garments.where(a) for a in areas], ["Top half", "Bottom half", "Feet"])   # (the shoes are as white as the top, but apart)
-        self.assertEqual([garments.where({"from": a, "to": b}) for a, b in ((0.0, 0.33), (0.3, 0.5), (0.05, 0.7), (0.0, 0.9), (0.88, 1.0))],   # (1407: short shorts)
-                         ["Top half", "Bottom half", "Top half", "All over", "Feet"])
+        self.assertEqual([garments.where({"worn": w}) for w in ((0.09, 0.31), (0.35, 0.40), (0.40, 0.58), (0.26, 0.45), (0.20, 0.75), (0.97, 0.99))],
+                         ["Top half", "Bottom half", "Bottom half", "Top and bottom", "All over", "Feet"])   # (measured: 1407's short shorts, 1285's others)
         self.assertEqual(garments.areas_of(w, h, (bytes(RED) + b"\xff") * (w * h), hs, recolour.lab), [])   # (all one)
+
+    def test_a_colour_worn_in_two_places_is_named_by_most_of_it(self):
+        """(1285) Shorts whose blue is in the shirt's stripes too are the bottom half, though they start as high as the shirt."""
+        n = 128
+        px = b"".join((bytes(BLUE if 50 <= y < 80 or y < 50 and y % 10 == 5 else WHITE) + b"\xff" if y < 80 else bytes(4)) * n for y in range(n))
+        side = paint.MAP
+        areas = garments.areas_of(n, n, px, [(y + 0.5) / side for y in range(side) for _ in range(side)], recolour.lab)
+        self.assertEqual([(garments.where(a), a["from"] < 0.25) for a in areas], [("Top half", True), ("Bottom half", True)])
 
     def test_each_its_own_colour(self):
         w, h, px, hs = outfit()

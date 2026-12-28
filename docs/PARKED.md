@@ -7,7 +7,10 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 (28 Dec 2026).
+Everything before these went out in 8.91 (28 Dec 2026).
+
+- Make for the game: an outfit's colours say the right part, so shorts aren't called the top half or shoes the bottom half. One colour over both says Top and bottom.
+- Make for the game: a made lipstick or eyeshadow's little square in Create-a-Sim is the game's nearest to your colour, not the one it was made from.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -44,8 +47,9 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
   Her shorts are nearly the top's colour in the game's own, so the two count as one and both went red.
 - **Lipstick and a goatee in the photo's colour** (664) on photo Sims, with an elder's lipstick. An elder has no goatee, as the window says.
 - **Change it again** (E14) on a hairstyle, then Undo on the first: only the second is listed.
-- **Found, not mended:** 1284, a made make-up's little square in Create-a-Sim keeps the colour it was made from (`makeup.py` points at the game's own picture); 1285, the names beside an outfit's colours can be wrong
-  (`garments.where`): the men's shorts were "Top half" and the women's shoes "Bottom half".
+- **Found there, mended since** (not seen in the game again): 1284, a made make-up's little square in Create-a-Sim kept the colour it was made from; `makeup.square_for` now points at the game's square nearest the new
+  colour, from the base game or the item's own pack, so a green lipstick made from a base game one still gets a brown square. An exact one would need the checker to take a picture of make-up's own, as it does a
+  skin tone's: the owner's yes and a sitting first. 1285, the names beside an outfit's colours were wrong for shorts and shoes; `garments.where` goes by where the middle half of the colour is worn.
 - Not tried: blush and other made make-up squares, an outfit from Downloads with a colour for each garment, the gabled house inside.
 
 ## Hats, Downloads colours and a big house on the Legacy copy, 27 Dec 2026 (for the release after 8.86)

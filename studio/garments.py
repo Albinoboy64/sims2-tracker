@@ -45,7 +45,8 @@ def _mean(ps):
 
 
 def areas_of(width, height, rgba, hs, lab):
-    """The areas of a garment's picture, most of it first: [{"lab", "from", "to", "share"}]; [] when it's all one."""
+    """The areas of a garment's picture, most of it first: [{"lab", "from", "to", "share", "worn"}]; [] when it's all one. "worn" is the
+    heights the middle half of it lies between, for where()."""
     side = int(math.sqrt(len(hs)))
     ps = _points(width, height, rgba, hs, side, lab)
     if len(ps) < 50:
@@ -92,7 +93,7 @@ def areas_of(width, height, rgba, hs, lab):
         min(parts, key=lambda o: far(small, o)).extend(small)
     if len(parts) < 2:
         return []
-    return [{"lab": [round(v, 1) for v in _mean(g)], "from": round(_span(g)[0], 3), "to": round(_span(g)[1], 3), "share": round(len(g) / len(ps), 3)}
+    return [{"lab": [round(v, 1) for v in _mean(g)], "from": round(_span(g)[0], 3), "to": round(_span(g)[1], 3), "share": round(len(g) / len(ps), 3), "worn": _middle(g)}
             for g in sorted(parts, key=len, reverse=True)]
 
 
@@ -102,14 +103,21 @@ def _span(g):
     return hs[int(0.02 * len(hs))], hs[min(len(hs) - 1, int(0.98 * len(hs)))]
 
 
+def _middle(g):
+    """The heights the middle half of an area lies between."""
+    hs = sorted(p[1] for p in g)
+    return round(hs[len(hs) // 4], 3), round(hs[len(hs) * 3 // 4], 3)
+
+
 def where(area):
-    """Which part of the outfit an area is, in a word or two."""
-    mid = (area["from"] + area["to"]) / 2
-    if area["from"] < 0.25 and area["to"] > 0.8:
-        return "All over"
-    if mid >= 0.86:
+    """Which part of the outfit an area is, in a word or two, by where the middle half of it is worn (1285: shorts whose dark blue is in the
+    shirt's stripes too aren't the top half, nor are shoes with a buckle's colour higher up the bottom). The waist is a third of the way down."""
+    a, b = area["worn"]
+    if a >= 0.85:
         return "Feet"
-    return "Top half" if mid < 0.42 and area["from"] < 0.25 else "Bottom half"   # (1407: short shorts are above the middle, but start at the waist)
+    if a >= 0.3:
+        return "Bottom half"
+    return "All over" if b >= 0.6 else "Top and bottom" if b > 0.42 else "Top half"
 
 
 def checked(v):

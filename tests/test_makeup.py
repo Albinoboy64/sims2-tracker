@@ -170,6 +170,25 @@ class Making(unittest.TestCase):
         self.assertEqual((p["stringsetidx"], p["binidx"], p["objectidx"], p["iconidx"], p["sortindex"]), (0, 1, 2, 3, 14))
         self.assertEqual([r[0] for r in refs], [cc.T["STR#"], cc.T["COLL"], cc.T["XTOL"], cc.T["IMG"]])
 
+    def test_its_square_is_the_games_nearest_the_new_colour(self):
+        """(1284) A purple made from bright pink kept the pink square: it takes the game's nearest, from the base game or its own pack only."""
+        g, plum, violet = FakeGame(), "2c17b74a:ec63a596", "2c17b74a:90a96d82"
+        for n, (key, extra) in enumerate(((plum, ()), (violet, [(U, "product", 4)]))):
+            g.over[key] = overlay("uuface_other", 2 if key == plum else 7, 10 if key == plum else 7, 90 if key == plum else 30, extra=extra)
+            g.refs[key] = g.refs[LIP]
+            items, refs = g.cat[LIP]
+            g.cat[key] = (items, [r if r[0] != cc.T["IMG"] else (cc.T["IMG"], ICON_GROUP, 0xCA2A0400 + n, 0) for r in refs])
+
+        def square(target, key=LIP):
+            res = mu.make(g, key, target, "Bea")["resources"]
+            bx = next(r for r in res if r[0] == cc.T["BINX"])
+            return cc.read_idr(next(r for r in res if r[0] == cc.T["3IDR"] and r[2] == bx[2])[4])[3][2]
+        self.assertEqual(square((122, 31, 160)), 0xCA2A0400)   # (the plum one)
+        self.assertEqual(square((190, 90, 130)), 0xCA2A0300)   # (still pink: its own)
+        self.assertEqual(square((70, 50, 130), violet), 0xCA2A0401)   # (the pack's own may use the pack's)
+        self.assertNotEqual(square((70, 50, 130)), 0xCA2A0401)        # (the base game's may not)
+        self.assertEqual(square((122, 31, 160), SHADOW), 0xCA2A0301)  # (one that isn't measured keeps its own)
+
     def test_an_item_without_an_entry_borrows_one_without_its_picture(self):
         """Create-a-Sim lists a made item only through a catalogue entry (Legacy, 12 Dec 2026): the eyeliner, which has
         none, takes the eyeshadow's (same subtype, same collection), with no picture, and names its own overlay."""

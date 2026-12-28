@@ -23,12 +23,13 @@ A colour made here, from one of the game's shown items:
 - a material (TXMT): the game's, the same in every way but the texture;
 - the overlay (XTOL): the game's every value, but its own name, a new family, no creator, and no pack number;
 - its list of parts: the new material, as many times as the game's lists it;
-- a catalogue entry and its list of parts: the game's entry for the item (its text list, collection and picture)
-  naming the new overlay; for an item without one, the entry of another item of the same kind, or else of the same
+- a catalogue entry and its list of parts: the game's entry for the item (its text list, collection and picture; for a
+  lipstick or an eyeshadow, the game's picture nearest the new colour: square_for) naming the new overlay; for an item without one, the entry of another item of the same kind, or else of the same
   subtype (the eyeliner shares the eye make-up collection with the eyeshadows), with no picture, as the other item's
   picture would show the wrong thing.
 cc_check.check_xtol refuses any other form. Nothing of the game's is copied over or replaced."""
 import glob
+import math
 import os
 import re
 import struct
@@ -46,6 +47,17 @@ FAMILY_NS = uuid.UUID("2d7c4b1e-9a3f-4e6d-8b2c-5f1a0e9d7c3b")   # (a made colour
 GAME_GROUP = 0x2C17B74A   # (the group the game's overlays are in)
 DROP = ("product", "version")   # (the pack an item came with: a made one is the player's own, as the base game's are)
 SEEN = 8                  # (alpha from which a texel counts towards the item's colour: make-up is mostly see-through)
+
+
+# (1284) the average colour of the game's own little square for each lipstick and plain eyeshadow that has one, by the overlay's instance (its group is
+# GAME_GROUP), measured on the Legacy copy, 28 Dec 2026. The patterned ones are left out: their squares are mostly skin.
+SQUARES = {0x0C249108: (83, 44, 44), 0x0C24911F: (141, 57, 53), 0x0C63A5BB: (153, 92, 69), 0x2C2490C8: (61, 48, 49), 0x2C63A5B2: (166, 107, 109),
+    0x2DA97C98: (153, 111, 63), 0x2DA97CCD: (65, 16, 27), 0x2DA97D4B: (138, 71, 62), 0x30A981D5: (207, 27, 68), 0x4C24910E: (117, 52, 85),
+    0x6C63A5A7: (223, 170, 195), 0x6DA97C5D: (74, 44, 30), 0x8C249102: (163, 86, 109), 0x8C63A5C5: (146, 108, 99), 0x8DA97E94: (83, 91, 129),
+    0x90A96D77: (207, 27, 118), 0x90A96D7A: (211, 143, 96), 0x90A96D7B: (144, 200, 123), 0x90A96D7D: (186, 110, 87), 0x90A96D7F: (118, 118, 118),
+    0x90A96D80: (169, 103, 136), 0x90A96D81: (129, 128, 134), 0x90A96D82: (86, 76, 107), 0x90A96D83: (113, 63, 70), 0x90A96D84: (111, 125, 76),
+    0x90A96D85: (93, 42, 43), 0xAC63A224: (105, 60, 60), 0xCDA977E1: (151, 181, 223), 0xCDA97C25: (93, 35, 26), 0xCDA97CFD: (126, 24, 27),
+    0xEC249114: (112, 73, 76), 0xEC63A596: (66, 33, 57)}
 
 
 class MakeupError(Exception):
@@ -275,6 +287,40 @@ def borrowed_catalogue(src, props):
     return None
 
 
+def unlike(p, q):
+    """How different two colours (L*a*b*) look on a little square: hue first, as a dark plum says "purple" better than a bright pink does."""
+    c, d = math.hypot(*p[1:]), math.hypot(*q[1:])
+    turn = abs(math.remainder(math.atan2(p[2], p[1]) - math.atan2(q[2], q[1]), 2 * math.pi)) if d >= 6 else math.pi / 2
+    return 0.4 * abs(p[0] - q[0]) + 0.4 * abs(c - d) + 2 * min(c, 60.0) * math.sin(turn / 2)
+
+
+def square_for(src, props, icon, colour):
+    """(1284) The game's own square nearest `colour` (sRGB) for a new colour of a lipstick or eyeshadow whose square is `icon`: a made one can't bring a
+    square of its own (cc_check takes that for skin tones only), and the one it was made from shows the old colour. From the base game or
+    the item's own pack, so a shared one needs nothing more; the item's own when it isn't in SQUARES."""
+    near = []
+    for inst, rgb in SQUARES.items():
+        got = src.item("%08x:%08x" % (GAME_GROUP, inst))
+        cat = src.catalogue("%08x:%08x" % (GAME_GROUP, inst)) if got and got[1].get("product") in (None, props.get("product")) else None
+        n = recolour.props_of(cat[0])["iconidx"] if cat else -1
+        if not cat or not 0 <= n < len(cat[1]) or cat[1][n][0] != T["IMG"]:
+            continue
+        ref = tuple(cat[1][n])
+        near.append((unlike(recolour.lab(colour), recolour.lab(rgb)) + (0 if got[1]["subtype"] == props["subtype"] else 5), inst, ref))   # (its own kind's if as near)
+    return min(near)[2] if any(x[2] == tuple(icon) for x in near) else icon
+
+
+def _average(width, height, rgba):
+    """The colour of a make-up's picture where it shows, each texel by how much."""
+    tot, acc = 0, [0, 0, 0]
+    for k in range(0, width * height * 4, 4 * max(1, width * height // 16384)):
+        a = rgba[k + 3]
+        tot += a
+        for j in range(3):
+            acc[j] += rgba[k + j] * a
+    return tuple(x // tot for x in acc) if tot else (128, 128, 128)
+
+
 def iris_weights(src, props, width, height):
     """For an eye colour, how much each texel is iris, from 0 to 1, or None for other kinds. An eye texture holds the
     whole eye (white, iris, pupil, highlights) and the game's eye colours differ only in the iris, so a texel counts
@@ -402,7 +448,8 @@ def make(src, key, target, label, small=False, pixels=None):
             raise MakeupError("its picture isn't the size of the game's")
         levels = recolour.mip_levels(tw, th, bytes(pixels[2]))
     else:
-        levels = recolour.mip_levels(tw, th, painted(tw, th, px, recipes[0], iris_weights(src, props, tw, th)))
+        shows = painted(tw, th, px, recipes[0], iris_weights(src, props, tw, th))
+        levels = recolour.mip_levels(tw, th, shows)
     if small:
         fmt, levels = paint.dxt_levels(tw, th, levels)
         res.append(w.texture(tname, tw, th, fmt, levels))
@@ -434,6 +481,8 @@ def make(src, key, target, label, small=False, pixels=None):
     bp = recolour.props_of(bitems)
     has = pl["own_catalogue"] and 0 <= bp["iconidx"] < len(brefs) and brefs[bp["iconidx"]][0] == T["IMG"]
     icon = brefs[bp["iconidx"]] if has else (0, 0, 0, 0)
+    if has and pixels is None:
+        icon = square_for(src, props, icon, _average(tw, th, shows))
     refs = [brefs[bp["stringsetidx"]], brefs[bp["binidx"]], (T["XTOL"], w.GROUP, inst, 0), icon]
     at = {"stringsetidx": 0, "binidx": 1, "objectidx": 2, "iconidx": 3}
     bnew = [(typ, k, cc_check.ZERO_GUID if k == "creatorid" else at.get(k, v)) for typ, k, v in bitems]
