@@ -10,7 +10,7 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 Everything waiting here before went out in 8.91 to 8.96 (28 Dec 2026).
 
 - Scene: sunken hot tubs. The tub sits in the floor and Sims sit in the water, which bubbles while they're in it.
-- Scene: cushions on beds, sofas and chairs go down where Sims sit or lie, and come up again after.
+- Scene: cushions on sofas and chairs go down where Sims sit or lie, and come up again after.
 - Scene: a photo Sim saved sitting or in a couple pose before 8.96 now opens in that pose. They still stood in scenes saved then.
 - Scene: when you change a photo Sim's age, the other Sim in their couple pose fits the new age.
 - Dance from a video: Smooth and fix no longer leaves a dancer facing the wrong way for the rest of the dance. Copy it again if yours did.
