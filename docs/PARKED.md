@@ -35,13 +35,26 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 
 - **Pictures in the Things list:** stairs built step by step show one of their parts.
 
+## Roofs, garment colours, lipstick and a beard on the Legacy copy, 28 Dec 2026 (with 8.91)
+
+- **Roof over the whole house** (E36) on an L-shaped house, gabled and hipped: two roofs each, the wing's running into the main one, right on the map and (the hipped one) in the lot, after saving too.
+- **A roof on a house of four full storeys** (1410): one hipped roof over the house of 27 Dec, right on the map and in the lot. From one side on the map its top looks flat, as the peak lines up with the far corner.
+  Kinds of house still refused weren't tried (1253, 1291).
+- **A colour for each garment** (E16): a men's outfit in orange, blue and green, and a women's in red and yellow with its dark ribbon left as the game's: each colour kept to its own part, in the Sim Bin and in Create-a-Sim.
+  Her shorts are nearly the top's colour in the game's own, so the two count as one and both went red.
+- **Lipstick and a goatee in the photo's colour** (664) on photo Sims, with an elder's lipstick. An elder has no goatee, as the window says.
+- **Change it again** (E14) on a hairstyle, then Undo on the first: only the second is listed.
+- **Found, not mended:** 1284, a made make-up's little square in Create-a-Sim keeps the colour it was made from (`makeup.py` points at the game's own picture); 1285, the names beside an outfit's colours can be wrong
+  (`garments.where`): the men's shorts were "Top half" and the women's shoes "Bottom half".
+- Not tried: blush and other made make-up squares, an outfit from Downloads with a colour for each garment, the gabled house inside.
+
 ## Hats, Downloads colours and a big house on the Legacy copy, 27 Dec 2026 (for the release after 8.86)
 
 - **A house of four full storeys** (128; 16 rooms each, 95 windows and doors): right in the lot bin, on the map, inside on every storey, after saving, with a family moved in and played for most of
   a day, and loaded again. Three storeys weren't tried on their own. Refused until they've been tried in the game (`lotmodel.layout`):
   a big house on a foundation (1253, from 8.88) and, from the release after it, every other house whose wall pictures don't fit at 8 pixels a tile but four storeys with no more wall than
-  the one tried, 960 tiles or 8 pages at 4 pixels (1291): three storeys, two storeys of many small rooms, four larger storeys. To try: one of each on the Legacy copy. The one tried had no roof.
-  A roofed one is let through when its wall pictures fit the same limit; one whose gables' ends don't is told to choose Hipped (1410). A roof hasn't been seen in the game on a house this big.
+  the one tried, 960 tiles or 8 pages at 4 pixels (1291): three storeys, two storeys of many small rooms, four larger storeys. To try: one of each on the Legacy copy. The one tried had no roof; a hipped one was tried on 28 Dec.
+  A roofed one is let through when its wall pictures fit the same limit; one whose gables' ends don't is told to choose Hipped (1410). One hipped roof was seen in the game on 28 Dec; gables haven't been.
 - **Hats** (1116): snow hat, snow hat with earmuffs, fire fighter helmets and pirate hats. Each kept its own colours, only the hair changed, and elders' hair went grey.
 - **Hair and an outfit recoloured from Downloads** (1208) are listed first and worn right, the hair at elder too.
 - **Mid brown hair** is listed under Brown (1158, 1181). It looks golden beside the game's own brown, which is less than half as light: the made picture's average is the colour that was picked.

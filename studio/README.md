@@ -25,6 +25,8 @@ Create parts) fill the window.
     and how high up the Sim they're worn. Furniture colours can be shared (1281) and young adults' clothes are drawn (1282).
   - **Videos and the Lot maker** (E32, E36): one start for a music video, Add it to a video; Plan, 3D and Both; Roof over the whole house (`lotmaker/roofs.js`: every closed room with no storey over it, in as
     few roofs as it can).
+  - **Tried in the game** (Legacy copy, 28 Dec 2026): a colour for each garment (E16), a hairstyle made again after Change it again (E14), a photo Sim's lipstick and goatee in the photo's colour (664), Roof over the
+    whole house on an L-shaped house, hipped and gabled (E36), and a hipped roof on four full storeys (1410) were all right. A made lipstick's square in Create-a-Sim keeps the old colour (1284).
   - **Taken out** (E39, E40): Faces' own bigger view (Babies keeps it), and four photo Sim methods that were built, measured and left off: the extra face shape, hair bent in Scene, tones by the light, weak photos
     counting for less. A photo Sim that still holds one opens as before, without it.
   - **The closest bottom** (637): `outfit_looks(bottoms=True)`, and a top is compared as worn with the closest bottom. On the same 24 Sims their own clothes came in the first five 13 times, not 11, and typically
