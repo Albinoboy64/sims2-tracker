@@ -36,7 +36,7 @@
     if (numbered++ >= 2 && partOf(name) !== PART - 1) return;
     const before = errors.length, t0 = Date.now();
     let why = "";
-    try { await fn(); await sleep(60); } catch (e) { why = String((e && e.message) || e); }
+    try { await fn(); await sleep(60); } catch (e) { why = String((e && e.message) || e) + ` (then: ${document.querySelector("dialog[open]")?.id || "no"} dialog open, the keyboard on ${document.activeElement?.id || document.activeElement?.className || document.activeElement?.tagName}, the window ${document.hasFocus() ? "" : "not "}in front)`; }   // (28 Dec: two checks of where the keyboard is failed once in a full build, with nothing to say why)
     const extra = errors.splice(before);
     if (extra.length) why = (why ? why + " | " : "") + "script errors: " + extra.join(" | ");
     checks.push(why ? {name, ok: false, why, ms: Date.now() - t0} : {name, ok: true, ms: Date.now() - t0});
