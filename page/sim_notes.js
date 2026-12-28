@@ -196,7 +196,7 @@ $("#dBody").addEventListener("click", async e => {
       } catch (err) { toast(couldnt("remove the goal", err), true); }
     }
     if (pre) { const [title, rule] = goalPresets(s)[+pre.dataset.goalPreset] || []; if (title) send(title, rule, null, `Goal set for ${s.first}: ${title}`); }
-    if (e.target.closest("#gCancel")) { panel.goalItem = null; panel.goalForm = false; panelDirty = false; renderPanel(); }
+    if (e.target.closest("#gCancel")) { panel.goalItem = null; panel.goalForm = false; panelDirty = false; renderPanel(); $("#dBody [data-goal-new]")?.focus(); }
 });
 function wireGoalForm(s, send) {
   const kind = $("#gKind");

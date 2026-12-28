@@ -120,17 +120,17 @@ function qListDraw() {
   qListPlace(seen && !list.hidden);
 }
 /* (1621) Over the table, it lay on Views, Who's listed and Columns, and a click on one of those opened what was found. So it goes
-   beside the last of them, or under them where there isn't the width. */
+   beside the last of them, or under them where there isn't the width: and under the column headings too (1671: it lay on those instead). */
 function qListPlace(clear) {
   const list = $("#qList"), wrap = $("#q").getBoundingClientRect();
   Object.assign(list.style, {left: "", top: "", width: ""});
   const btns = clear ? [...document.querySelectorAll(".tablebar .btn, .tablebar .chip-btn")].filter(b => !b.closest(".menu-panel") && b.offsetWidth).map(b => b.getBoundingClientRect()) : [];
   if (!btns.length) return;
-  const r = list.getBoundingClientRect(), right = Math.max(...btns.map(b => b.right)) + 12, low = Math.max(...btns.map(b => b.bottom)) + 6;
+  const r = list.getBoundingClientRect(), right = Math.max(...btns.map(b => b.right)) + 12, heads = $("#tablebox thead")?.getBoundingClientRect(), low = Math.max(...btns.map(b => b.bottom)) + 6;
   if (low <= r.top) return;   // (scrolled away)
   const room = Math.min(innerWidth - 16, $("#tablebox").getBoundingClientRect().right) - Math.max(right, r.left);   // (not over a side panel)
   if (room >= 300) Object.assign(list.style, {left: Math.round(Math.max(right, r.left) - r.left) + "px", width: Math.round(Math.min(room, Math.max(wrap.width, 460))) + "px"});
-  else list.style.top = Math.round(low - r.top + list.offsetTop) + "px";
+  else list.style.top = Math.round((heads && heads.top < low + r.height && heads.bottom > low ? heads.bottom + 2 : low) - r.top + list.offsetTop) + "px";
 }
 /* (1432) The table has just been searched: what's listed over it goes by whether a Sim matches. Esc's closing it stands. */
 const qListAgain = () => { if (document.activeElement === $("#q") && tableInView() && (!$("#qList").hidden || !qFound.length)) qListDraw(); };

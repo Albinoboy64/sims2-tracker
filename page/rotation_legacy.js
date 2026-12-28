@@ -143,17 +143,19 @@ function rotMenuHtml(f, label) {
 /* The rotation actions, from any panel. Each says what it did, with Undo. */
 const famNameOf = id => famById(id)?.name || "That household";
 async function rotRedo() { await refresh(true); if (panel) keepFocus(renderPanel); }   // (8.35) the keyboard stays on the row's ⋯
+/* (1672) The household's row was drawn again somewhere else, with the keyboard left on nothing: it goes to their name there. */
+const rotFocus = id => { if (document.activeElement === document.body) $(`#dBody .rot [data-act="family"][data-id="${id}"]`)?.focus(); };
 async function rotLeaveOut(id) {
   try {
     const was = data.prefs?.rotation_out || [];
-    await setPref("rotation_out", [...new Set(was.concat(id))]); await rotRedo();
+    await setPref("rotation_out", [...new Set(was.concat(id))]); await rotRedo(); rotFocus(id);
     undoToast(`${famNameOf(id)} left out of the rotation`, async () => { await setPref("rotation_out", was.length ? was : null); await rotRedo(); toast(`${famNameOf(id)} is back in the rotation`); });
   } catch (e) { toast(couldnt("leave them out", e), true); }
 }
 async function rotAddBack(id) {
   // (932) a round that ended without them stays finished, so it isn't the setting put back as it was (Undo does that)
   try {
-    await api(`/api/rotation/${encodeURIComponent(current)}`, {back: id}); await rotRedo();
+    await api(`/api/rotation/${encodeURIComponent(current)}`, {back: id}); await rotRedo(); rotFocus(id);
     toast(rot().joining?.includes(id) ? `${famNameOf(id)} joins the next round` : `${famNameOf(id)} is back in the rotation`);
   }
   catch (e) { toast(couldnt("add them back", e), true); }

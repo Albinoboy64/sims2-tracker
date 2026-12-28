@@ -2271,6 +2271,7 @@
         for (const pad of ["", Math.round(innerWidth * 0.6) + "px"]) {
           q(".tablebar").style.paddingLeft = pad; await type("backup"); const r = L.getBoundingClientRect();
           ok(!L.hidden && bar().length > 2 && bar().every(b => !lap(b.getBoundingClientRect(), r)) && r.right <= innerWidth, "over a button, or off the window: " + JSON.stringify([pad, r]));
+          const heads = q("#tablebox thead").getBoundingClientRect(); ok(!lap(heads, r), "(1671) over the column headings: " + JSON.stringify([pad, heads, r]));
         }
       } finally { q(".tablebar").style.paddingLeft = padded; }
       // (1383) no Sim has it: Enter opens the first thing listed; (1341) the list is over whatever's open below it, a page or a side panel

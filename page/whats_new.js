@@ -1495,6 +1495,7 @@ const WHATS_NEW = [
 const WHATS_BIG = [
   ["8.92", "In Scene, right-click a Sim for Do: read the newspaper, eat a meal, paint, play the piano and more, with the game's own animation."],
   ["8.91", "Some things have moved: Find a partner is in Relationships, Game stability in the Downloads check, and Copy details at the top of Help. In Scene, Look is now Camera and Looks is now Clothes."],
+  ["8.94", "Going back to 8.91 or older: a Sim doing something from Do just stands there. Don't save over the scene in the old version."],
   ["8.91", "Going back to 8.88 or earlier: Skip this round stops working after \"Played, move on\", and scenes where a Sim holds or looks at something can't be opened there. Nothing is lost: both work again on 8.89 or later."],
   ["8.90", "Lot maker: a plan too big for one lot is kept, and the message says what to take out."],
   ["8.89", "One search box and a shorter side bar. In Scene, right-click a Sim to sit them down, give them something to hold or change their outfit."],

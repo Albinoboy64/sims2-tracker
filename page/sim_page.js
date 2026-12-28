@@ -11,7 +11,7 @@ function openTree(guid, push = true) {
   if (opening) treeReturn = document.activeElement;
   $("#treeview").classList.add("show");
   renderTree();
-  if (opening && !panel) $("#treeClose").focus();
+  if (!panel && (opening || document.activeElement === document.body)) $("#treeClose").focus();   // (1672: and the card pressed is gone when it's their tree now)
 }
 let treeReturn = null;
 function closeTree() {

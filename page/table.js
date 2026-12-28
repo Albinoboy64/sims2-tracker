@@ -719,7 +719,7 @@ function closePanel(force) {
   graveQ = pickQ = "";   // (245) a search isn't kept from one opening to the next
   document.body.classList.remove("panel-open", "set-open", "today-page");
   syncRail();
-  if (lastFocus?.isConnected && !lastFocus.closest?.("[hidden]")) lastFocus.focus();   // what opened it, if it's still there
+  if (lastFocus?.isConnected && lastFocus.getClientRects().length) lastFocus.focus();   // what opened it, if it's still there (1672: and to be seen: the tree's own button isn't)
   else $("#main").focus({preventScroll: true});
 }
 $("#shade").onclick = () => closePanel();

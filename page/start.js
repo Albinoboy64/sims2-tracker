@@ -341,7 +341,7 @@ function viewMenuDraw() {
 $("#viewMenu").addEventListener("toggle", () => { if ($("#viewMenu").open) { closeMenus("viewMenu"); viewMenuDraw(); } });
 $("#viewPanel").addEventListener("click", async e => {
   const go = e.target.closest("[data-view]"), ren = e.target.closest("[data-view-rename]"), del = e.target.closest("[data-view-del]");
-  if (go) { const v = [...VIEW_STARTERS, ...myViews()].find(x => x.id === go.dataset.view); $("#viewMenu").open = false; if (v) viewApply(v); return; }
+  if (go) { const v = [...VIEW_STARTERS, ...myViews()].find(x => x.id === go.dataset.view); $("#viewMenu").open = false; if (v) viewApply(v); $("#viewMenu > summary").focus(); return; }   // (1672)
   if (e.target.closest("[data-view-usual]")) { $("#viewMenu").open = false; $("#showReset").click(); $("#viewMenu > summary").focus(); return; }   // (216)
   if (e.target.closest("[data-view-save]")) {
     $("#viewMenu").open = false; $("#viewMenu > summary").focus();   // (1622: where the keyboard comes back to, saved or not)
@@ -369,11 +369,11 @@ $("#viewPanel").addEventListener("click", async e => {
   if (del) {
     const was = myViews(), v = was.find(x => x.id === del.dataset.viewDel);
     if (!v) return;
-    store.set("views", was.filter(x => x.id !== v.id)); viewShow(); viewMenuDraw();
+    store.set("views", was.filter(x => x.id !== v.id)); viewShow(); viewMenuDraw(); $("#viewPanel [data-view-save]").focus();
     undoToast(`View deleted: ${v.name}`, () => { store.set("views", was); viewShow(); });
   }
 });
-$("#viewOnly").onclick = () => { store.set("viewOnly", ""); viewShow(); render(); };
+$("#viewOnly").onclick = () => { store.set("viewOnly", ""); viewShow(); render(); $("#viewMenu > summary").focus(); };   // (1672: it's gone now)
 $("#main").addEventListener("click", e => { const v = e.target.closest("[data-view-again]")
   && (VIEW_STARTERS.find(x => x.s.only === viewOnly()) || {id: store.get("viewAt", ""), name: "Sims who died", s: {showBin: true, showTownies: true, showDead: true, showGone: false, only: viewOnly(), sortBy: null, q: ""}});   // (one saved before 8.89)
   if (v) { viewApply({...v, s: {...v.s, whereShow: "all"}}); $("#viewMenu > summary").focus(); } });
