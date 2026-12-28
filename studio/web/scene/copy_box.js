@@ -48,7 +48,7 @@
       let pins = [], pickMode = null, helperPick = -1, helperReady = false, helperKnown = false;   // (0.52: the clicks on people; 0.53: who the helper was asked to follow)
       // (foundAs: what the people were found with; findPace: seconds a frame; looked: each person's closer look, kept so
       // Back and the preview's ticks don't look again; raws: the movements made, by the choices they were made with)
-      let foundAs = "", findPace = 0.4, looked = new Map(), sits = new Map(), picks = [], raws = new Map(), player = null, finals = null, workN = 0, stripV = null, stripN = 0, letGo = false;
+      let foundAs = "", findPace = 0.4, looked = new Map(), sits = new Map(), round = new Map(), picks = [], raws = new Map(), player = null, finals = null, workN = 0, stripV = null, stripN = 0, letGo = false;
       // the choices, remembered from one copy to the next
       const C = {hands: store.get("scMvHands", true), face: store.get("scCopyFace", true), game: store.get("scMvGame", false), cam: store.get("scMvCam", false), light: store.get("scMvLight", false), orbit: false,
         helper: store.get("scMvHelper", true)};   // (635: the capture helper first where it's set up: it was better or level on every clip measured, by far on the hardest)
@@ -104,7 +104,7 @@
         endPreview(); endStrip();
         if (letGo || isPhoto || !tracks?.length || !S.open || MV.used) return;
         if (MV.bgDone) URL.revokeObjectURL(MV.bgDone.url);
-        MV.bgDone = {url: MV.url, name, trim: {from: trim.from, to: trim.to}, cuts: cuts.slice(), speed: step * MOTION_FPS, from, step, n: tracks[0].f.length, frames, tracks, looked, sits, srcFile, srcId, foundAs, findPace, pins: pins.map(p => ({...p})), fix: fixAll, smoothWas, gave: new Map([...box.querySelectorAll("[data-mv-who]")].map(s2 => [+s2.dataset.mvWho, s2.value === "" ? -1 : +s2.value]))};
+        MV.bgDone = {url: MV.url, name, trim: {from: trim.from, to: trim.to}, cuts: cuts.slice(), speed: step * MOTION_FPS, from, step, n: tracks[0].f.length, frames, tracks, looked, sits, round, srcFile, srcId, foundAs, findPace, pins: pins.map(p => ({...p})), fix: fixAll, smoothWas, gave: new Map([...box.querySelectorAll("[data-mv-who]")].map(s2 => [+s2.dataset.mvWho, s2.value === "" ? -1 : +s2.value]))};
         MV.used = true;   // (its video stays open)
         rememberAll(); setTimeout(hint);
       };
@@ -119,7 +119,8 @@
         $b("#scMvPickBar").hidden = $b("#scMvBg").hidden = true; $b("#scMvPickBar").dataset.key = ""; $b("#scMvName").innerHTML = `<b>${esc(nm)}</b>`; $b("#scMvWho").innerHTML = $b("#scMvChoose").innerHTML = "";
       };
       // (2055) whether a file starts as one of the kinds of video there are does: MP4 and MOV, WebM and MKV, AVI, Ogg, MPEG, WMV, FLV
-      const filmLike = b => { const s = String.fromCharCode(...b); return /^....(ftyp|moov|mdat|wide|free|skip|pnot)/s.test(s) || /^(\x1aE\xdf\xa3|RIFF|OggS|\0\0\x01|0&\xb2u|FLV|G)/.test(s) || /^....G/s.test(s); };
+      // (a transport stream's G comes again every 188 bytes, or 192 with 4 before the first: one G by itself is only a letter)
+      const filmLike = b => { const s = String.fromCharCode(...b); return /^....(ftyp|moov|mdat|wide|free|skip|pnot)/s.test(s) || /^(\x1aE\xdf\xa3|RIFF|OggS|\0\0\x01|0&\xb2u|FLV)/.test(s) || (s[0] === "G" && s[188] === "G") || (s[4] === "G" && s[196] === "G"); };
       const open = (url, nm, back = null) => {
         if (!mine()) { URL.revokeObjectURL(url); return; }
         fresh(nm); isPhoto = false; MV.url = url;
@@ -136,7 +137,7 @@
         };
         v.onerror = async () => {
           if (!v.getAttribute("src") || vid() !== v) return;
-          const b = srcFile ? new Uint8Array(await srcFile.slice(0, 16).arrayBuffer().catch(() => new ArrayBuffer(0))) : null;
+          const b = srcFile ? new Uint8Array(await srcFile.slice(0, 200).arrayBuffer().catch(() => new ArrayBuffer(0))) : null;
           if (!mine() || vid() !== v) return;   // (another one chosen meanwhile)
           if (b && !filmLike(b)) { srcFile = null; return cant("it isn't a video file", "Choose an MP4, MOV or WebM."); }   // (2055)
           cant(v.error?.code === 4 ? "its format can't be played here (often HEVC, from a phone)" : "it couldn't be read");
@@ -292,6 +293,7 @@
           from = back.from; step = back.step; findPace = back.findPace || findPace;
           if (back.looked) looked = back.looked;
           if (back.sits) sits = back.sits;
+          if (back.round) round = back.round;
           foundAs = back.foundAs || foundKey();
           if (!showPeople(back.frames, back.n, back.tracks || null, back.gave)) foundAs = "";
         }
@@ -492,7 +494,7 @@
       const keepChoices = () => {
         if (isPhoto || !tracks?.length) return;
         const who = new Map([...box.querySelectorAll("[data-mv-who]")].map(s2 => [+s2.dataset.mvWho, s2.value === "" ? "" : simTag(+s2.value)]));
-        MV.chosen = {clip: clipKey(), by: simTag(i), at: whereabouts(tracks, f => from + f * step), sits: tracks.map(t => sits.get(t) || ""), who: tracks.map((_, k) => who.get(k))};
+        MV.chosen = {clip: clipKey(), by: simTag(i), at: whereabouts(tracks, f => from + f * step), sits: tracks.map(t => sits.get(t) || ""), round: tracks.map(t => round.get(t) || null), who: tracks.map((_, k) => who.get(k))};
       };
       // the same again for the people found now: their sitting, and (returned) the Sims, where the box is open for the same one
       const lastChoices = () => {
@@ -501,6 +503,7 @@
         const slot = sameOnes(whereabouts(tracks, f => from + f * step), c.at), gave = new Map(), all = people().map(([j]) => j);
         for (const [z, a] of slot) {
           if (c.sits[a]) sits.set(tracks[z], c.sits[a]);
+          if (c.round?.[a]) round.set(tracks[z], c.round[a]);
           const j = c.who[a] === "" ? -1 : c.who[a] ? all.find(q => simTag(q) === c.who[a]) : undefined;
           if (c.by === simTag(i) && j !== undefined) gave.set(z, j);
         }
@@ -636,8 +639,13 @@
         return p;
       };
       // each chosen person's movement with these choices, as it comes from the video: kept, so switching back and forth is quick
+      // (28 Dec) a person's track and hands as they go on to the Sim: turned round, all through or for a part, where the player says so
+      const asTold = (k, d = null) => {
+        const L = looked.get(tracks[k]), r = round.get(tracks[k]);
+        return r ? turnRound(L.track, d, ...(r.all ? [] : [Math.round(r.from * MOTION_FPS), Math.round(r.to * MOTION_FPS)])) : {track: L.track, detail: d};
+      };
       const rawOf = async feet => {
-        const key = [feet, C.hands, C.face, C.game, picks.join(";"), picks.map(([k]) => sits.get(tracks[k]) || "")].join("|");
+        const key = [feet, C.hands, C.face, C.game, picks.join(";"), picks.map(([k]) => sits.get(tracks[k]) || ""), JSON.stringify(picks.map(([k]) => round.get(tracks[k]) || 0))].join("|");
         if (raws.has(key)) return raws.get(key);
         const game = C.game, into = raws, libs = game && CAPTURE.match ? new Map(await Promise.all(picks.map(async ([, j]) => [j, await danceLib(act(j))]))) : null;   // (0.91: the game's dances, to match the moves to)
         const beat = game && !isPhoto ? await videoBeats(MV.url) : null;   // (1.05: on the beat, as music videos are)
@@ -645,11 +653,11 @@
         const beatFrames = n => beat?.beats ? beat.beats.filter(b => b >= from && b <= from + (n - 1) * step).map(b => Math.round((b - from) / step)) : null;
         // (1.00: copied together, so two people dancing as a couple can share one of the game's partner dances)
         const got = await copyTogether(picks.map(([k, j]) => {
-          const L = looked.get(tracks[k]), d = detailWith(C.hands ? L.hands : null, C.face ? L.face : null), pts = cleanTrack(L.track);
+          const L = looked.get(tracks[k]), {track, detail: d} = asTold(k, detailWith(C.hands ? L.hands : null, C.face ? L.face : null)), pts = cleanTrack(track);
           if (libs?.get(j)) pts.lib = libs.get(j);
           pts.sits = sits.get(tracks[k]) || "";
           if (beatFrames(pts.length)?.length) pts.beats = beatFrames(pts.length);
-          return {pts, track: L.track, make: p2 => motionFrom(act(j), p2, feet, false, false, d, null, game ? "game" : "")};
+          return {pts, track, make: p2 => motionFrom(act(j), p2, feet, false, false, d, null, game ? "game" : "")};
         }));
         if (!mine()) return null;
         if (into.size > 7) into.delete(into.keys().next().value);
@@ -686,6 +694,9 @@
           + `<h4>How it's copied</h4>` + how("hands", "Their hands") + how("face", "Their face") + how("game", "Move like a Sims 2 animation", "Pose to pose, as the game's own animations move")
           // (28 Dec) told by the player, person by person: a held squat and someone on a high stool look alike in a video
           + (isPhoto ? "" : picks.map(([k, j]) => field(several ? `${esc(nameOf(j))} sits or stands` : "They sit or stand", `<select data-sits="${k}">${[["", "Work it out"], ["sit", "Sitting all through"], ["stand", "Standing all through"]].map(([v2, t]) => `<option value="${v2}"${(sits.get(tracks[k]) || "") === v2 ? " selected" : ""}>${t}</option>`).join("")}</select>`)).join(""))
+          // (1812) turned round by the player: a back read as a front, or the other way about, can't be told from the points themselves
+          + picks.map(([k, j]) => { const r = round.get(tracks[k]), len = ((n - 1) / MOTION_FPS).toFixed(1); return `<div title="For someone facing the wrong way, or whose knees bend backwards">` + field(several ? `Turn ${esc(nameOf(j))} round` : "Turn them round", `<select data-round="${k}">${[["", "No"], ["all", isPhoto ? "Yes" : "All the way through"], ...(isPhoto ? [] : [["part", "For part of it"]])].map(([v2, t]) => `<option value="${v2}"${(r ? (r.all ? "all" : "part") : "") === v2 ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+            + `</div><div class="sc-two" data-round-part="${k}"${r && !r.all ? "" : " hidden"}>` + [["from", "From (seconds)", r?.from ?? 0], ["to", "To (seconds)", r?.to ?? len]].map(([e, t, v2]) => field(t, `<input type="number" data-round-${e} min="0" max="${len}" step="0.1" value="${(+v2).toFixed(1)}">`)).join("") + `</div>`; }).join("")
           + field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${C.orbit ? " selected" : ""}>The camera goes round them</option></select>`)
           + (C.orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
           + `<h4>In the scene</h4>` + (helper ? `<p class="hint">The capture helper can't copy the camera's moves. For those, go back and choose In this window.</p>` : how("cam", "Copy the camera's moves", "Its zoom and framing"))
@@ -725,6 +736,20 @@
         if (after) after.onchange = startsAt;
         startsAt();
         box.querySelectorAll("[data-sits]").forEach(s2 => { s2.onchange = () => { sits.set(tracks[+s2.dataset.sits], s2.value); keepChoices(); again(); }; });
+        box.querySelectorAll("[data-round]").forEach(s2 => {
+          const k = +s2.dataset.round, part = box.querySelector(`[data-round-part="${k}"]`), [a, b] = ["from", "to"].map(e => part.querySelector(`[data-round-${e}]`)), len = (n - 1) / MOTION_FPS;
+          const put = e => {
+            if (e?.target === s2 && s2.value === "part" && round.get(tracks[k])?.from === undefined) a.value = Math.min(player?.t || 0, Math.max(0, len - 1)).toFixed(1);   // (from where the preview is)
+            part.hidden = s2.value !== "part";
+            if (part.hidden) { if (s2.value) round.set(tracks[k], {all: true}); else round.delete(tracks[k]); }
+            else {   // (a second at least: a turn there and back in less is taken for a misread, and undone, by Smooth and fix)
+              const x = Math.max(0, Math.min(+a.value || 0, len - 1)), y = Math.min(len, Math.max(+b.value || 0, x + 1.1));
+              a.value = x.toFixed(1); b.value = y.toFixed(1); round.set(tracks[k], {from: x, to: y});
+            }
+            keepChoices(); again();
+          };
+          s2.onchange = a.onchange = b.onchange = put;
+        });
         $b("#scMvOrbit").onchange = e => { C.orbit = !!e.target.value; again(); };
         work(n).then(ok => { if (ok && at === 3 && !stillMotion()) player?.play(true); });
       };
@@ -984,7 +1009,7 @@
           });
         }
         // (0.20) the camera copied from the framing of the person this was opened for (else the first chosen)
-        const camtrack = C.cam && !tracks[0].helper ? {...cameraFrom(looked.get(tracks[picks[leadQ][0]]).track.f, MV.frames, lead, C.orbit, at1, act(leadJ)), name: name.slice(0, 120)} : null;
+        const camtrack = C.cam && !tracks[0].helper ? {...cameraFrom(asTold(picks[leadQ][0]).track.f, MV.frames, lead, C.orbit, at1, act(leadJ)), name: name.slice(0, 120)} : null;
         rememberAll();
         const where = layoutFrom(picks);
         player?.play(false);

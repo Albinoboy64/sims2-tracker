@@ -545,6 +545,21 @@
           eq([say({motion: {...r0.motion, src: "constructor"}}), say({motion: {...r0.motion, src: ""}})], ["", ""], "nothing for one that doesn't say");
           while (S8().scene.sims[0].motion) { q("#scUndo").click(); await sleep(60); }
         }
+        {   // (28 Dec, 1812) "Turn them round": all through or a part, made again each time, put back by No, and kept through Smooth and fix
+          tracks.forEach(t => { t.helper = false; });
+          const open2 = async () => { asLeft(); await until(() => q("#scMvMake") && q("#scMvMake").offsetParent && !q("#scMvMake").disabled && q("#scMvBody").dataset.step === "2", "the people, to turn round", 15000);
+            q("#scMvMake").click(); await until(() => q("#scMvBody").dataset.step === "3" && !q("#scMvUse").disabled, "the preview, to turn round", 20000); };
+          const pick = async v => { const s = q("#scMvChoose [data-round]"); s.value = v; s.dispatchEvent(new Event("change", {bubbles: true})); await until(() => q("#scMvUse").disabled, "being made again", 3000); await until(() => !q("#scMvUse").disabled, "made again", 20000); };
+          const used = async () => { q("#scMvUse").click(); await until(() => q("#scDialog").hidden && S8().scene.sims[0].motion, "used", 15000); const m = S8().scene.sims[0].motion; while (S8().scene.sims[0].motion) { q("#scUndo").click(); await sleep(60); } return m; };
+          await open2(); const sel = q("#scMvChoose [data-round]"), box2 = q("#scMvChoose [data-round-part]");
+          eq([[...sel.options].map(o => o.textContent), sel.value, box2.offsetParent !== null], [["No", "All the way through", "For part of it"], "", false], "turning them round, not chosen");
+          const plain = await used();
+          await open2(); await pick("all"); const round = await used(), off = f => Math.abs(StudioScene.kit.M.wrap((round.turn[f] - plain.turn[f]) / 1000));
+          ok([2, 7, 12].every(f => off(f) > 2.6), "turned right round, and Smooth and fix leaves them so: " + [2, 7, 12].map(f => off(f).toFixed(2)));
+          await open2(); await pick("part"); eq([q("#scMvChoose [data-round-part]").offsetParent !== null, q("[data-round-from]").value, q("[data-round-to]").value], [true, "0.0", "0.9"], "a part of it: from where the preview is to the end");
+          await pick(""); eq(q("#scMvChoose [data-round-part]").offsetParent, null, "and put away again");
+          const back = await used(); eq([2, 7, 12].map(f => back.turn[f]), [2, 7, 12].map(f => plain.turn[f]), "No puts them back as they were");
+        }
         // (28 Dec) knees well forward all the way through: it can't tell a slouching sitter from a squatter, so it says how to put it right, until told
         tracks.forEach(t => { t.helper = false; }); const legs = list.map(p => p.w.slice(25).map(v => [...v]));
         list.forEach(p => { [[0.1, 0.05, -0.4], [-0.1, 0.05, -0.4], [0.1, 0.45, -0.3], [-0.1, 0.45, -0.3], [0.1, 0.49, -0.26], [-0.1, 0.49, -0.26], [0.11, 0.5, -0.45], [-0.11, 0.5, -0.45]].forEach((v, k) => { p.w[25 + k] = [...v, 1]; }); });
@@ -566,7 +581,7 @@
         const choose = async () => { const dt = new DataTransfer(); dt.items.add(film); q("#scMvFileIn").files = dt.files; q("#scMvFileIn").dispatchEvent(new Event("change")); await until(() => q("#scMvFind").offsetParent && !q("#scMvFind").disabled && !q("#scMvFind").hidden, "the video open", 15000);
           const here = q('input[name="scMvHow"][value="page"]'); if (here && !here.checked) here.click(); };   // (never the capture helper, where this PC has one)
         {   // (2055) a file that isn't a video at all isn't called an HEVC one from a phone
-          const dt = new DataTransfer(); dt.items.add(new File(["only some words"], "notes.mp4", {type: "video/mp4"})); q("#scMvFileIn").files = dt.files; q("#scMvFileIn").dispatchEvent(new Event("change"));
+          const dt = new DataTransfer(); dt.items.add(new File(["Good words, but only words"], "notes.mp4", {type: "video/mp4"})); q("#scMvFileIn").files = dt.files; q("#scMvFileIn").dispatchEvent(new Event("change"));
           await until(() => /isn't a video file\. Choose an MP4, MOV or WebM\./.test(q("#scMvSet").textContent), "said plainly", 10000);
           ok(!q("#scMvConvert"), "and no offer to convert it");
         }

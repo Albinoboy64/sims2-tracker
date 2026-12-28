@@ -979,6 +979,35 @@
   // the light, blurred, bowed or under a cap isn't found either, and in six parts of two freely licensed dances every
   // stretch it turned was facing the camera. Asking for hair where the face would be didn't cure it (a dark or bowed face
   // reads as hair): studio/README.md, 1812.
+  const otherWay = p => ({...p, w: p.w.map((_, i) => { const q = p.w[MIRROR_PT[i]]; return [q[0], q[1], -q[2], q[3]]; }), img: p.img?.map((_, i) => p.img[MIRROR_PT[i]]) ?? null, turned: true});
+  // (1812) "Turn them round", the player's own word for it: frames a to b of a copy of the track the other way about, with the hands
+  // already found there (d, detailPass's) given to the other side. The reading often turns about by itself for some frames, so each shot
+  // is first split into its two ways (the split a body could really move through), and the way most of it is read is the one turned:
+  // the rest is the right way already. An end put within 0.6 s of where the reading turned about is moved there.
+  function turnRound(tr, d = null, a = 0, b = Infinity) {
+    const n = tr.f.length, way = tr.f.map(p => p?.w?.length >= 33 ? M.bodyFrame(p.w).heading : null), as = tr.f.map((p, f) => way[f] === null ? null : [way[f], M.bodyFrame(otherWay(p).w).heading]);
+    const split = (from, to) => {   // (each frame's way, 0 or 1, by the least turning; changing way costs 0.8 rad)
+      const all = []; for (let f = from; f < to; f++) if (as[f]) all.push(f);
+      // (only by frames that two of the three either side of them agree with: an odd one, side on, can lead from one way to the other)
+      const agree = all.filter((f, k) => all.slice(Math.max(0, k - 3), k + 4).filter(g => g !== f && Math.abs(M.wrap(way[g] - way[f])) < 0.8).length >= 2), at = agree.length ? agree : all;
+      const back = []; let cost = [0, 0];
+      at.forEach((f, k) => { if (!k) return; const step = [0, 1].map(s => [0, 1].map(p => cost[p] + Math.abs(M.wrap(as[f][s] - as[at[k - 1]][p])) + (s === p ? 0 : 0.8))); back[k] = step.map(([x, y]) => +(y < x)); cost = step.map(c => Math.min(...c)); });
+      const out = new Map(); let s = +(cost[1] < cost[0]);
+      for (let k = at.length - 1; k >= 0; k--) { out.set(at[k], s); if (k) s = back[k][s]; }
+      let q = 0;   // (the odd ones: whichever way is nearer the frame beside them)
+      return all.map(f => { while (q < at.length - 1 && at[q + 1] <= f) q++; const g = at[q], by = as[g][out.get(g)]; return [f, out.get(f) ?? +(Math.abs(M.wrap(as[f][1] - by)) < Math.abs(M.wrap(as[f][0] - by)))]; });
+    };
+    const cuts = [0, ...[...(tr.cuts || [])].filter(c => c > 0 && c < n).sort((x, y) => x - y), n], ways = new Map(cuts.slice(1).flatMap((c, k) => split(cuts[k], c)));
+    const turns = cuts.slice(); { let run = 0, was = null; for (const [f, s] of ways) { if (was !== null && s !== ways.get(was)) { if (run >= 8) turns.push(f); run = 0; } run++; was = f; } }
+    const near = f => turns.filter(x => Math.abs(x - f) <= 9).sort((x, y) => Math.abs(x - f) - Math.abs(y - f))[0] ?? f;
+    const a1 = a <= 0 ? 0 : near(a), b1 = b >= n - 1 ? n : near(b + 1);   // (b1: the first frame after it)
+    [a, b] = b1 - a1 > MOTION_FPS ? [a1, b1] : [Math.max(0, a), Math.min(n, b + 1)];
+    const turn = new Set();
+    cuts.slice(1).forEach((c, k) => { const own = [...ways].filter(([f]) => f >= Math.max(a, cuts[k]) && f < Math.min(b, c)), most = +(2 * own.filter(x => x[1]).length > own.length); for (const [f, s] of own) if (s === most) turn.add(f); });
+    const other = r => r && {...r, ...Object.fromEntries(["", "Seen", "Palm"].flatMap(k => [["l" + k, r["r" + k]], ["r" + k, r["l" + k]]]).filter(([, v]) => v !== undefined))};
+    return {a, b, track: {...tr, f: tr.f.map((p, f) => turn.has(f) ? otherWay(p) : p), hands: tr.hands?.map((h, f) => turn.has(f) && h ? {...h, l: h.r, r: h.l} : h)},
+            detail: d && Object.assign(d.map((r, f) => turn.has(f) ? other(r) : r), {handsSeen: d.handsSeen, faceSeen: d.faceSeen})};
+  }
   async function facingCheck(v, tr, from, step, job = {off: false}) {
     const n = tr.f.length, W = v.videoWidth, H = v.videoHeight, res = {looked: 0, turned: 0, stretches: 0};
     const shot = new Array(n).fill(0);
@@ -1033,7 +1062,7 @@
         for (let f = a; f <= b; f++) {
           const p = tr.f[f];
           if (!p?.w || !p.img) continue;
-          tr.f[f] = {...p, w: p.w.map((_, i) => { const q = p.w[MIRROR_PT[i]]; return [q[0], q[1], -q[2], q[3]]; }), img: p.img.map((_, i) => p.img[MIRROR_PT[i]]), turned: true};
+          tr.f[f] = otherWay(p);
           res.turned++;
         }
         res.stretches++;

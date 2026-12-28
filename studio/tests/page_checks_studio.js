@@ -930,6 +930,18 @@
         const one = {w: Array.from({length: 33}, (_, i) => [i % 2 ? -0.15 : 0.15, i < 11 ? -0.6 : i < 23 ? -0.45 : i < 25 ? 0 : 0.6, 0, 1]), img: Array.from({length: 33}, (_, i) => [i % 2 ? 0.45 : 0.55, 0.2 + i / 60, 0])};
         const other = {...one, w: one.w.map(q => [-q[0], q[1], q[2], q[3]])}, facing = p => Math.abs(K.M.wrap(K.M.bodyFrame(p.w).heading + Math.PI / 2)) < 1;
         eq([[one, other].map(facing).sort(), await K.facingCheck({videoWidth: 640, videoHeight: 360}, {f: Array(40).fill(facing(one) ? one : other)}, 0, 1 / 15)], [[false, true], {looked: 0, turned: 0, stretches: 0}], "someone facing the camera stays so when their face can't be made out (1812)");
+        // (1812) turned round by the player: left and right swapped with the depth, the hands too, a part's ends moved to where the reading itself turned, and back again
+        const tr = {f: Array.from({length: 45}, (_, f) => f < 12 || f >= 33 ? one : other), cuts: new Set(), hands: Array(45).fill({l: "L", r: "R"})}, d = Object.assign(Array.from({length: 45}, () => ({l: 1, r: 2, lSeen: true, rSeen: false})), {handsSeen: [1, 0]});
+        const whole = {...tr, f: Array(45).fill(one)}, all = K.turnRound(whole), part = K.turnRound(tr, d, 15, 30), twice = K.turnRound(all.track);
+        eq([all.track.f.some(p => facing(p) === facing(one)), JSON.stringify(twice.track.f[7].w.map(q => q.map(v => v + 0))) === JSON.stringify(one.w), all.track.hands[0]], [false, true, {l: "R", r: "L"}], "turned round all through, and back");
+        eq([part.a, part.b, new Set(part.track.f.map(facing)).size, part.detail[20], part.detail[5], part.detail.handsSeen, part.track.hands[5]], [12, 33, 1, {l: 2, r: 1, lSeen: false, rSeen: true}, {l: 1, r: 2, lSeen: true, rSeen: false}, [1, 0], {l: "L", r: "R"}], "a part of it, to where the reading turned about");
+        const flick = K.turnRound({f: Array.from({length: 45}, (_, f) => f === 9 || (f > 20 && f < 25) ? other : one), cuts: new Set()});
+        eq(new Set(flick.track.f.map(facing)).size, 1, "a few frames read the right way already stay so");
+        // (three badly read frames in a row, by way of a side view: they once swapped which half counted as the wrong one)
+        const at = deg => { const t = deg * Math.PI / 180; return {...one, w: one.w.map(([x, y, z, v]) => [x * Math.cos(t) - z * Math.sin(t), y, x * Math.sin(t) + z * Math.cos(t), v])}; };
+        const odd = K.turnRound({f: [...Array(30).fill(at(4)), at(169), at(39), at(89), at(179), ...Array(22).fill(at(6))], cuts: new Set()}).track.f;
+        eq([...odd.slice(0, 30), ...odd.slice(34)].filter(p => facing(p) === facing(one)).length, 0, "both sides of a misread moment turned round");
+        eq([one.w[25], K.turnRound({f: [one]}).track.f[0].w[26]].map(q => q.map(v => v + 0)), [one.w[25], one.w[25]], "the left knee is the right one, where it was");
       }
       eq(K.clearOnes([lights, dancer, head, clicked, waistUp]).map(t => [lights, dancer, head, clicked, waistUp].indexOf(t)), [1, 2, 3, 4], "stage lights are left out; someone found on and off, a clicked one and someone waist-up stay");
       eq([dancer.clear, head.clear, waistUp.clear, lights.clear], [0.8, 0, 1, 0], "how much of it they're clearly there for");
@@ -5615,6 +5627,7 @@
       if (!/can't read its kind/.test(full.why)) {   // (an Edge without H.264 can't say)
         eq([full.ok, full.secs], [true, 3], "a whole video, and its length");
         ok(/cut short/.test((await vm.fileInfo(new Blob([window.StudioMp4.ftyp(), made.moov, new Uint8Array(2000)]))).why), "one cut short is said to be");
+        ok(/cut short/.test((await vm.fileInfo(new Blob([window.StudioMp4.ftyp(), whole.slice(0, 9000)]))).why), "and one whose details, at the end, never came");
         if (window.MediaRecorder?.isTypeSupported(film)) {
           const cv = document.createElement("canvas"), g = cv.getContext("2d"), rec = new MediaRecorder(cv.captureStream(20), {mimeType: film}), got = []; cv.width = 320; cv.height = 240;
           rec.ondataavailable = e => got.push(e.data); const ended = new Promise(r => { rec.onstop = r; }); g.fillRect(0, 0, 320, 240); rec.start();

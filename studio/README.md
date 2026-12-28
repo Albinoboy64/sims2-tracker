@@ -40,6 +40,9 @@ Create parts) fill the window.
     **Hugs** end 0.6 m apart in their own step of Undo (1579). **Keyboard**: ContextMenu and Shift+F10 on the picture (1574).
   - **Turned over** (1531): a jump needs one step of over 75 degrees in a fifteenth of a second as well, so a kicked handstand or flip that is passed through stays.
   - **The copy box** keeps who copies whom and who sits (`MV.chosen`), matched by where people are in the picture (`sameOnes`), so numbering may change (1535, 1576).
+  - **Turn them round** in the preview, person by person (`turnRound` in `game_style.js`): No, All the way through, For part of it (from and to, in seconds). For someone read back to front, which can't be told from
+    the points themselves (1812). Depth is reversed and left and right swapped, hands too, before the movement is made, so knees and elbows bend the right way and Smooth and fix has nothing to turn back. The reading often
+    turns about by itself for some frames, so each shot is split into its two ways first and only the way most of it is read is turned. Kept with who copies whom, for the same clip.
   - **Photo Sims**: a photo let go of leaves the disk unless anything else names it (`_drop_pictures`, 1580); photos still loading count towards the five (1514); elders' grey hair (1578, `greyer`).
   - **Make for the game**: a one-colour outfit is split at the waist (1575); a piece alone says Upper, Lower part or All over (1582); eyeshadows in the game's older catalogue form are read (1581);
     a lipstick or eyeshadow is named by its colour until the player names it (`madeName`, 1580).
@@ -1333,7 +1336,10 @@ Create parts) fill the window.
   Tried first: asking the part finder for hair where the face would be. It left those six alone too, but on Pexels
   clips kept only for checking it still turned the worst two (a face against the light, or bowed, reads as hair).
   What's lost: a back the pose model takes for a front is no longer put right (0.59's own example, the Pexels man
-  walking away; a bald head from behind reads as face skin, so hair couldn't save him either).
+  walking away; a bald head from behind reads as face skin, so hair couldn't save him either). The player puts those
+  right with Turn them round. Three clips from behind, frames the right way round before and with it: the man walking
+  away 0 and all 39, one sitting against the light 22 and all 181, a dancer 31 and 144 of 181 (turned from 4 s on; the
+  rest is side on). Three odd frames, by way of a side view, once swapped which half was turned: so odd ones don't count.
 - **0.59** (the merged plan's tracking step 2): **which way they face, and how far they lean.** The pose model sometimes
   believes someone faces the camera while their back is to it: its depth and its left and right are then both the
   wrong way round, and the Sim faced the camera with its knees bending backwards. Its own points can't tell, so
