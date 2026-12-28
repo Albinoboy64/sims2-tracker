@@ -475,9 +475,10 @@
   // the frames of a video clip, read in order (WebCodecs and mp4box.js): frame(t) answers the frame shown at t
   // the decoder's settings for a file's video track, and how far the file says to turn its picture (a phone held
   // upright saves its picture on its side with a turn of 90 in the track's matrix; players turn it back)
-  function trackConfig(buf, file, tr) {   // (buf: the bytes the file was read from)
+  function trackConfig(MP4Box, file, tr) {
     const trak = file.getTrackById(tr.id), entry = trak?.mdia?.minf?.stbl?.stsd?.entries?.[0], bx = entry && (entry.avcC || entry.hvcC || entry.vpcC || entry.av1C);
-    const description = bx && K().boxBytes(buf, bx);
+    let description;
+    if (bx) { const DS = window.DataStream || MP4Box.DataStream, ds = new DS(undefined, 0, DS.BIG_ENDIAN); bx.write(ds); description = new Uint8Array(ds.buffer, 8); }
     const config = {codec: tr.codec, codedWidth: tr.video.width, codedHeight: tr.video.height, ...(description ? {description} : {})};
     const m = trak?.tkhd?.matrix || tr.matrix || [65536, 0, 0, 0, 65536, 0];
     const turn = ((Math.round(Math.atan2(m[1], m[0]) * 180 / Math.PI / 90) * 90) % 360 + 360) % 360;
@@ -486,7 +487,7 @@
   // (1.07) a video file from the PC, read without loading it whole: only its ftyp and moov boxes (where MP4 and MOV
   // files keep their track details) go to mp4box. Answers {secs, sound, turn, w, h, ok, why}
   async function fileInfo(blob) {
-    const file = await K().mp4File();
+    const MP4Box = await K().mp4box(), file = MP4Box.createFile();
     let info = null, bad = false, at = 0, boxes = 0;
     file.onReady = i => { info = i; }; file.onError = () => { bad = true; };
     // (mp4box reads boxes in order, and the moov often comes after the video data, so the two are joined into one
@@ -506,12 +507,11 @@
       }
       at += size;
     }
-    const buf = await new Blob(parts).arrayBuffer();
-    if (parts.length) { buf.fileStart = 0; file.appendBuffer(buf); }
+    if (parts.length) { const b = await new Blob(parts).arrayBuffer(); b.fileStart = 0; file.appendBuffer(b); }
     file.flush();
     const tr = info?.videoTracks?.[0];
     if (bad || !tr) return {ok: false, why: "no video could be found in it"};
-    const {config, turn} = trackConfig(buf, file, tr);
+    const {config, turn} = trackConfig(MP4Box, file, tr);
     let can = false;
     try { can = (await VideoDecoder.isConfigSupported(config)).supported; } catch {}
     if (!can) return {ok: false, why: `this window can't read its kind of video (${String(tr.codec).split(".")[0]}); saved as H.264 it would work`};
@@ -540,13 +540,13 @@
   // several clips was read whole again for each)
   async function videoSource(url) {
     const buf = await (await apiRaw(url)).arrayBuffer();   // (D14: a refusal is an error, not a damaged video)
-    const file = await K().mp4File();
+    const MP4Box = await K().mp4box(), file = MP4Box.createFile();
     let info = null, bad = false;
     file.onReady = i => { info = i; }; file.onError = () => { bad = true; };
     buf.fileStart = 0; file.appendBuffer(buf); file.flush();
     const tr = info?.videoTracks?.[0];
     if (bad || !tr) throw new Error("a clip's video couldn't be read");
-    const {config, turn} = trackConfig(buf, file, tr);
+    const {config, turn} = trackConfig(MP4Box, file, tr);
     if (!(await VideoDecoder.isConfigSupported(config)).supported) throw new Error("this window can't read a clip's video");
     const trak = file.getTrackById(tr.id), shift = (trak?.edts?.elst?.entries || []).find(e => e.media_time >= 0)?.media_time || 0;
     const samples = [];
