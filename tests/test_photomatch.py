@@ -462,7 +462,8 @@ class ColourReading(unittest.TestCase):
         # been run on the labelled photos and its figures are no worse)
         self.assertEqual(hashlib.sha256(json.dumps({k: rule[k] for k in ("skin", "hair", "drawn")}, sort_keys=True).encode()).hexdigest(), "eff81251e611235ce268e1034e7390afd345a7bd9f08c5e58fb58821a5e61303")
         self.assertIn("const PHOTO_LOOK = true;", js)
-        self.assertRegex(js, r"tone = whole\.tone;\s+if \(!opts\.ref\) \{\s+grey = whole\.grey;", "a clicked white or grey keeps its say over the hair")
+        self.assertRegex(js, r"tone = whole\.tone;\s+if \(!opts\.ref\) \{\s+(?://[^\n]*\s+)*grey = whole\.grey \|\| ", "a clicked white or grey keeps its say over the hair")
+        self.assertIn('grey = whole.grey || opts.age === "Elder" && hair === "blond" && whole.greyer;', js, "(1578) blond read as grey on the closer score for elders only")
         guess = js[js.index("async function wholeGuess("):]
         self.assertLess(guess.index("return {drawn: true}"), guess.index("score(rule.skin"), "a picture of a Sim is left to the pixels")
         self.assertIn('hair !== "red" && !(hair === "blond" && whole.light)', js, "red and clear blond stay the pixels'")
