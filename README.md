@@ -745,7 +745,7 @@ sent anywhere.
   game does, with teens on their own skeleton and standing up straight. If the graphics card is reset (a driver
   update, say), or the browser drops a 3D picture because too many are open at once, the picture comes back on its
   own.
-  **Face animation** (in the bigger view) plays one of the game's own face
+  **Face animation** (in Babies' bigger view, and under More in Faces) plays one of the game's own face
   animations over and over: natural blinking and swallowing, happy, sad, a laugh,
   a wink, anger and more. A Sim's face moves with a body animation too, as in the
   game. **Faces** (key F, in the side bar's Studio group, or **See in 3D** on a Sim's page) shows any
@@ -1178,7 +1178,8 @@ opens in its own colour; **Each part on its own** gives a top, bottom and shoes 
 eight colours used, **Back to the game's colour** and **Hold to compare**.
 Names and descriptions keep their accents in the game ("Nan's café"); letters it can't show, such as Greek or Chinese, are left
 out, and the window says so.
-**You've made** shows a picture of each thing, with **Change it again…** and Undo.
+**You've made** shows a picture of each thing, with **Change it again…** and Undo. If you took the old one out after changing it,
+Undo of the new one offers the old one back.
 **Check only** and **Put in the game** are at the top; pattern, your own picture
 and painting by hand are under **More**, where **Place it by hand** lets you drag
 a picture into place and size it with the mouse wheel (or press **Fit** or
@@ -1269,7 +1270,7 @@ draws the Scene clips), and the top bar says when the video is kept. **Make a
 music video…** (in File, or Add's Music videos) opens Scene's music video maker,
 which says up front who dances, where, and how the camera follows the song; a
 music video keeps the scene it was made in, so Carry on can open it again. Scene's
-button for it is **Dance from a video**; **Make it loop** trims a copied movement so its end meets its start, **Add it to a
+button for it is **Dance from a video**; **Make it loop** trims a copied movement so its end meets its start (one that starts later than a song or its lights has to start with them first), **Add it to a
 video** puts a finished music video at the end of one of your videos, and Scene records clips (**Record a
 clip**). Videos are kept in the tracker's data folder, never in the game, and show
 on the pages of the Sims in them (Remove takes one off a Sim's page, with Undo).

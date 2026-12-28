@@ -7,7 +7,22 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.90 (28 Dec 2026).
+
+- Search: the list shows over Today and a Sim's page again, and Enter opens the first thing listed when no Sim matches.
+- Heirs: a Sim who has died or left can be marked as heir again, and "Make heir instead" changes who it is.
+- Legacy family: the link in the tree opens it, and following a second family no longer asks.
+- A tracker kept in the game's own folder starts again, and says why it's best moved. 8.89 closed without a word.
+- Faces: the game's face animations are back, under More.
+- Make for the game: Streaks, Ombré and Tips are back for make-up, eyes, skin tones, pets and walls.
+- Make for the game: after Change it again, undoing the new one offers the old one back.
+- Scene: things can be held with their arms as you've posed them, and letting go puts the arms back.
+- Scene: Sims on a seat no longer get up inside it for a move, a copied dance or a hug. A taken seat says so.
+- Scene: a Sim sent to a seat in another room is shown there. A phone stays at their ear in See them move.
+- Scene: "Make it loop" says when a movement already loops, and what else on the timeline it leaves out.
+- Lot maker: which big houses are refused goes by what was tried in the game, and the message says what to take out. A big house with a gabled roof needs Hipped.
+- Photo Sims: a bottom found for them still gives way to a full outfit after they're saved.
+- Scene, since 8.89: Look is called Camera, Looks is called Clothes, and a Sim dragged near a seat sits (hold Alt to leave them standing).
+- Going back to 8.88 or earlier: Skip this round stops working after "Played, move on", and scenes where a Sim holds or looks at something can't be opened there. Nothing is lost: both work again on 8.89 or later.
 
 ## Photo Sims in the game: what's left (24 and 25 Dec 2026)
 
@@ -41,6 +56,7 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
   a day, and loaded again. Three storeys weren't tried on their own. Refused until they've been tried in the game (`lotmodel.layout`):
   a big house on a foundation (1253, from 8.88) and, from the release after it, every other house whose wall pictures don't fit at 8 pixels a tile but four storeys with no more wall than
   the one tried, 960 tiles or 8 pages at 4 pixels (1291): three storeys, two storeys of many small rooms, four larger storeys. To try: one of each on the Legacy copy. The one tried had no roof.
+  A roofed one is let through when its wall pictures fit the same limit; one whose gables' ends don't is told to choose Hipped (1410). A roof hasn't been seen in the game on a house this big.
 - **Hats** (1116): snow hat, snow hat with earmuffs, fire fighter helmets and pirate hats. Each kept its own colours, only the hair changed, and elders' hair went grey.
 - **Hair and an outfit recoloured from Downloads** (1208) are listed first and worn right, the hair at elder too.
 - **Mid brown hair** is listed under Brown (1158, 1181). It looks golden beside the game's own brown, which is less than half as light: the made picture's average is the colour that was picked.
