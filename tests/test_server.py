@@ -391,7 +391,14 @@ class ServerTests(TempCase):
         self.assertEqual(self.req("POST", f"/api/notes/{hood}", {"key": "0000a001", "field": "heir", "value": "Yes"})[0], 200)
         self.assertEqual(self.req("POST", f"/api/notes/{hood}", {"key": "0000a002", "field": "heir", "value": "Yes", "off": ["0000a001"]})[0], 200)
         self.assertEqual(heirs(), {"0000a002"})
-        with mock.patch.object(self.store, "_set_note", side_effect=[None, OSError("disk full")]), self.assertRaises(OSError):
+        real, done = self.store._set_note, []
+
+        def second_fails(*a):   # (1605: the first write is a real one, so it's the saving together that puts it back)
+            if done:
+                raise OSError("disk full")
+            done.append(real(*a))
+            self.assertEqual(self.store.conn.execute("SELECT COUNT(*) FROM notes WHERE field='heir' AND hood=?", (self.home,)).fetchone()[0], 0)
+        with mock.patch.object(self.store, "_set_note", second_fails), self.assertRaises(OSError):
             self.store.set_note(self.home, "0000a001", "heir", "Yes", ["0000a002"])
         self.assertEqual(heirs(), {"0000a002"})
         for path, body in [(f"/api/notes/{hood}", {"key": "0000a001", "field": "heir", "value": "Yes", "off": ["../x"]}),

@@ -13,7 +13,7 @@ const FINDER_TABS = [
   ["Lots", "Map", () => openPanel({kind: "lots"})],
   ["Find a partner", "Relationships", () => openTool("partnerBtn"), "P", "single date marry match"],
   ["Game stability", "Downloads check", () => openTool("stabBtn"), "", "crash crashes pink soup unstable graphics memory texture"],
-  ["Copy details for help", "Help", () => openTool("helpDetBtn"), "", "support log details"],
+  ["Copy details for help", "Help", () => openTool("helpDetBtn"), "", "support log details report problem bug"],
   ["Sims' missing custom content", "Downloads check", () => openCc(undefined, "ccSims")],
   ["Saved mod lists", "Downloads check", () => openCc(undefined, "ccBackups"), "", "copies of your mod list"],
   ["Mod archive", "Downloads check", () => openCc(undefined, "ccArchive")],
@@ -344,7 +344,7 @@ $("#viewPanel").addEventListener("click", async e => {
   if (go) { const v = [...VIEW_STARTERS, ...myViews()].find(x => x.id === go.dataset.view); $("#viewMenu").open = false; if (v) viewApply(v); return; }
   if (e.target.closest("[data-view-usual]")) { $("#viewMenu").open = false; $("#showReset").click(); $("#viewMenu > summary").focus(); return; }   // (216)
   if (e.target.closest("[data-view-save]")) {
-    $("#viewMenu").open = false;
+    $("#viewMenu").open = false; $("#viewMenu > summary").focus();   // (1622: where the keyboard comes back to, saved or not)
     const name = await ask({title: "Save this view", html: "<p>Who's listed, the columns, the sort and the search are kept under this name.</p>",
       input: {label: "Name", placeholder: "Such as: Teens to marry off"}, ok: "Save view"});
     if (!name) return;
@@ -360,7 +360,7 @@ $("#viewPanel").addEventListener("click", async e => {
   if (ren) {
     const v = myViews().find(x => x.id === ren.dataset.viewRename);
     if (!v) return;
-    $("#viewMenu").open = false;
+    $("#viewMenu").open = false; $("#viewMenu > summary").focus();
     const name = await ask({title: "Rename this view", input: {label: "Name", value: v.name}, ok: "Rename"});
     if (!name) return;
     store.set("views", myViews().map(x => x.id === v.id ? {...x, name: name.slice(0, 40)} : x)); viewShow(); toast("Renamed");

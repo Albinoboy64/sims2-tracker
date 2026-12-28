@@ -695,6 +695,7 @@ function openPanel(p) {
   document.body.classList.toggle("today-page", p.kind === "today");   // (Phase 5) Today fills the main area, beside the side bar
   $("#drawer").setAttribute("aria-modal", String(p.kind !== "today" && !panelWide()));
   if (p.kind === "help") while (navStack.at(-1)?.panel?.kind === "help" && navStack.at(-1).panel.page === p.page) navStack.pop();   // (1388: "Back to Help" stood over Help after a tour)
+  while (navSame(navStack.at(-1), {panel: p})) navStack.pop();   // (1646: and "Back to Tracker's changes" over Tracker's changes, opened from Make for the game)
   navShow();
   renderPanel();
   if (p.kind === "challenge") chalBridgeCheck();

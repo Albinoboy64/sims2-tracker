@@ -3,6 +3,9 @@
   // compared with the item in the photo by SigLIP 2's picture half (Google, Apache 2.0) run here by ONNX Runtime Web, and
   // the closest shown for the player to choose from. Nothing is chosen for them: Add opens Add from Mod The Sims with
   // the page, and its checks, the gate and Undo. Measured on about 100 labelled previews (STAGE_LEDGER).
+  // (1646) a photo that couldn't be used: said until the next one is taken, whichever of the two boxes it was for
+  const photoWrong = m => toast(`Couldn't use that photo: ${m}`, true, 0, {one: "photo"});
+  const photoRight = () => { for (const t of [...$("#toast").children]) if (t.dataset.one === "photo") t.remove(); };
   const ONLINE_KINDS = {hair: "hair", clothes: "clothes", glasses: "glasses and other accessories"};
   // where each kind sits round the face box (the face points' box, x0 y0 x1 y1 as parts of its width and height)
   const ONLINE_BOX = {hair: [-0.7, -0.9, 1.7, 1.5], glasses: [-0.2, 0.05, 1.2, 0.65], clothes: [-1.1, 1.15, 2.1, 3.6]};
@@ -1114,10 +1117,11 @@
         drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer?.files?.[0]; if (f) useFile(f); });
       }
       const useFile = async f => {
-        if (f.size > 25e6) return toast("Couldn't use that photo: it's bigger than 25 MB. Try a smaller one.", true);
-        if (/\.(heic|heif)$/i.test(f.name) || /hei[cf]/i.test(f.type)) return toast("Couldn't use that photo: HEIC photos (from iPhones) can't be opened here. Save it as a JPEG and try again.", true);
+        if (f.size > 25e6) return photoWrong("it's bigger than 25 MB. Try a smaller one.");
+        if (/\.(heic|heif)$/i.test(f.name) || /hei[cf]/i.test(f.type)) return photoWrong("HEIC photos (from iPhones) can't be opened here. Save it as a JPEG and try again.");
         let bmp;
-        try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { return toast(`Couldn't use that photo: ${Studio.badPicture(f)}`, true); }
+        try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { return photoWrong(Studio.badPicture(f)); }
+        photoRight();
         const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = box.querySelector("#scPhPhoto"), src = document.createElement("canvas");
         src.width = cv.width = Math.round(bmp.width * k); src.height = cv.height = Math.round(bmp.height * k);
         src.getContext("2d").drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
@@ -1793,9 +1797,10 @@
       box.querySelector("#scPhAgainIn")?.addEventListener("change", async e => {
         const f = e.target.files[0]; e.target.value = "";
         if (!f) return;
-        if (f.size > 25e6) return toast("Couldn't use that photo: it's bigger than 25 MB. Try a smaller one.", true);
+        if (f.size > 25e6) return photoWrong("it's bigger than 25 MB. Try a smaller one.");
         let bmp;
-        try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { return toast(`Couldn't use that photo: ${Studio.badPicture(f)}`, true); }
+        try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { return photoWrong(Studio.badPicture(f)); }
+        photoRight();
         if (!box.isConnected) return bmp.close?.();
         const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = box.querySelector("#scPhPhoto"), src = document.createElement("canvas");
         src.width = cv.width = Math.round(bmp.width * k); src.height = cv.height = Math.round(bmp.height * k);

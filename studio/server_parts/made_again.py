@@ -215,6 +215,9 @@ def unmake_downloads(h, sc, body):
         if os.path.isdir(made.downloads):
             if os.path.islink(made.downloads) or os.path.isjunction(made.downloads):
                 return {"error": "Couldn't undo it: that isn't the folder the tracker made any more, so it was left alone.", "final": True}
+            st = os.stat(made.downloads)
+            if getattr(st, "st_birthtime", at) > at + 60:   # (1602: taken away by hand since, and this one made by the player)
+                return {"error": "Couldn't undo it: the Downloads folder there now isn't the one the tracker made, so it was left alone.", "final": True}
             ours = [x for x in os.listdir(made.downloads) if os.path.join(made.downloads, x) == made.folder]
             if len(os.listdir(made.downloads)) > len(ours) or ours and (not os.path.isdir(made.folder) or os.listdir(made.folder)):
                 return {"error": "Couldn't undo it: there are things in the Downloads folder. Take those out first.", "final": True}

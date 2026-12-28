@@ -788,13 +788,21 @@ async function madeUndo(route, body) {
 /* (1406, 1453, 1493) r.from: what a thing made with Change it again was changed from, when that's out of the game too (the tracker keeps
    which: made_again.py). Either can go back, or the game would be left with neither. */
 function madeUndoneToast(r, hood, it) {   // (it: {file, place, station})
-  const back = x => async () => { if (await madePutBack(hood, x) && panel?.kind === "changes") renderChangesPanel(); };
-  const mine = r?.put_back && {label: "Put it back", run: back(it)}, old = r?.from && {label: "Put the old one back", run: back({file: r.from.file, sha: r.from.sha})};
+  // (1646: after one of the two, the other is still offered)
+  const back = (x, other) => async () => { if (await madePutBack(hood, x, other && {...other, run: back(other.it)}) && panel?.kind === "changes") renderChangesPanel(); };
+  const one = r?.put_back && {label: "Put it back", it}, two = r?.from && {label: "Put the old one back", it: {file: r.from.file, sha: r.from.sha}};
+  const mine = one && {label: one.label, run: back(it, two && {...two, label: "Put the old one back too"})}, old = two && {label: two.label, run: back(two.it, one && {...one, label: "Put the new one back too"})};
   toast(old ? `Taken out of the game, and so is ${r.from.what}, which it was changed from. A copy of each is kept.` : "Taken out of the game. A copy is kept.", false, old ? 12000 : 10000,
     {one: "made", ...(mine || old ? {action: mine || old} : {}), ...(mine && old ? {other: old} : {})});
 }
 let putBackBefore = false;   // (1059: only the first says why it's slow)
-async function madePutBack(hood, it) {   // (1035: said while it's made ready, which takes a few seconds the first time)
+async function madePutBack(hood, it, also = null) {   // (1035: said while it's made ready, which takes a few seconds the first time)
+  // (1644) No Downloads folder any more (its own Undo takes it away): made again on a yes, as Put in the game does, not left to the player
+  if (!["music", "lotcatalog"].includes(it.place) && (await api(`/api/studio/made/ready.json?hood=${encodeURIComponent(hood)}`).catch(() => null))?.downloads === false) {
+    if (!await ask({title: "Put it back in the game", ok: "Put it back", html: "<p>The game has no Downloads folder, so the tracker makes one for it first.</p>"})) return false;
+    try { const got = await api("/api/studio/made/downloads", {hood}); if (got.error) throw Object.assign(new Error(got.error), {body: got}); }
+    catch (err) { toast(couldnt("make the Downloads folder", err), true, 0, {one: "made", of: it.file}); return false; }
+  }
   const wait = setTimeout(() => toast(putBackBefore ? "Putting it back." : "Putting it back. The first time after the tracker starts takes a few seconds.", false, 0, {keep: true, one: "made"}), 600);
   try {
     const r = await api("/api/studio/made/putback", {hood, file: it.file, ...(it.place ? {place: it.place} : {}), ...(it.station ? {station: it.station} : {}), ...(it.sha ? {sha: it.sha} : {})});
@@ -802,7 +810,7 @@ async function madePutBack(hood, it) {   // (1035: said while it's made ready, w
     putBackBefore = true;
     dispatchEvent(new Event("made-put-back"));   // (You've made reads its list again)
     for (const el of [...$("#toast").children]) if (el.dataset.one === "made" && el.dataset.of === it.file) el.remove();   // (1181: that it couldn't be, said before)
-    toast(it.place === "lotcatalog" ? `${r.what || "The lot"} is back in the lot bin` : `Put back as “${r.file.replace(/\.(package|mp3|wav)$/i, "")}”`, false, 0, {one: "made"});
+    toast(it.place === "lotcatalog" ? `${r.what || "The lot"} is back in the lot bin` : `Put back as “${r.file.replace(/\.(package|mp3|wav)$/i, "")}”`, false, also ? 12000 : 0, {one: "made", ...(also ? {action: also} : {})});
     return true;
   } catch (err) { toast(couldnt("put it back", err).replace(/^Couldn.t put it back/, () => `Couldn't put “${it.file.replace(/\.(package|mp3|wav)$/i, "")}” back`), true, 0, {one: "made", of: it.file}); return false; }   // (1113: each file's own error stays)
   finally { clearTimeout(wait); }

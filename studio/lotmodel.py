@@ -246,7 +246,7 @@ def layout(sight):
         if alike and pages <= PAGES_TRIED and not any(c.get("end") for c in cells):
             return cells
         if alike and bare:   # (1410: its walls are fine)
-            raise Untried("its roofs have upright ends, which hasn't been tried in the game yet on a house with this much wall", "Choose Hipped for the roofs, or take some off")
+            raise Untried("its roofs have upright sides or ends, which haven't been tried in the game yet on a house with this much wall", "Choose Hipped for the roofs, or take some off")
     raise Untried("it has too many walls. A house like this hasn't been tried in the game yet", "Take some walls out")
 
 

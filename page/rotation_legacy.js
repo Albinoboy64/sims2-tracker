@@ -909,7 +909,16 @@ document.addEventListener("click", e => {
 async function setFounder(guid, undoing, follow = false) {   // (1386) follow: a family being followed already, switched to in one press
   const was = data.prefs?.legacy_founder || null;
   if ((guid || null) === was) return;
-  const redraw = () => { if (panel?.kind === "challenge") renderPanel(); };
+  const redraw = () => {
+    if (panel?.kind !== "challenge") return;
+    renderPanel();
+    setTimeout(() => {   // (1622: the button pressed is drawn again, and the keyboard was on nothing)
+      if (panel?.kind !== "challenge" || ![null, document.body].includes(document.activeElement)) return;
+      const to = $(`#dBody [data-chal-founder="${guid}"]`) || $("#legacyPick") || $("#dName");
+      if (to?.id === "dName") to.tabIndex = -1;
+      to?.focus({preventScroll: true});
+    }, 0);
+  };
   const s = guid && simsByGuid().get(guid);
   if (!undoing && !follow && s && !await sure(`Make ${fullName(s)} the founder?`, "Generation and Role are worked out from them for their whole family. You can undo this straight away.", "Make them the founder")) return redraw();
   try {

@@ -207,6 +207,11 @@ class DownloadsFolder(helpers.TempCase):
             self.assertIn("no record", studio.unmake_downloads(h, None, {"hood": "x"})["error"])
             self.assertEqual(studio.make_downloads(h, None, {"hood": "x"}), {"ok": True})   # (and made again)
             self.assertEqual(line(), [("Downloads folder made", True, False)])
+            # (1602) taken away by hand, and another made there by the player: not the tracker's to take away
+            key = next(iter(kept))
+            kept[key] -= 3600
+            self.assertIn("isn't the one the tracker made", studio.unmake_downloads(h, None, {"hood": "x"})["error"])
+            self.assertTrue(os.path.isdir(place))
             os.rmdir(place)
             self.assertEqual(line(), [])   # (taken away by hand since)
         with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, self.tmp, mock.Mock(downloads=os.path.join(self.tmp, "Other", "Downloads")))):

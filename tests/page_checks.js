@@ -2260,6 +2260,19 @@
       for (const t of ["tin", "ing", "ack", "ett", "ela", "son", "and", "the", "for"]) eq(await tools(t), [], `nothing for "${t}"`);
       ok((await tools("hel")).every(l => /\bhel/i.test(l)), "only what's called Help: " + await tools("hel"));
       for (const t of ["crash", "dark", "theme", "trial", "died", "settings dark"]) ok((await tools(t)).length, `"${t}" finds something`);
+      // (1624) an apostrophe or "&" left out, and Report a problem where only Copy details is offered
+      for (const [t, l] of [["whats new", "What's new in the tracker"], ["what's new", "What's new in the tracker"], ["versions and backups", "Versions & backups"], ["careers and", "Careers & Iconic Sims"], ["report", "Copy details for help"]])
+        ok(finderItems(t).some(x => x.label === l && x.rank < 4), `"${t}" doesn't find ${l}`);
+      eq(snipAt("x ".repeat(60) + "she doesn’t like peas", ["doesnt"]).includes("doesn’t like"), true, "a long note cut to where it is");
+      // (1621) the list is clear of the buttons over the table, whatever the room; over a page it's under the box
+      const bar = () => qa(".tablebar .btn, .tablebar .chip-btn").filter(b => !b.closest(".menu-panel") && b.offsetWidth), lap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const L = q("#qList"), padded = q(".tablebar").style.paddingLeft;
+      try {
+        for (const pad of ["", Math.round(innerWidth * 0.6) + "px"]) {
+          q(".tablebar").style.paddingLeft = pad; await type("backup"); const r = L.getBoundingClientRect();
+          ok(!L.hidden && bar().length > 2 && bar().every(b => !lap(b.getBoundingClientRect(), r)) && r.right <= innerWidth, "over a button, or off the window: " + JSON.stringify([pad, r]));
+        }
+      } finally { q(".tablebar").style.paddingLeft = padded; }
       // (1383) no Sim has it: Enter opens the first thing listed; (1341) the list is over whatever's open below it, a page or a side panel
       await type(""); await until(() => tableHasSims(), "everyone listed");
       await type("backup"); ok(tableHasSims() && searchTimer, "typed fast: the table hasn't been searched yet (1432)"); key("Enter", box); await until(() => panel?.kind === "versions", "Enter opens the first listed");
@@ -6193,6 +6206,9 @@
           btn.click();
           const still = () => qa("#toast .toast").filter(t => /still follows/.test(t.dataset.msg)).length;
           await until(still, "Legacy family still follows the first"); await setFounder(two[1].guid, false, true); eq(still(), 0, "Follow this one stays up after it's followed");
+          // (1622) the page is drawn again, and the keyboard isn't left on nothing
+          openPanel({kind: "challenge", tab: "legacy"}); await sleep(120); document.activeElement.blur(); await setFounder(two[0].guid, false, true); await sleep(30);
+          ok(q("#drawer").contains(document.activeElement), "the keyboard after Follow is on " + document.activeElement?.tagName);
         } finally { data.prefs = prefs; }
         window.api = real;
         // A16: the table's button and the form reached from Challenges
@@ -6206,9 +6222,9 @@
 
     await check("1406, 1453, 1493: undoing a changed thing whose original is out too offers either back; 1330: a tracker in the game's folder says so once", async () => {
       const real = window.api, sent = [], told = store.get("inGameTold", ""), was = UPD, acts = () => qa('#toast .toast[data-one="made"] .toast-act').map(b => b.textContent);
-      let heard = 0; const hear = () => heard++;
+      let heard = 0, none = false, folder = 0; const hear = () => heard++;
       addEventListener("made-put-back", hear);
-      window.api = async (p, b) => { if (p === "/api/update" && !b) return {in_game_folder: "C:\\Games\\The Sims 2"}; if (p === "/api/studio/made/putback") { sent.push(b); return {ok: true, file: b.file}; } return real(p, b); };
+      window.api = async (p, b) => { if (p.startsWith("/api/studio/made/ready.json")) return {downloads: !none}; if (p === "/api/studio/made/downloads") { folder++; return {ok: true}; } if (p === "/api/update" && !b) return {in_game_folder: "C:\\Games\\The Sims 2"}; if (p === "/api/studio/made/putback") { sent.push(b); return {ok: true, file: b.file}; } return real(p, b); };
       try {
         const from = {file: "Old.package", sha: "ab", what: "the furniture colour “Old”"};
         madeUndoneToast({ok: true, put_back: true, from}, current, {file: "New.package"});
@@ -6216,6 +6232,14 @@
         ok(/and so is the furniture colour “Old”, which it was changed from/.test(q("#toast").textContent), q("#toast").textContent);
         qa("#toast .toast-act")[1].click(); await until(() => sent.length === 1 && heard === 1, "the old one asked for");
         eq([sent[0].file, sent[0].sha], ["Old.package", "ab"], "by its own name and bytes");
+        await until(() => acts().length === 1, "the other is still offered (1646)"); eq(acts(), ["Put the new one back too"]);
+        qa("#toast .toast-act")[0].click(); await until(() => sent.length === 2 && !acts().length, "and goes back too"); eq(sent[1].file, "New.package");
+        // (1644) no Downloads folder: asked, made, then put back; nothing done on a no
+        none = true; const go = madePutBack(current, {file: "New.package"}); await until(() => q("#ask").open, "asked"); ok(/makes one for it first/.test(q("#ask").textContent), q("#ask").textContent);
+        q("#askNo").click(); eq([await go, sent.length, folder], [false, 2, 0], "a no");
+        const again = madePutBack(current, {file: "New.package"}); await until(() => q("#ask").open, "asked again"); q("#askOk").click(); eq([await again, sent.length, folder], [true, 3, 1], "a yes");
+        // (1646) opened from Make for the game after itself: no way "back" to the page it is
+        openPanel({kind: "changes"}); navStack = [{panel: {kind: "changes", changes: []}}]; closePanel(true); navStack = [{panel: {kind: "changes", changes: []}}]; openPanel({kind: "changes"}); eq(navStack.length, 0, "Back to Tracker's changes, over itself"); closePanel(true);
         madeUndoneToast({ok: true, put_back: true}, current, {file: "New.package"}); eq(acts(), ["Put it back"], "the new one alone when the old is in the game");
         madeUndoneToast({ok: true, put_back: false}, current, {file: "New.package"}); eq(acts(), [], "nothing when no copy is kept");
         store.set("inGameTold", ""); await loadUpdate();

@@ -2,12 +2,12 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
-  ["8.93", ["Search: Enter uses all you've typed, however fast. It used to go by the first letters.",
+  ["8.93", ["Search: Enter uses all you've typed, however fast. Pressed quickly, it used to open nothing.",
             "Search: Esc closes the list, Esc again empties the box and lists everyone. The table used to stay on the last search. A page behind it closes with the next Esc.",
             "Search: \"son\" and \"and\" no longer bring up tools that only have them in words you can't see.",
             "Keyboard: a setting opened from a search has the keyboard, and marking an heir in the family tree gives it back.",
             "What's new after a long gap: the main changes come first, and each version opens on its own under them.",
-            "Heirs: changing a generation's heir is one change, so both can't be left marked.",
+            "Heirs: changing a generation's heir is one change, so it can't be left with none.",
             "Faces: two of the game's held expressions are named as such, Surprised and Disgusted.",
             "Make for the game: after Change it again, undoing either one offers both back, whichever you took out first.",
             "Tracker's changes: a Downloads folder the tracker made has an Undo, while it's still empty.",

@@ -25,6 +25,15 @@ Everything before these went out in 8.91 to 8.93 (28 Dec 2026).
 - "Make for the game: a lipstick or eyeshadow starts off named by its new colour, not the one it was made from."
 - "Make for the game: a green or purple eyeshadow's square in Create-a-Sim is now green or purple, and an outfit in one colour is split into its top and bottom."
 - "Heirs: marking one takes the place of a brother or sister's mark in any family, not only the legacy family you follow."
+- "Scene: a guitar, phone, book or other held thing no longer disappears after a long time in Studio."
+- "Scene: furniture added for a Sim keeps out of walls and other furniture, even with nobody near. If they move a metre or more to fit, it says so."
+- "Search: what it finds no longer covers Views, Who's listed and Columns."
+- "Search: \"whats new\" without the apostrophe, \"versions and backups\" with \"and\" for &, and \"report\" find what you'd expect."
+- "Keyboard: after Follow or Make founder in Legacy family, or saving a view, Tab carries on from where you were."
+- "Faces: Surprised, held keeps still, like the other held faces."
+- "Tracker's changes: Put it back makes the game's Downloads folder first if it's gone. Undoing something you changed offers the second one back after the first."
+- "Lot maker: a big house refused since 8.93 can't be put back after Undo either, even one made in 8.92. The message says why."
+- "Photo Sims: \"Couldn't use that photo\" goes once another photo works."
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
@@ -86,7 +95,7 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
   a day, and loaded again. Three storeys weren't tried on their own. Refused until they've been tried in the game (`lotmodel.layout`):
   a big house on a foundation (1253, from 8.88) and, from the release after it, every other house whose wall pictures don't fit at 8 pixels a tile but four storeys with no more wall than
   the one tried, 960 tiles or 8 pages at 4 pixels (1291): three storeys, two storeys of many small rooms, four larger storeys. To try: one of each on the Legacy copy. The one tried had no roof; a hipped one was tried on 28 Dec.
-  A roofed one is let through when its wall pictures fit the same limit; one with upright ends (gables) is told to choose Hipped (1410, 1452), and four storeys must have near enough the same walls (1452). One hipped roof was seen in the game on 28 Dec; gables haven't been.
+  A roofed one is let through when its wall pictures fit the same limit; one with upright ends (gables) is told to choose Hipped (1410, 1452; 1645: "upright sides or ends", as a hipped shed has an upright side), and four storeys must have near enough the same walls (1452). One hipped roof was seen in the game on 28 Dec; gables haven't been.
 - **Hats** (1116): snow hat, snow hat with earmuffs, fire fighter helmets and pirate hats. Each kept its own colours, only the hair changed, and elders' hair went grey.
 - **Hair and an outfit recoloured from Downloads** (1208) are listed first and worn right, the hair at elder too.
 - **Mid brown hair** is listed under Brown (1158, 1181). It looks golden beside the game's own brown, which is less than half as light: the made picture's average is the colour that was picked.

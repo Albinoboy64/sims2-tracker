@@ -1,6 +1,7 @@
 /* ================= finding Sims (master plan, stage 7) ================= */
-/* (209) Text as it's searched: small letters, accents off, one space between words. "café" and "Cafe" are the same. */
-function foldText(t) { return String(t ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim(); }
+/* (209) Text as it's searched: small letters, accents off, one space between words. "café" and "Cafe" are the same, and
+   (1624) so are "what's" and "whats", "&" and "and". */
+function foldText(t) { return String(t ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’‘]/g, "").replace(/&/g, "and").replace(/\s+/g, " ").trim(); }
 /* A search is its words, in any order; "words in quotes" stay together. */
 function searchWords(q) { return [...foldText(q).matchAll(/"([^"]+)"|[^\s"]+/g)].map(m => (m[1] || m[0]).trim()).filter(Boolean); }
 function hitsAll(folded, words) { return words.every(w => folded.includes(w)); }
@@ -23,7 +24,8 @@ function simFinds(s, words) {
 function snipAt(text, words) {
   const t = String(text).replace(/\s+/g, " ").trim();
   if (t.length <= 60) return t;
-  const at = Math.max(0, t.toLowerCase().indexOf(words.find(w => t.toLowerCase().includes(w)) || words[0]) - 20), end = at + 60;
+  const spot = w => t.toLowerCase().search(new RegExp([...w].map(c => c.replace(/[^\p{L}\p{N}\s]/u, "\\$&")).join("['’‘]?"), "u"));   // (as foldText has it: "dont" for don't)
+  const at = Math.max(0, Math.max(...words.map(spot)) - 20), end = at + 60;
   return (at ? "…" : "") + t.slice(at, end).trim() + (end < t.length ? "…" : "");
 }
 /* (237) Two households, or two Sims, with the same name are told apart: by the lot, and by household and life stage. */
@@ -115,6 +117,20 @@ function qListDraw() {
   if (qAt >= 0) box.setAttribute("aria-activedescendant", "qo" + qAt); else box.removeAttribute("aria-activedescendant");
   setHtml(list, list.hidden ? "" : qFound.map((x, i) => `<li role="option" id="qo${i}" class="finder-item" data-i="${i}" aria-selected="${i === qAt}"><span class="fi-label">${esc(x.label)}</span><span class="fi-where">${esc(x.where || "")}</span></li>`).join("")
     || `<li class="finder-none" role="presentation">Nothing found. Try part of a name.</li>`);
+  qListPlace(seen && !list.hidden);
+}
+/* (1621) Over the table, it lay on Views, Who's listed and Columns, and a click on one of those opened what was found. So it goes
+   beside the last of them, or under them where there isn't the width. */
+function qListPlace(clear) {
+  const list = $("#qList"), wrap = $("#q").getBoundingClientRect();
+  Object.assign(list.style, {left: "", top: "", width: ""});
+  const btns = clear ? [...document.querySelectorAll(".tablebar .btn, .tablebar .chip-btn")].filter(b => !b.closest(".menu-panel") && b.offsetWidth).map(b => b.getBoundingClientRect()) : [];
+  if (!btns.length) return;
+  const r = list.getBoundingClientRect(), right = Math.max(...btns.map(b => b.right)) + 12, low = Math.max(...btns.map(b => b.bottom)) + 6;
+  if (low <= r.top) return;   // (scrolled away)
+  const room = Math.min(innerWidth - 16, $("#tablebox").getBoundingClientRect().right) - Math.max(right, r.left);   // (not over a side panel)
+  if (room >= 300) Object.assign(list.style, {left: Math.round(Math.max(right, r.left) - r.left) + "px", width: Math.round(Math.min(room, Math.max(wrap.width, 460))) + "px"});
+  else list.style.top = Math.round(low - r.top + list.offsetTop) + "px";
 }
 /* (1432) The table has just been searched: what's listed over it goes by whether a Sim matches. Esc's closing it stands. */
 const qListAgain = () => { if (document.activeElement === $("#q") && tableInView() && (!$("#qList").hidden || !qFound.length)) qListDraw(); };
