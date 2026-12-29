@@ -766,6 +766,25 @@ class Route(unittest.TestCase):
         self.assertEqual(last["added"]["folder"], "Hair")
         self.assertEqual(len(got["crashes"]), 1)
         self.assertEqual(got["object_errors"], [])
+        # (2252) a kept report whose records have gone, or are another reader version's, has looked nothing up; an empty Downloads has
+        import types
+        from unittest import mock
+        import ccscan
+        import server
+        app = server.Handler
+        seen, me = [], types.SimpleNamespace(_cc_kept=lambda i: {"known": [], "finished": 5}, _cc_cache_file=lambda i: os.path.join(self.case.tmp, "records.json"),
+                                             _cc_cache_sign=app._cc_cache_sign, _game_has=None)
+        me._cc_records = lambda i, folder: app._cc_records(me, i, folder)
+        inst = {"id": 1, "path": self.case.game}
+        with mock.patch.object(server.objecterrors, "any_since", lambda *a: True), \
+                mock.patch.object(server.objecterrors, "explain", lambda p, since, cache, folder, known, checked, has: seen.append(checked) or []):
+            sign = app._cc_cache_sign(server.discovery.downloads_of(self.case.game))
+            for kept in (None, {"v": -1, "folder": sign, "files": {}}, {"v": ccscan.CACHE_VERSION, "folder": sign, "files": {}}):
+                if kept:
+                    with open(me._cc_cache_file(1), "w", encoding="utf-8") as f:
+                        self.json.dump(kept, f)
+                app._object_errors(me, inst, 0, {})
+        self.assertEqual(seen, [False, False, True])
         self.assertEqual(self.call("POST", "/api/stability", {"instance": self.case.inst, "seen": self.crash})[0], 200)
         # (end plan 1.4) a file set aside since isn't listed (or offered again), though the answer is kept
         aside = os.path.join(self.case.tmp, "aside.package")

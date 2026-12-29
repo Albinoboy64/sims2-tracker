@@ -44,7 +44,7 @@
       + (all.length ? all.map(k => `<h4>${k.title}</h4><ul class="sc-songs mk-made">${M.made[k.key].map((r, i) => `<li>${k.key === "recolours" ? `<img class="mk-pic" data-mk-madepic="${esc(r.file)}" alt="" width="40" height="40"${M.madePics.get(r.file) ? ` src="${M.madePics.get(r.file)}"` : ""}>` : ""}<span class="mk-madename">${esc(cap(k.name(r).replace(/^the /, "")))}`
           + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
           + `${r.old ? ` <span class="hint">(can't be clicked on in the game: make it again)</span>` : ""}`   // (8.47: tables and decor made before it)
-          + (k.key === "recolours" && r.noshare ? ` <span class="hint">(can't be shared: ${r.noshare === "moving" ? "a moving painting's pictures aren't kept" : "make it again first"})</span>` : "")   // (plan 321)
+          + (k.key === "recolours" && r.noshare ? ` <span class="hint">(can't be shared: ${r.noshare === "moving" ? "a moving painting's pictures aren't kept" : r.noshare === "sizes" ? "furniture from sizes or a photo stays on this PC" : "make it again first"})</span>` : "")   // (plan 321)
           + `</span>`
           + (r.again && r.state === "saved" ? ` <button type="button" class="btn small" data-mk-again="${i}" title="Opens it as you made it, to change"${M.busy ? " disabled" : ""}>Change it again…</button>` : "")   // (E14)
           + (k.key === "recolours" && !r.noshare ? ` <button type="button" class="btn small" data-mk-share="${i}" title="One file to send to a friend with the tracker">Share</button>` : "")

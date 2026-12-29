@@ -194,6 +194,13 @@ class Making(unittest.TestCase):
         with self.assertRaisesRegex(hs.HairstyleError, "mesh"):
             hs.chain(g, "2c17b74a:00000001")
 
+    def test_recolours_in_downloads_arent_taken_for_the_games(self):
+        """(2231) A recolour set joins the game's own family; a new shape made with it had no entry of the game's, and the style was refused."""
+        src = hs.GameSource.__new__(hs.GameSource)
+        src.ins, src._fam = mock.Mock(idx={"gzps": {"a": ["game", 0, "fam"], "b": ["set", 5, "fam"], "c": ["game too", 1, "fam"]}, "cc_from": 5}), None
+        self.assertEqual(src.family("fam"), ["a", "c"])
+        self.assertEqual(rc.InstallSource.family(src, "fam"), ["a", "b", "c"], "a recolour still takes them")
+
     def test_other_ages_join_its_family(self):
         """(17 Dec) with move_for, the style's other ages (each its own model and mesh) are made too, in the same family,
         so a Sim keeps it growing up; hidden copies are skipped, and nothing changes without move_for."""

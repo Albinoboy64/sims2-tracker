@@ -97,7 +97,7 @@
     for (const i of selSims()) { const r = simRec(i); if (r.locked) continue; r.place.x += mx; r.place.y += my; if (r.seat) unseat(i, true); }
     for (const k of selItems()) {
       const r = S.scene.items[k]; if (r.locked) continue;
-      r.place.x += mx; r.place.y += my;
+      r.place.x += mx; r.place.y += my; bedTub(k);
       S.scene.sims.forEach((s, i) => { if (s.seat?.item === k) seatPlace(i); });
     }
   }
@@ -143,6 +143,7 @@
       for (const [r, i, k] of recs) {
         r.place.turn = (r.place.turn || 0) + by;
         if (i >= 0 && r.seat) unseat(i);
+        if (k !== undefined) bedTub(k);
         if (k !== undefined) S.scene.sims.forEach((s, j) => { if (s.seat?.item === k) seatPlace(j); });
       }
     });
@@ -150,10 +151,12 @@
   function raiseSel(up, fine) {
     const by = (fine ? RAISE_FINE : RAISE) * (up ? 1 : -1);
     keyEdit(recs => {
-      for (const [r, i] of recs) {
-        const z = Math.max(0, Math.min(RAISE_MAX, Math.round(((r.place.z || 0) + by) * 1000) / 1000));
-        if (z) r.place.z = z; else delete r.place.z;
+      for (const [r, i, k] of recs) {   // (2264: a sunken tub on ground below 0 isn't sent up to it, and whoever's on a piece goes with it)
+        const was = r.place.z || 0, tub = S.items[k]?.stage?.holes;
+        putUp(r, Math.max(tub ? Math.min(0, was) : 0, Math.min(RAISE_MAX, was + by)));
+        if (tub) S.items[k].bedStep = null;
         if (i >= 0 && r.seat) unseat(i);
+        if (k !== undefined) carrySeated(k, (r.place.z || 0) - was);
       }
     });
   }

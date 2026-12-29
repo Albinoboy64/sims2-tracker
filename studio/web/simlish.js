@@ -111,25 +111,34 @@
       if (Math.hypot(...e) < Math.hypot(...f)) [e, f] = [f, e];
       if (e[0] < 0 && Math.abs(e[0]) > .2 * Math.abs(e[1]) || Math.abs(e[0]) <= .2 * Math.abs(e[1]) && e[1] > 0) e = e.map(v => -v);
       const w = 2 * Math.hypot(...e), h = 2 * Math.hypot(...f), t = Math.atan2(e[1], e[0]), X = (b.cx + .5) * sx, Y = (b.cy + .5) * sy, C = Math.cos(t), D = Math.sin(t);
-      out.push({x: X - C * w / 2 + D * h / 2, y: Y - D * w / 2 - C * h / 2, w, h, t});
+      out.push({x: X - C * w / 2 + D * h / 2, y: Y - D * w / 2 - C * h / 2, w, h, t, sure: sum / n});
     }
+    return out;
+  }
+  // a see-through picture on what its writing shows up against: white, or black when what's in it is light
+  function flat(cv) {
+    const out = canvasOf(cv.width, cv.height), g = out.getContext("2d", {willReadFrequently: true}), px = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+    let light = 0, n = 0, clear = false;
+    for (let k = 0; k < px.length; k += 4) if (px[k + 3] < 128) clear = true; else { n++; light += .299 * px[k] + .587 * px[k + 1] + .114 * px[k + 2]; }
+    g.fillStyle = clear && light > 170 * n ? "#000" : "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(cv, 0, 0);
     return out;
   }
   async function find(cv) {
     const f = Math.min(1, 960 / Math.max(cv.width, cv.height)), nw = Math.max(32, Math.round(cv.width * f / 32) * 32), nh = Math.max(32, Math.round(cv.height * f / 32) * 32);
     const small = canvasOf(nw, nh), g = small.getContext("2d", {willReadFrequently: true});
-    g.fillStyle = "#fff"; g.fillRect(0, 0, nw, nh); g.imageSmoothingQuality = "high"; g.drawImage(cv, 0, 0, nw, nh);
+    g.imageSmoothingQuality = "high"; g.drawImage(cv, 0, 0, nw, nh);
     const px = g.getImageData(0, 0, nw, nh).data, N = nw * nh, x = new Float32Array(3 * N), M = [.485, .456, .406], D = [.229, .224, .225];
     for (let k = 0; k < N; k++) for (let c = 0; c < 3; c++) x[c * N + k] = (px[4 * k + 2 - c] / 255 - M[c]) / D[c];   // (blue first, as it was taught)
     return boxesFrom(await (await finder())(x, [1, 3, nh, nw]), nw, nh, cv.width, cv.height);
   }
 
-  // ---- one piece of writing: which of its points are letters, and what they're like. null: too faint to tell from what's behind it
+  // ---- one piece of writing: which of its points are letters, and what they're like. null: too faint to tell from what's behind it;
+  // false: not writing at all
   function lettersIn(px, W, H, b) {
     const w = Math.max(8, Math.round(b.w)), h = Math.max(6, Math.round(b.h)), c = Math.cos(b.t), s = Math.sin(b.t), grey = new Uint8Array(w * h), at = new Int32Array(w * h);
     for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
       const x = Math.max(0, Math.min(W - 1, Math.round(b.x + c * (u + .5) - s * (v + .5) - .5))), y = Math.max(0, Math.min(H - 1, Math.round(b.y + s * (u + .5) + c * (v + .5) - .5))), k = y * W + x;
-      at[v * w + u] = k; grey[v * w + u] = .299 * px[4 * k] + .587 * px[4 * k + 1] + .114 * px[4 * k + 2];
+      at[v * w + u] = k; grey[v * w + u] = .299 * px[4 * k] + .587 * px[4 * k + 1] + .114 * px[4 * k + 2] + .001;
     }
     const hist = new Uint32Array(256), n = w * h;
     let all = 0;
@@ -143,10 +152,16 @@
     }
     let rim = 0, light = 0, dark = 0;
     for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) { const k = v * w + u; if (grey[k] <= cut) dark++; if (!v || v === h - 1 || !u || u === w - 1) { rim++; light += grey[k] > cut; } }
-    let ink = light * 2 > rim ? 0 : 1;   // (the box's edge is background: 0, the letters are the dark ones)
+    // (what's behind them is the box's edge and what's a little way outside it: heavy letters fill most of the edge)
+    let ring = 0, bright = 0;
+    for (const v of [-.35 * h - 1, 1.35 * h]) for (let u = 0; u < w; u++) {
+      const x = Math.round(b.x + c * (u + .5) - s * (v + .5) - .5), y = Math.round(b.y + s * (u + .5) + c * (v + .5) - .5), k = 4 * (y * W + x);
+      if (x >= 0 && y >= 0 && x < W && y < H) { ring++; bright += Math.floor(.299 * px[k] + .587 * px[k + 1] + .114 * px[k + 2] + .001) > cut; }
+    }
+    let ink = .8 * light / rim + 1.25 * (ring > w / 2 ? bright / ring : light / rim) + 1.2 * ((n - dark) / n - .5) > 1 ? 0 : 1;   // (0: the letters are the dark ones)
     const many = i => i ? n - dark : dark;
-    if ((many(ink) > .6 * n || many(ink) < 8) && many(1 - ink) >= 8 && many(1 - ink) <= .6 * n) ink = 1 - ink;
-    if (many(ink) < 8 || many(ink) > .8 * n) return null;
+    if ((many(ink) > .92 * n || many(ink) < 8) && many(1 - ink) >= 8 && many(1 - ink) <= .6 * n) ink = 1 - ink;
+    if (many(ink) < 8 || many(ink) > .92 * n) return false;
     const on = new Uint8Array(n), cols = new Uint32Array(w), rows = new Uint32Array(h), vals = [[], [], []], sides = [[], []];
     for (let k = 0; k < n; k++) {
       const is = (grey[k] > cut) === !!ink;
@@ -156,7 +171,10 @@
       for (let q = 0; q < 3; q++) vals[q].push(px[4 * at[k] + q]);
     }
     const mid = (l, f = .5) => l.sort((p, q) => p - q)[Math.min(l.length - 1, Math.floor(l.length * f))];
-    if (Math.abs(mid(sides[0]) - mid(sides[1])) < 45) return null;
+    const apart2 = Math.abs(mid(sides[0]) - mid(sides[1])), step = Math.max(2, Math.round(.04 * h)), edge = [];
+    // (how sharp its edges are: how much of the way from its colour to what's behind it they go within a few points)
+    for (let v = 0; v < h; v++) for (let u = step; u < w - step; u++) { const k = v * w + u; if (on[k] !== on[k - 1]) edge.push(Math.abs(grey[k + step - 1] - grey[k - step])); }
+    const sharp = edge.length ? mid(edge) / Math.max(1, apart2) : 1;
     // how thick the strokes are: how far each point of a letter is from its edge
     const far = new Float32Array(n);
     for (let k = 0; k < n; k++) { if (!on[k]) continue; const x = k % w, y = (k - x) / w; far[k] = Math.min(x && y ? far[k - w - 1] + 1.41 : 1, y ? far[k - w] + 1 : 1, x ? far[k - 1] + 1 : 1, y && x < w - 1 ? far[k - w + 1] + 1.41 : 1); }
@@ -170,7 +188,57 @@
     for (let r = 0; r < h / 3 && rows[top] <= plenty; r++) { const up = Math.floor(h / 2) - r, down = Math.floor(h / 2) + r; top = foot = rows[up] > plenty ? up : down; }
     while (top > 0 && rows[top - 1] > plenty) top--;
     while (foot < h - 1 && rows[foot + 1] > plenty) foot++;
-    return {w, h, on, top, left, high: Math.max(5, foot - top + 1), long: Math.max(5, right - left + 1), thick: 2 * mid(depth, .8), colour: vals.map(l => mid(l))};
+    const high = Math.max(5, foot - top + 1), thick = 2 * mid(depth, .8);
+    // (one solid shape, as a sun in the sky: the heaviest lettering's strokes are about a quarter of its height. Soft small print runs together to
+    // half of it or more, so a row much longer than it's high has to be solid nearly all through: 2257)
+    if (thick > (right - left < 1.8 * high ? .45 : .7) * high && h > 16) return false;
+    if (apart2 < 45) return sharp < .5 || apart2 < 20 ? false : null;   // (2247: a plain shaded picture isn't faint writing)
+    return {w, h, on, top, left, high, long: Math.max(5, right - left + 1), thick, colour: vals.map(l => mid(l)), cut, ink, sharp};
+  }
+  // (2210, 2246) the finder can take a face for writing, so the photo Sims' own models say where the heads are: [{x, y, r}], in the picture's points.
+  // Each in a worker that's closed after; one that can't start finds none
+  async function heads(cv) {
+    const look = async (first, then) => {
+      const w = new Worker("/studio/mpworker.js", {type: "module"});
+      const ask = (msg, give = []) => new Promise((ok, no) => {
+        const tm = setTimeout(() => no(new Error("no answer")), 20000), done = f => v => { clearTimeout(tm); f(v); };
+        w.onmessage = e => done(e.data.err ? no : ok)(e.data.err ? new Error(e.data.err) : e.data); w.onerror = e => { e.preventDefault?.(); done(no)(new Error("it stopped")); }; w.postMessage({id: 1, ...msg}, give);
+      });
+      try { await ask(first); const bmp = await createImageBitmap(cv); return await ask({...then, bmp}, [bmp]); }
+      catch (e) { console.warn("Simlish, looking for heads:", e); return {}; } finally { w.terminate(); }
+    };
+    const [f, p] = await Promise.all([
+      look({op: "make", kind: "FaceLandmarker", options: {baseOptions: {modelAssetPath: "/studio/lib/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 5, minFaceDetectionConfidence: .4}}, {op: "run", fn: "detect"}),
+      look({op: "init", mode: "IMAGE", numPoses: 6, heavy: false}, {op: "detect"})]);
+    const round = (pts, by, least = 0) => { const xs = pts.map(q => q[0] * cv.width), ys = pts.map(q => q[1] * cv.height), x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2; return {x, y, r: Math.max(least, by * Math.max(...xs.map((v, k) => Math.hypot(v - x, ys[k] - y))))}; };
+    return [...(f.got?.faceLandmarks || []).map(L => round(L.map(q => [q.x, q.y]), 1.05)),
+      ...(p.img || []).map(L => round(L.slice(0, 11), 1.7, .45 * Math.hypot((L[11][0] - L[12][0]) * cv.width, (L[11][1] - L[12][1]) * cv.height)))];   // (nose, eyes, ears and mouth, or by the shoulders for a side view)
+  }
+  // (2209) the finder marks large letters short, leaving their tops outside: the box made taller, or longer, line by line for as long as
+  // the letters' strokes go on into it. As it was on a side where they don't stop (they run into something of their own colour)
+  function whole(px, W, H, b, L) {
+    if (!L) return b;
+    const c = Math.cos(b.t), s = Math.sin(b.t), wide = b.w / L.w, tall = b.h / L.h;
+    const inkAt = (u, v) => {
+      const x = Math.round(b.x + c * (u + .5) * wide - s * (v + .5) * tall - .5), y = Math.round(b.y + s * (u + .5) * wide + c * (v + .5) * tall - .5), j = 4 * (y * W + x);
+      return x >= 0 && y >= 0 && x < W && y < H && (Math.floor(.299 * px[j] + .587 * px[j + 1] + .114 * px[j + 2] + .001) > L.cut) === !!L.ink;
+    };
+    // side: how many points along it; at(p, k): point p, k lines out from its edge (0 the last one inside); far: at most; most: more ink than this and it isn't letters
+    const more = (side, at, far, most) => {
+      let was = Uint8Array.from({length: side}, (_, p) => +inkAt(...at(p, 0)));
+      for (let k = 1; k <= far; k++) {
+        const now = new Uint8Array(side);
+        let n = 0;
+        for (let p = 0; p < side; p++) if (!now[p] && (was[p] || p && was[p - 1] || p < side - 1 && was[p + 1]) && inkAt(...at(p, k))) { let q = p; while (q && !now[q - 1] && inkAt(...at(q - 1, k))) q--; for (; q < side && inkAt(...at(q, k)); q++) if (!now[q]) { now[q] = 1; n++; } }
+        if (!n) return k > 1 ? k : 0;   // (and one line of what's behind them)
+        if (n > most) return 0;
+        was = now;
+      }
+      return 0;
+    };
+    const w = L.w - 1, h = L.h - 1, up = more(L.w, (p, k) => [p, -k], .6 * L.h, .97 * L.w), down = more(L.w, (p, k) => [p, h + k], .6 * L.h, .97 * L.w);
+    const left = more(L.h, (p, k) => [-k, p], .5 * L.h, L.h), right = more(L.h, (p, k) => [w + k, p], .5 * L.h, L.h);
+    return up || down || left || right ? {...b, x: b.x + s * up * tall - c * left * wide, y: b.y - c * up * tall - s * left * wide, w: b.w + (left + right) * wide, h: b.h + (up + down) * tall} : b;
   }
 
   // ---- the letters painted out: each point filled from the known ones round it, the nearest counting most (coarse to fine), with the
@@ -178,7 +246,14 @@
   function paintOut(px, W, H, hide) {
     const levels = [];
     let w = W, h = H, col = new Float32Array(3 * W * H), know = new Float32Array(W * H);
-    for (let k = 0; k < W * H; k++) if (!hide[k]) { know[k] = 1; for (let c = 0; c < 3; c++) col[3 * k + c] = px[4 * k + c]; }
+    const solid = new Uint8Array(W * H).fill(1), thin = new Uint8Array(W * H);   // (2208: a see-through picture's points: filled as see-through as those beside them)
+    for (let k = 0; k < W * H; k++) if (!hide[k]) { know[k] = 1; for (let c = 0; c < 3; c++) col[3 * k + c] = px[4 * k + c]; if (px[4 * k + 3] < 128) solid[k] = 0; }
+    if (solid.includes(0)) {
+      const near = [];   // (nearest known point first: whether it's see-through)
+      for (let k = 0; k < W * H; k++) if (!hide[k]) { const x = k % W; if (x && hide[k - 1] || x < W - 1 && hide[k + 1] || k >= W && hide[k - W] || k < W * (H - 1) && hide[k + W]) near.push(k); }
+      const got = new Uint8Array(W * H);
+      for (let q = 0; q < near.length; q++) { const k = near[q], x = k % W; for (const j of [x ? k - 1 : -1, x < W - 1 ? k + 1 : -1, k - W, k + W]) if (j >= 0 && j < W * H && hide[j] && !got[j]) { got[j] = 1; thin[j] = hide[k] ? thin[k] : +!solid[k]; near.push(j); } }
+    }
     levels.push({w, h, col, know});
     while (Math.max(w, h) > 1) {
       const p = levels.at(-1), nw = Math.ceil(w / 2), nh = Math.ceil(h / 2), nc = new Float32Array(3 * nw * nh), nk = new Float32Array(nw * nh);
@@ -210,7 +285,7 @@
       const l = x ? k - 1 : k, q = x < W - 1 ? k + 1 : k, e = hide[l] || hide[q] ? null : Math.abs(px[4 * k + 1] - (px[4 * l + 1] + px[4 * q + 1]) / 2);
       soft[k] = (x ? soft[k - 1] : e || 0) * .95 + (e === null ? (x ? soft[k - 1] : 0) : Math.min(e, 12)) * .05;
     }
-    for (let k = 0; k < W * H; k++) if (hide[k]) { const g = (r() + r() - 1) * 1.6 * soft[k]; for (let c = 0; c < 3; c++) px[4 * k + c] = Math.max(0, Math.min(255, f[3 * k + c] + g)); }
+    for (let k = 0; k < W * H; k++) if (hide[k]) { if (thin[k]) { px[4 * k + 3] = 0; continue; } const g = (r() + r() - 1) * 1.6 * soft[k]; for (let c = 0; c < 3; c++) px[4 * k + c] = Math.max(0, Math.min(255, f[3 * k + c] + g)); }
   }
 
   // ---- the whole picture. pieces: find's boxes with what's in them (`read`); those with `keep` are left as they are
@@ -255,9 +330,20 @@
     });
     return out;
   }
-  async function read(cv) {
-    const boxes = await find(cv), px = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
-    return apart(boxes.sort((p, q) => p.y - q.y || p.x - q.x).map(box => ({box, letters: lettersIn(px, cv.width, cv.height, box), keep: false})));
+  async function read(cv, them = null) {   // (them: where the heads are, looked for when not given)
+    const W = cv.width, H = cv.height, on = flat(cv), boxes = await find(on), px = on.getContext("2d").getImageData(0, 0, W, H).data;
+    them ||= boxes.length ? await heads(on) : [];
+    return apart(boxes.sort((p, q) => p.y - q.y || p.x - q.x).map(b => {
+      const x = b.x + (Math.cos(b.t) * b.w - Math.sin(b.t) * b.h) / 2, y = b.y + (Math.sin(b.t) * b.w + Math.cos(b.t) * b.h) / 2, over = them.some(h => Math.hypot(h.x - x, h.y - y) < h.r);
+      const L = lettersIn(px, W, H, b), box = whole(px, W, H, b, L);
+      const all = box === b ? L : lettersIn(px, W, H, box);
+      const got = all === null ? L : all;
+      // (its middle on someone's head, large with soft edges, or large, less than crisp and touching a head: it may be skin, hair or cloth, so it's
+      // left as it is until it's clicked, 2246. On a head, soft edges are the face's own, and a crisp row much longer than it's high is a title, 2256)
+      const face = over && !(got && got.sharp >= .5), title = got && got.sharp >= .75 && got.long > 2.5 * got.high && b.h >= 30 && b.w > 2 * b.h;   // (its box too: a cheek's was square)
+      const touches = them.some(h => { const x = h.x - b.x, y = h.y - b.y, u = Math.cos(b.t) * x + Math.sin(b.t) * y, v = Math.cos(b.t) * y - Math.sin(b.t) * x; return b.h > .5 * h.r && Math.hypot(u - Math.max(0, Math.min(b.w, u)), v - Math.max(0, Math.min(b.h, v))) < h.r; });
+      return {box: all === null ? b : box, letters: face ? false : got, keep: !!got && (over && !title || touches && got.sharp < .75 || b.h >= 60 && got.sharp < .5)};
+    }).filter(p => p.letters !== false));
   }
   // lines close together: each no taller than leaves a gap to the next
   function apart(pieces) {
@@ -271,22 +357,25 @@
   }
 
   // ---- the window: the picture as it would be, each piece of writing a button that puts the real writing back
-  async function open(cv) {
+  // changed: the picture has Simlish in it now, so using it with every piece real is a change too (2248)
+  async function open(cv, changed = false) {
     let pieces = null, seed = 1, now = null, err = "";
     const asked = window.ask({title: "Writing into Simlish", ok: "Use it", html: `<div id="slBody"><p class="hint" role="status">${progHtml(null, "Looking for writing")}</p></div>`});
     const body = document.querySelector("#slBody"), ok = document.querySelector("#askOk");
     if (ok) ok.disabled = true;
     const draw = () => {
       const show = body.querySelector("canvas"), g = show.getContext("2d");
-      now = redraw(cv, pieces, seed); g.drawImage(now, 0, 0);
+      now = redraw(cv, pieces, seed); g.clearRect(0, 0, show.width, show.height); g.drawImage(now, 0, 0);
       const n = pieces.filter(p => p.letters && !p.keep).length;
-      ok.disabled = !n;
-      body.querySelector("#slSay").textContent = n ? `${n} piece${n === 1 ? "" : "s"} of writing changed. Click one to put its real writing back.` : "Nothing is changed. Click a piece to change it.";
+      ok.disabled = !n && !changed;
+      body.querySelector("#slSay").textContent = n ? `${n} piece${n === 1 ? "" : "s"} of writing changed. Click one to put its real writing back.` : `${changed ? "All the real writing is back" : "Nothing is changed"}. Click a piece to change it.`;
+      const left = unsure.filter(p => p.keep).length, said = body.querySelector("#slUnsure");   // (2268: not those clicked since)
+      said.hidden = !left; said.textContent = `${left} ${left === 1 ? "piece" : "pieces"} may not be writing, so ${left === 1 ? "it's" : "they're"} left as ${left === 1 ? "it is" : "they are"}. Click ${left === 1 ? "it" : "one"} to change it.`;
       body.querySelectorAll("[data-sl]").forEach(b => { const p = pieces[+b.dataset.sl]; b.setAttribute("aria-pressed", String(!p.keep)); });
     };
     try { pieces = await read(cv); await wait(0); } catch (e) { err = String(e?.message || e); }
     if (!body.isConnected) return null;   // (closed meanwhile)
-    const can = (pieces || []).map((p, k) => [p, k]).filter(([p]) => p.letters), faint = (pieces || []).length - can.length;
+    const can = (pieces || []).map((p, k) => [p, k]).filter(([p]) => p.letters), faint = (pieces || []).length - can.length, unsure = can.map(([p]) => p).filter(p => p.keep);
     if (err || !can.length) {
       body.innerHTML = `<p${err ? ' class="err" role="alert"' : ""}>${err ? `Couldn't look for writing: ${esc(err.replace(/\.$/, ""))}. Try again.` : faint ? "There's writing here, but it's too faint to change." : "No writing was found in this picture."}</p>`;
       await asked; return null;
@@ -295,6 +384,7 @@
     body.innerHTML = `<div class="sl-pic" style="aspect-ratio:${cv.width}/${cv.height};max-width:min(100%, ${Math.round(56 * cv.width / cv.height)}vh)"><canvas width="${cv.width}" height="${cv.height}" role="img" aria-label="Your picture with its writing changed"></canvas>`
       + can.map(([{box: b}, k], j) => `<button type="button" data-sl="${k}" aria-pressed="true" aria-label="Piece ${j + 1} of writing in Simlish" style="left:${pc(b.x / cv.width)};top:${pc(b.y / cv.height)};width:${pc(b.w / cv.width)};height:${pc(b.h / cv.height)};transform:rotate(${b.t.toFixed(4)}rad)"></button>`).join("") + `</div>`
       + `<p class="hint" id="slSay" role="status"></p>` + (faint ? `<p class="hint">${faint} more ${faint === 1 ? "is" : "are"} too faint to change.</p>` : "")
+      + `<p class="hint" id="slUnsure" hidden></p>`
       + `<p><button type="button" class="btn small" id="slOther">Different letters</button></p>`
       + `<p class="hint">Screens, printed signs and plain lettering come out best. Crowded shop fronts, curved or carved letters and writing over a busy background come out rough. The letters are the tracker's own, not the game's.</p>`;
     body.onclick = e => {
@@ -303,7 +393,7 @@
       else if (e.target.closest("#slOther")) { seed++; draw(); }
     };
     draw();
-    return await asked ? now : null;
+    return await asked ? pieces.some(p => p.letters && !p.keep) ? now : cv : null;   // (cv itself: all of it real)
   }
-  window.StudioSimlish = {open, read, redraw, boxesFrom, apart, lettersIn, wording, LETTERS};
+  window.StudioSimlish = {open, read, redraw, boxesFrom, apart, lettersIn, whole, find, heads, wording, LETTERS};
 })();

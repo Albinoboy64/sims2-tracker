@@ -854,11 +854,11 @@ function stabObjHtml(list) {
     + (o.files.length ? `<dt>Files</dt><dd>${o.files.map(f => `${esc(f.file)}${f.mod ? `, part of ${esc(f.mod)}` : ""}: ${STAB_HOW[f.how]}${f.newer ? ", added or changed since" : ""}`).join("<br>")}</dd>` : "")
     + (o.frames.length ? `<dt>Steps, newest first</dt><dd>${o.frames.map(f => esc(f.name || "?") + (f.from ? ` <span class="hint">from ${esc(f.from)}</span>` : "") + (f.files.length ? " (changed by a file above)" : f.own === false ? " (not the game's own)" : "")).join("<br>")}${o.steps > o.frames.length ? `<br>and ${o.steps - o.frames.length} more` : ""}</dd>` : "")
     + `<dt>${o.logs.length === 1 ? "Log" : "Logs"}</dt><dd>${o.logs.map(l => `<code>${esc(l.file)}</code>`).join(", ")}</dd></dl>`
-    + (!o.frames.length && o.lines.length ? `<pre class="stab-log">${esc(o.lines.join("\n"))}</pre>` : "") + `</details></li>`).join("");
+    + (!o.frames.length && o.lines.length ? `<pre class="stab-log">${esc(o.lines.join("\n"))}</pre>` : "") + `</details></li>`), more = items.length > 6 ? items.splice(5) : [];   // (2221: fifty different ones were all laid out)
   return `<div class="stab-row" data-stab-row="object_errors"><span class="lvl info">${STAB_LVL.info}</span><div>`
     + `<b>${n === 1 ? "An object error" : `${n >= 50 ? "50 or more" : n} object errors`} in the last 30 days</b>`
     + `<p>An object or a Sim ran into an error and the game wrote it down (it only does this with cheats on). The game usually carries on.</p>`
-    + `<ul class="stab-errs">${items}</ul>`
+    + `<ul class="stab-errs">${items.join("")}</ul>` + (more.length ? `<details class="stab-more"><summary>${more.length} more kinds of error</summary><ul class="stab-errs">${more.join("")}</ul></details>` : "")
     + `<details><summary>What to do</summary><p>One that came up once needs nothing. If the same one keeps coming back${files ? ", look for a newer version of the file named, or put it aside with the game closed and see whether it stops" : ", think back to what you added to Downloads just before it started"}.</p>`
     + `<p>If the game shows an error box, don't choose Delete for a Sim: it takes them off the lot.</p></details>`
     + `</div><small class="stab-sure" title="How sure the tracker is">${files ? STAB_SURE.likely : STAB_SURE.sure}</small></div>`;
@@ -1000,7 +1000,7 @@ function renderCc() {
   if (st.stopped || st.failed)
     html += `<div class="banner" role="status" id="ccNotLatest"><div>${st.failed ? esc(couldnt("finish the check", st.failed).replace(/ Try again\.$/, "")) : "The check was stopped."} This is the result from ${esc(when(st.finished))}.</div></div>`;
   // (Phase 5, P7) the folder changed after this check: say so, with Check again (nothing is read until it's pressed)
-  if (st.finished && st.changed_at && st.changed_at > st.finished)
+  if (st.finished && st.changed_at && st.changed_at > (st.started || st.finished))   // (2234: a check lists the folder as it starts)
     html += `<div class="banner" role="status" id="ccChangedSince"><div><b>Downloads has changed since this check</b> (${esc(when(st.changed_at))}), so this list may be out of date. <button class="btn small" data-cc="start">Check again</button></div></div>`;
   // (8.37, item 20) results first: a change waiting to be checked and a search under way stay at the top; game
   // stability, the keep-a-copy question and Find the problem file come after the findings

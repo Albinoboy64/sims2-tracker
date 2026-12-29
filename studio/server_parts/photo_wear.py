@@ -170,31 +170,52 @@ def wardrobe(planner, age, sex, kind, downloads=None):
         for p in photo_hair_db(planner)["parts"]:   # (Phase 2: by the parts' fields; the Baby planner keeps _hair_db)
             if p["sex"] in (sex, "u") and p["ages"] & bit:
                 out.append([p["key"], p["name"], _cc_file(planner, idx["gzps"][p["key"]][1], downloads)])
-    once = {}
+    once, tones = {}, {p["key"]: p["tone"] for p in photo_hair_db(planner)["parts"] if p["cc"]} if kind == "hair" else {}   # (2203: a file's colours can share a name)
     for x in out:   # (the same part in several packs: listed once, from the first)
-        once.setdefault((x[1], x[2]), x)
+        once.setdefault((x[1], x[2], tones.get(x[0], "")), x)
     return sorted(once.values(), key=lambda x: (not x[2], x[1]))   # (custom content first)
 
 
+def hair_told(planner, age, sex, items):
+    """(2202, 2203) For wardrobe's hair items, {key: (the name to show, its colour, the hair colour of its own or "")}. A creator often leaves
+    every colour's name as the first's ("..._black" on a blond), so a Downloads one's name ends in its real colour: the game's by its hairtone,
+    or what its own colour is called. One in a colour of its own counts as the game's nearest."""
+    db = photo_hair_db(planner)["by_key"]
+    own = {x[0]: tone for x in items if (tone := _own_tone(db.get(x[0]) or {}))}
+    theirs = {h["id"]: h for h in photo_custom_items(planner, sex, age)["hair"]} if own else {}
+    out = {}
+    for x in items:
+        p, h = db.get(x[0]) or {}, theirs.get(own.get(x[0])) or {}
+        colour, name = (h.get("hair", "") if x[0] in own else p.get("colour", "")), x[1]
+        said = re.sub(r"[^a-z0-9]+", " ", (h.get("name") or "").lower()).strip() or "own colour" if x[0] in own else colour
+        if p.get("cc") and said:
+            name = re.sub(r"_(?:black|brown|blond|red|grey)(_clone)?$", lambda m: "_" + said + (m[1] or ""), name)
+        out[x[0]] = (name, colour, own.get(x[0], ""))
+    return out
+
+
 def hair_colours(planner, age, sex, key, downloads=None):
-    """(B) [[key, name, file], ...]: the same hairstyle as key in each colour the game has it in, for a Sim of this age
-    and sex (from wardrobe, so custom content counts), key's own first. Colours of one style share a name but for
-    the colour (`afhairbob_black`, `..._brown`) and the file they're in. [] if key isn't a hair part the game lists."""
+    """(B) [[key, name, file, colour, its own hair colour or ""], ...]: the same hairstyle as key in each colour there is of it, for a Sim of this
+    age and sex (from wardrobe, so custom content counts), key's own first, then the game's. Colours of one style share a family, in whichever
+    file they are (2202), or else a name but for the colour (`afhairbob_black`, `..._brown`) and the file. [] if key isn't a hair part the game lists."""
     items = wardrobe(planner, age, sex, "hair", downloads)
     me = next((x for x in items if x[0] == key), None)
     stem = lambda nm: re.sub(r"_(?:black|brown|blond|red|grey)(_clone)?$", r"_*\1", (nm or "").lower())
     db = photo_hair_db(planner)["by_key"]
-    col = lambda x: x + [(db.get(x[0]) or {}).get("colour", "")]   # (Phase 2: each with its colour by hairtone)
     if not me:
         return []
+
+    def told(found):
+        said = hair_told(planner, age, sex, found)
+        return [[x[0], said[x[0]][0], x[2], *said[x[0]][1:]] for x in found]
     fam = (db.get(me[0]) or {}).get("fam", "")
     if fam and not fam.startswith("n:"):   # (Phase 2: a style's colours share its family, whatever their names)
-        same = [x for x in items if x is not me and x[2] == me[2] and (db.get(x[0]) or {}).get("fam") == fam]
+        same = [x for x in items if x is not me and (db.get(x[0]) or {}).get("fam") == fam]
         if same:
-            return [col(me)] + [col(x) for x in same]
+            return told([me] + sorted(same, key=lambda x: bool(x[2])))
     if stem(me[1]) == (me[1] or "").lower():
-        return [col(me)]
-    return [col(me)] + [col(x) for x in items if x is not me and x[2] == me[2] and stem(x[1]) == stem(me[1])]
+        return told([me])
+    return told([me] + [x for x in items if x is not me and x[2] == me[2] and stem(x[1]) == stem(me[1])])
 
 
 def _tex_mean(planner, name, alpha_min=8, inner=None, colourful=0.0):
@@ -287,6 +308,25 @@ def made_item_name(pkg_path):
     return m.group(1).strip()[:60] if m else ""
 
 
+def _told_apart(items):
+    """(2218) Custom hair colours of the same name (a set's purple, pink and blue were all "Brown") get what colour they are after it, then a number."""
+    often = {}
+    for it in items:
+        often[it["name"]] = often.get(it["name"], 0) + 1
+    seen = {}
+    for it in items:
+        if often[it["name"]] > 1:
+            h, light, sat = colorsys.rgb_to_hls(*(c / 255 for c in it["rgb"][:3]))
+            plain = sat < 0.12 or light > 0.35 and max(it["rgb"][:3]) - min(it["rgb"][:3]) < 23   # (pale hair: a slight tint isn't a colour, whatever share of its lightness it is)
+            word = ("black" if light < 0.12 else "white" if light > 0.7 else "grey") if plain or light < 0.12 or light > 0.85 else \
+                next(w for top, w in ((15, "red"), (45, "orange"), (70, "yellow"), (165, "green"), (255, "blue"), (290, "purple"), (345, "pink"), (361, "red")) if h * 360 < top)
+            word = "brown" if word == "orange" and light < 0.45 else word
+            it["name"] = "%s, %s" % (it["name"], word) if word != it["name"].lower() else it["name"]
+        n = seen[it["name"]] = seen.get(it["name"], 0) + 1
+        if n > 1:
+            it["name"] = "%s %d" % (it["name"], n)
+
+
 def photo_custom_items(planner, sex="f", age=3):
     """(Phase 2, 2.1) What photo Sims can wear from custom content and Studio's own made items, beside the game's:
     {"skin": [{"id", "name", "tone", "rgb"}], "eye": [{"id", "name", "eye", "rgb"}], "hair": [{"id", "name", "hair",
@@ -317,7 +357,7 @@ def photo_custom_items(planner, sex="f", age=3):
             game["eye"][e] = got["rgb"]
     hair_parts = {}   # hairtone -> a hair part key in it, for its colour
     for k, v in sorted(idx.get("gzps", {}).items()):
-        if len(v) > 8 and v[8] and not (v[5] or 0) & 3:
+        if len(v) > 8 and v[8] and not (v[5] or 0) & 3 and v[1] < idx.get("cc_from", 1 << 30):   # (2269: the game's own, or its colours were read off made hair)
             hair_parts.setdefault(v[8], k)
     tones = {"0000000%d-0000-0000-0000-000000000000" % n: c for n, c in enumerate(PHOTO_HAIR, 1)}
 
@@ -369,12 +409,17 @@ def photo_custom_items(planner, sex="f", age=3):
                 made_name = made_item_name(pkgs[v[1]]) if isinstance(v[1], int) and 0 <= v[1] < len(pkgs) else ""
                 out["makeup"][v[3]].append({"id": v[2], "name": made_name or (v[0] or "Custom")[:60], "rgb": m["rgb"], "alpha": m["alpha"], "layer": got[2],
                                             **({"areas": a} if v[3] in ("beard", "stubble") and (a := _tex_areas(planner, got[0])) else {})})
-    for guid, part in sorted(hair_parts.items()):
+    own, bit = {}, face3d.AGE_BITS[3 if age == 4 else age]   # (2270: only the colours that come in a hairstyle for them; an elder's, in one for when they're younger)
+    for p in sorted(photo_hair_db(planner)["parts"], key=lambda p: p["key"]):
+        if _own_tone(p) and p["ages"] & bit and p["sex"] in (sex, "u"):
+            own.setdefault(_own_tone(p), p["key"])
+    for guid, part in sorted(own.items()):
         if guid in tones or re.fullmatch(_GAME_GUID, guid) or not re.fullmatch(_GUID, guid):
             continue
         rgb = hair_rgb(part)
         if rgb and game["hair"]:
             out["hair"].append({"id": guid, "name": names["hair"].get(guid, "Custom")[:60], "hair": _rgb_near(rgb, game["hair"]), "rgb": rgb})
+    _told_apart(out["hair"])
     cache[key] = out
     return out
 
@@ -441,7 +486,8 @@ def hair_outline(V, T, box, grid=HAIR_GRID, head=None, turn=0.0, mid=(0.0, 0.0))
 
 
 def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, head=False, turn=0.0, mid=(0.0, 0.0), only=None):
-    """(0.48) {"total", "items": [[key, name, file, outline (base64 of hair_outline, "" if it can't be read)], ...]}
+    """(0.48) {"total", "items": [[key, name, file, outline (base64 of hair_outline, "" if it can't be read), colour, its file's size and time,
+    its own hair colour or ""], ...]}
     for the hairstyles a Sim of this age and sex can wear (wardrobe's, custom content first), count of them from
     start; each worked out once (meshes only, no textures). downloads: that game folder's Downloads, readied first, as
     the wardrobe route does (the cache goes with each reading of the install)."""
@@ -457,7 +503,9 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
         if cache.get("idx") is not planner.install.idx:
             cache.clear(); cache["idx"] = planner.install.idx
         shade = _head_meshes(planner, age, sex) if head else None   # (0.67, D1: the head and bald scalp hide the hair behind them)
-        for key, name, file in items[start:start + count]:
+        said = hair_told(planner, age, sex, items[start:start + count])
+        for key, _, file in items[start:start + count]:
+            name, colour, own = said[key]
             got = cache.get((key, box, bool(head), age, sex, turn, mid))   # (0.72c: the head and scalp depend on the age and sex)
             if got is None:
                 got = ""
@@ -472,7 +520,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
                 if len(cache) > 4000:
                     cache.clear(); cache["idx"] = planner.install.idx
                 cache[(key, box, bool(head), age, sex, turn, mid)] = got
-            out.append([key, name, file, got, (photo_hair_db(planner)["by_key"].get(key) or {}).get("colour", ""), hair_stamp(planner, planner.install.idx["gzps"][key][1])])   # (Phase 2: its colour by hairtone; 637: its file's size and time)
+            out.append([key, name, file, got, colour, hair_stamp(planner, planner.install.idx["gzps"][key][1]), own])   # (Phase 2: its colour by hairtone; 637: its file's size and time)
     return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
 
 

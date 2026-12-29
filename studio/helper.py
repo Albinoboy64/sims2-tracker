@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -165,10 +166,20 @@ def _kill_tree(p):
             pass
 
 
+def _clear_work(folder):
+    """The helper's working folder, gone (a program just stopped can hold its files a moment longer; what's left goes in a day's time)."""
+    for _ in range(10):
+        if not folder or not os.path.isdir(folder):
+            return
+        shutil.rmtree(folder, ignore_errors=True)
+        time.sleep(0 if not os.path.isdir(folder) else 0.3)
+
+
 def _at_exit():
     """The tracker closing stops a run still going and (Part 9) takes its files out of %TEMP%: half-sent videos (up to
     200 MB each) and a job's answer and picks that the page never asked for."""
     _kill_tree(_proc["p"])
+    _clear_work(_job.get("work"))
     with _lock:
         for tok in list(_uploads):
             _drop(tok)
@@ -178,6 +189,7 @@ def _at_exit():
 atexit.register(_at_exit)
 
 LEFT = (re.compile(r"studio-up-[A-Za-z0-9_]+\.part"), re.compile(r"studio-(?:picks|helper)-[A-Za-z0-9_]+\.json"))
+LEFT_FOLDER = re.compile(r"studio-gvhmr-[A-Za-z0-9_]+")   # (the helper's working folder, hundreds of MB, left when it's stopped part way: 2239)
 
 
 def _sweep_left(older=24 * 3600):
@@ -189,8 +201,14 @@ def _sweep_left(older=24 * 3600):
     except OSError:
         return
     for n in names:
-        if any(p.fullmatch(n) for p in LEFT):
-            path = os.path.join(folder, n)
+        path = os.path.join(folder, n)
+        if LEFT_FOLDER.fullmatch(n):
+            try:
+                if os.path.isdir(path) and not os.path.islink(path) and now - os.path.getmtime(path) > older:
+                    shutil.rmtree(path, ignore_errors=True)
+            except OSError:
+                pass
+        elif any(p.fullmatch(n) for p in LEFT):
             try:
                 if os.path.isfile(path) and now - os.path.getmtime(path) > older:
                     os.remove(path)
@@ -268,9 +286,10 @@ def start(folder, body):
 
 
 def _run(job, cmd, root):
-    err, p = "", None
+    err, p, work = "", None, None
     try:
-        e = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+        work = _job["work"] = tempfile.mkdtemp(prefix="studio-gvhmr-")   # (2239: its working files, hundreds of MB, go with it, however it ends)
+        e = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", TEMP=work, TMP=work)
         p = subprocess.Popen(cmd, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                              env=e, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         _proc["p"] = p
@@ -295,6 +314,7 @@ def _run(job, cmd, root):
     finally:
         if _proc["p"] is p:
             _proc["p"] = None
+        _clear_work(work)
     if _job.get("job") == job:
         _job["state"] = "done" if ok else "error"
         _job["error"] = "" if ok else (_job.get("error") or err or "the helper stopped")
@@ -332,8 +352,9 @@ def status(job):
 
 
 def _check(res):
-    """The helper's answer, checked: {fps, still, people: [{who (which person picked, or None), frames}]}; a person's frame is None where they
-    aren't there (several people only). Its version 1 (one person, {frames}) reads as one person."""
+    """The helper's answer, checked: {fps, still, alone (more people were asked for, but it could follow one only), back, people: [{who (which person picked, or None), frames}]}; a person's frame is None where they
+    aren't there (several people only). Its version 1 (one person, {frames}) reads as one person. back: what took the camera's turn out of
+    each frame (3 rows of 3), or None for a still camera."""
     people = res.get("people") if isinstance(res, dict) and res.get("v") == 2 else [{"who": None, "frames": res.get("frames")}] if isinstance(res, dict) else None
     if not isinstance(people, list) or not 1 <= len(people) <= MOST or not all(isinstance(p, dict) for p in people):
         raise ValueError("not the helper's answer")
@@ -346,7 +367,11 @@ def _check(res):
         out.append({"who": who, "frames": one["frames"]})
     if len({len(p["frames"]) for p in out}) != 1:
         raise ValueError("the people's parts aren't the same length")
-    return {"fps": one["fps"], "still": res.get("still") is True, "people": out}
+    back = res.get("back")
+    if back is not None and not (isinstance(back, list) and len(back) == len(one["frames"]) and all(isinstance(m, list) and len(m) == 3 and all(
+            isinstance(r, list) and len(r) == 3 and all(isinstance(c, (int, float)) and not isinstance(c, bool) and -1.01 <= c <= 1.01 for c in r) for r in m) for m in back)):
+        raise ValueError("the camera's turn isn't right")
+    return {"fps": one["fps"], "still": res.get("still") is True, "alone": res.get("alone") is True, "back": back, "people": out}
 
 
 def _check_frames(res, gaps=False):

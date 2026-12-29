@@ -56,13 +56,13 @@ def listeners(kind):
 
 def notify(kind, **info):
     """Tell every listener that this kind of thing changed. info says what (a folder, a neighbourhood key, a file);
-    a listener that only cares about one folder checks it. Returns the new stamp."""
+    a listener that only cares about one folder checks it; "at" is when it happened, now unless it's given. Returns the new stamp."""
     if kind not in KINDS:
         raise ValueError("unknown change: %r" % (kind,))
     with _lock:
         _stamps[kind] += 1
         stamp = _stamps[kind]
-        info = dict(info, kind=kind, stamp=stamp, at=time.time())
+        info = dict({"at": time.time()}, **info, kind=kind, stamp=stamp)
         _last[kind] = info
         todo = [(n, r()) for n, r in _listeners[kind]]
         _listeners[kind] = [(n, r) for n, r in _listeners[kind] if r() is not None]
@@ -121,7 +121,10 @@ class _Watched:
         self.ready = threading.Event()   # its first read is on its way, so nothing after this is missed
 
     def ours(self, name, action):
-        """Whether a change to `name` (under the folder watched) is one in Downloads, or of a folder it's in."""
+        """Whether a change to `name` (under the folder watched) is one in Downloads, or of a folder it's in. Not a folder's own date: Windows tells of that
+        only once something opens the folder, such as the check that has just read it (2260), and has told of what was put in it already."""
+        if action == 3 and os.path.isdir(os.path.join(self.base, name)):
+            return False
         if not self.inside or "~" in name:   # (Windows may give a short name, DOWNLO~1)
             return True
         n = os.path.normcase(name)
@@ -291,7 +294,7 @@ class DownloadsWatch:
             for folder, t in list(pending.items()):
                 if now - t >= QUIET:
                     pending.pop(folder)
-                    notify(DOWNLOADS, folder=folder, why="changed")
+                    notify(DOWNLOADS, folder=folder, why="changed", at=time.time() - (now - t))   # (2234: when it changed, not when this was told)
             if not items and not pending:
                 if self._stop.wait(1):
                     break

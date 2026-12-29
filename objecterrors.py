@@ -28,6 +28,7 @@ import os
 import re
 
 import ccscan
+import loadorder
 
 NAME_RE = re.compile(r"ObjectError_.{1,200}\.txt", re.I)
 MAX_LOGS = 50                 # the newest ones read
@@ -214,7 +215,8 @@ def match(groups, cache, folder, known=None, checked=None, has=None):
     newest of these errors. `cache` is the last Downloads check's records {file: {"rec": ccscan.read_package's}}, `known` its
     known mods (knownmods.find), `checked` whether there was a check at all (an empty Downloads has no records), `has` a
     function giving {(group, instance): is it one of the game's own behaviours} for a set of them, or None when it can't tell.
-    Each step gets "files" and "own" (True, False, or None: not known)."""
+    Each step gets "files" (the one the game uses first: it reads that one last) and "own" (True, False, or None: not known).
+    "gone" is a file that changed a step at that check and has left Downloads since."""
     wanted, names = {}, {}
     for g in groups:
         for f in g["frames"]:
@@ -223,11 +225,13 @@ def match(groups, cache, folder, known=None, checked=None, has=None):
                 wanted[k] = []
         for n in _objects(g):
             names[n] = []
+    usable = damaged = 0
     if wanted or names:
         for rel, kept in (cache or {}).items():
             rec = kept.get("rec") if isinstance(kept, dict) else None
             if not isinstance(rec, dict):
                 continue
+            usable += 1
             try:
                 for t, grp, i, *_ in rec.get("beh") or ():
                     if t == BHAV and (grp, i) in wanted:
@@ -236,14 +240,16 @@ def match(groups, cache, folder, known=None, checked=None, has=None):
                     if str(n).strip().lower() in names:
                         names[str(n).strip().lower()].append(rel)
             except (TypeError, ValueError):   # a damaged record: the next check writes it again
+                damaged += 1
                 continue
     own = (has(set(wanted)) if has and wanted else None) or {}
     mods = {f: e.get("name") for e in known or () if isinstance(e, dict) for f in e.get("files") or ()}
     for g in groups:
-        g["checked"] = bool(cache) if checked is None else checked
+        g["checked"] = (bool(cache) if checked is None else checked) and not (damaged or cache and not usable and (wanted or names))   # (2211: notes it can't use say nothing)
+        g["gone"] = None
         found = {}
         for n, f in enumerate(g["frames"]):
-            f["files"] = sorted(set(wanted.get(tree_key(f), ())))
+            f["files"] = sorted(set(wanted.get(tree_key(f), ())), key=loadorder.key, reverse=True)
             f["own"] = own.get(tree_key(f))
             for rel in f["files"]:
                 found.setdefault(rel, "before" if n else "stopped")
@@ -256,6 +262,8 @@ def match(groups, cache, folder, known=None, checked=None, has=None):
                 try:
                     st = os.stat(os.path.join(folder, rel))
                 except (OSError, ValueError):   # it has left Downloads since the check
+                    if how != "object":
+                        g["gone"] = g["gone"] or {"file": rel, "how": how}
                     continue
                 g["files"].append({"file": rel, "mod": mods.get(rel), "how": how,
                                    "newer": _arrived(st) > g["t"]})
@@ -278,9 +286,16 @@ def _objects(g):
 
 def verdict(g):
     """What to make of it, in a sentence or two. It never says more than the match shows."""
+    if not g["frames"] and not g["lines"]:
+        return "This log is empty, or isn't written in a way the tracker can read."
     if not g["frames"]:
         return "The tracker couldn't follow this log, so only its first lines are here."
-    if not g["checked"]:
+    if not g["files"] and not any(tree_key(f) for f in g["frames"]):
+        return "This log stops before it says which steps were running, so the tracker can't tell what was behind it."
+    if not g["files"] and g["gone"]:
+        return (f"{os.path.basename(g['gone']['file'].replace(chr(92), '/'))} changed {'the very step it stopped at' if g['gone']['how'] == 'stopped' else 'a step it ran on the way there'}, "
+                "and it has left Downloads since the last check, so it may already be put right.")
+    if not g["files"] and not g["checked"]:
         return "Check Downloads, and the tracker can say whether one of your files is involved."
     if not g["files"]:
         other = next((f for f in g["frames"] if f["own"] is False and not f["files"]), None)
@@ -289,7 +304,7 @@ def verdict(g):
                     "The tracker couldn't find which file: it may have left Downloads since.")
         if g["script"]:
             return "At the last check, nothing in Downloads changed the steps that ran this script. The tracker can't tell which file a script itself came from."
-        return "At the last check, nothing in Downloads changed the steps it was running, so the fault may be the game's own."
+        return "At the last check, nothing in Downloads changed the steps it was running, so the fault may be the game's own, or a file's that had left by then."
     first = g["files"][0]
     same = [f for f in g["files"] if f["how"] == first["how"]]
     n = len(same)
@@ -297,12 +312,16 @@ def verdict(g):
     of = f", part of {first['mod']}," if first["mod"] else ""
     who = name + of if n == 1 else f"{name}{of} and {n - 1} other file{'' if n == 2 else 's'}"
     s = "s" if n == 1 else ""
-    if first["how"] == "stopped":
+    if first["how"] == "stopped" and n > 1:   # (2212: all of them change the same step, and the last one read is the one that counts)
+        out = f"{n} of your files change the very step it stopped at. The game reads {name}{of} last, so it uses that one: look there first."
+    elif first["how"] == "stopped":
         out = f"{who} change{s} the very step it stopped at, so look there first."
     elif first["how"] == "object":
         out = f"{who} hold{s} an object with this name, so that may be the one."
     else:
         out = f"{who} change{s} a step it ran on the way there, so {'it' if n == 1 else 'they'} may be involved."
+    if first["how"] == "stopped" and g["gone"] and g["gone"]["how"] == "stopped" and loadorder.key(g["gone"]["file"]) > loadorder.key(first["file"]):
+        out += f" The one the game was using, {os.path.basename(g['gone']['file'].replace(chr(92), '/'))}, has left Downloads since."
     if all(f["newer"] for f in same):
         out += f" {'That file has' if n == 1 else 'Those files have'} been added or changed since, so it may already be put right."
     return out

@@ -979,13 +979,18 @@
   // the light, blurred, bowed or under a cap isn't found either, and in six parts of two freely licensed dances every
   // stretch it turned was facing the camera. Asking for hair where the face would be didn't cure it (a dark or bowed face
   // reads as hair): studio/README.md, 1812.
-  const otherWay = p => ({...p, w: p.w.map((_, i) => { const q = p.w[MIRROR_PT[i]]; return [q[0], q[1], -q[2], q[3]]; }), img: p.img?.map((_, i) => p.img[MIRROR_PT[i]]) ?? null, turned: true});
+  // (B: what took the camera's turn out of this frame. The way they faced was read as the camera saw it, so it's turned about there, not in
+  // the way the camera looked when the shot began: 2207, off by twice the turn)
+  const otherWay = (p, B = null) => ({...p, w: p.w.map((_, i) => {
+    const q = p.w[MIRROR_PT[i]]; if (!B) return [q[0], q[1], -q[2], q[3]];
+    const far = 2 * (q[0] * B[0][2] + q[1] * B[1][2] + q[2] * B[2][2]); return [0, 1, 2].map(k => q[k] - far * B[k][2]).concat(q[3]);
+  }), img: p.img?.map((_, i) => p.img[MIRROR_PT[i]]) ?? null, turned: true});
   // (1812) "Turn them round", the player's own word for it: frames a to b of a copy of the track the other way about, with the hands
   // already found there (d, detailPass's) given to the other side. The reading often turns about by itself for some frames, so each shot
   // is first split into its two ways (the split a body could really move through), and the way most of it is read is the one turned:
   // the rest is the right way already. An end put within 0.6 s of where the reading turned about is moved there.
   function turnRound(tr, d = null, a = 0, b = Infinity) {
-    const n = tr.f.length, way = tr.f.map(p => p?.w?.length >= 33 ? M.bodyFrame(p.w).heading : null), as = tr.f.map((p, f) => way[f] === null ? null : [way[f], M.bodyFrame(otherWay(p).w).heading]);
+    const n = tr.f.length, way = tr.f.map(p => p?.w?.length >= 33 ? M.bodyFrame(p.w).heading : null), as = tr.f.map((p, f) => way[f] === null ? null : [way[f], M.bodyFrame(otherWay(p, tr.back?.[f]).w).heading]);
     const split = (from, to) => {   // (each frame's way, 0 or 1, by the least turning; changing way costs 0.8 rad)
       const all = []; for (let f = from; f < to; f++) if (as[f]) all.push(f);
       // (only by frames that two of the three either side of them agree with: an odd one, side on, can lead from one way to the other)
@@ -1005,7 +1010,7 @@
     const turn = new Set();
     cuts.slice(1).forEach((c, k) => { const own = [...ways].filter(([f]) => f >= Math.max(a, cuts[k]) && f < Math.min(b, c)), most = +(2 * own.filter(x => x[1]).length > own.length); for (const [f, s] of own) if (s === most) turn.add(f); });
     const other = r => r && {...r, ...Object.fromEntries(["", "Seen", "Palm"].flatMap(k => [["l" + k, r["r" + k]], ["r" + k, r["l" + k]]]).filter(([, v]) => v !== undefined))};
-    return {a, b, track: {...tr, f: tr.f.map((p, f) => turn.has(f) ? otherWay(p) : p), hands: tr.hands?.map((h, f) => turn.has(f) && h ? {...h, l: h.r, r: h.l} : h)},
+    return {a, b, track: {...tr, f: tr.f.map((p, f) => turn.has(f) ? otherWay(p, tr.back?.[f]) : p), hands: tr.hands?.map((h, f) => turn.has(f) && h ? {...h, l: h.r, r: h.l} : h)},
             detail: d && Object.assign(d.map((r, f) => turn.has(f) ? other(r) : r), {handsSeen: d.handsSeen, faceSeen: d.faceSeen})};
   }
   async function facingCheck(v, tr, from, step, job = {off: false}) {
@@ -1062,7 +1067,7 @@
         for (let f = a; f <= b; f++) {
           const p = tr.f[f];
           if (!p?.w || !p.img) continue;
-          tr.f[f] = otherWay(p);
+          tr.f[f] = otherWay(p, tr.back?.[f]);
           res.turned++;
         }
         res.stretches++;
@@ -1246,7 +1251,7 @@
   function helperTracks(res, n, step, still) {
     return res.people.map(({who, frames: F}, id) => {
       const at = Array.from({length: n}, (_, k) => Math.min(F.length - 1, Math.round(k * step * res.fps))), f = at.map(j => F[j] && {w: F[j].w, img: F[j].img || null, id});
-      return {f, seen: f.filter(Boolean).length / n, metric: true, helper: true, stillCamera: still && res.still, root: at.map(j => F[j]?.root || null), hands: at.map(j => F[j]?.hands || (F[j] && j % 2 && F[j - 1]?.hands) || null), ...(who === null ? {} : {pick: who})};
+      return {f, seen: f.filter(Boolean).length / n, metric: true, helper: true, stillCamera: still && res.still, root: at.map(j => F[j]?.root || null), hands: at.map(j => F[j]?.hands || (F[j] && j % 2 && F[j - 1]?.hands) || null), ...(res.back ? {back: at.map(j => res.back[j])} : {}), ...(who === null ? {} : {pick: who})};
     }).filter(t => t.f.some(Boolean));
   }
   async function helperBench(a, url, from, dur, opts) {

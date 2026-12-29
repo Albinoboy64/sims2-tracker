@@ -80,6 +80,7 @@
       state: {recipes: JSON.parse(snap()), at: M.at, age: M.age, sex: M.sex, desc: str(M.desc), cost: M.cost, small: !!M.small, genetic: M.genetic,
               sizes: M.plan?.textures?.map(t => t.size?.slice() || null),
               pics: M.recipes.map(r => ({img: pictures && r.picture?.img ? picData(r.picture.img.full || r.picture.img) : null,
+                                         ...(pictures && r.picture?.img?.real ? {real: picData(r.picture.img.real)} : {}),   // (2222: a picture's own writing, so Simlish can still be taken back)
                                          paint: r.paint ? r.paint.toDataURL("image/png") : null}))}};
   }
   // Keep it now (soon: after 2 s of no changes). Says once if it can't be kept; true when it's kept.
@@ -138,7 +139,7 @@
       r.paint = null;
       if (r.picture) {
         r.picture.img = null;
-        try { if (pic.img) r.picture.img = await picture(dataBlob(pic.img)); } catch { r.picture.img = null; }
+        try { if (pic.img) r.picture.img = await picture(dataBlob(pic.img)); if (r.picture.img && pic.real) { const was = await picture(dataBlob(pic.real)); r.picture.img.real = was.full || was; } } catch { r.picture.img = null; }
         if (!r.picture.img) r.picture = null;
       }
       if (pic.paint) {

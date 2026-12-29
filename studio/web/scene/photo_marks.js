@@ -1070,7 +1070,7 @@
     ph.game = {...(ph.game || {}), hairOf: style};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}${style ? "&style=" + encodeURIComponent(style) + "&sex=" + ph.spec.sex : ""}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairGrey: !!got.hair_grey};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairOwn: got.hair_own || null, hairGrey: !!got.hair_grey};
   }
   // what Save sends
   const photoSent = ph => {
@@ -1140,8 +1140,9 @@
       + `<ol class="sc-phsteps">${steps.map(t => `<li>${t}</li>`).join("")}</ol>`
       + (photoUnsaved(ph) ? `<p class="hint sc-err">You've changed them since the last Save: press Save first, or the game gets them as they were.</p>` : "")
       + (madeHair(ph.spec?.style) && g.hair ? `<p class="hint">${g.hairAges && !g.hairAges.includes(age) ? `Their hairstyle isn't made for ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}, so they go in with another.`
-        : age === "Elder" && g.hairGrey ? "As an elder their hair is grey. Made younger in Create-a-Sim, they wear your colour."   // (935)
+        : age === "Elder" && g.hairGrey ? g.hair === "shape" ? "As an elder they wear your new shape of hair in grey." : "As an elder their hair is grey. Made younger in Create-a-Sim, they wear your colour."   // (935, 2218)
         : age === "Elder" ? "As an elder they go in with the game's own hairstyle that yours was made from, in grey."
+        : g.hairOwn && !g.hairOwn.includes(age) ? `Their new ${g.hair === "shape" ? "shape of hair" : "hair colour"} isn't made for ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}, so they go in with the hairstyle it was made from.`   // (2216)
         : g.hair === "shape" ? "Their new shape of hair goes in with them."   // (28 Dec 2026: MADE_SHAPES_IN_GAME)
         : "Their new hair colour goes in with them. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
       + (ph.accOn ? accGameSay(ph.spec, age, wornFor(ph) && !keptOff(ph, age) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
@@ -1282,7 +1283,7 @@
       const notes = [got.held ? `${got.held} face ${got.held === 1 ? "value was" : "values were"} brought within the game's range.` : "",
         got.kept_clothes ? keptOffSay(got.kept_clothes, wornFor(ph), got.age || g.age || "Adult") : "",
         got.wear ? `They wear the clothes you chose as ${wearWord(got.wear)}, and the game's choice every day.` : "",
-        got.left?.length ? `Their ${got.left.length > 1 ? got.left.slice(0, -1).join(", ") + " and " + got.left.at(-1) : got.left[0]} couldn't go in, so they wear the game's nearest. It may be made for another age, hair colour or skin tone.` : "",
+        got.left?.length ? `Their ${got.left.length > 1 ? got.left.slice(0, -1).join(", ") + " and " + got.left.at(-1) : got.left[0]} couldn't go in, so they wear the nearest there is. It may be made for another age, hair colour or skin tone, or their hairstyle may not come in it.` : "",
         accOffSay(got.off),
         ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may not be made for that age, or may have left Downloads.",
           own_style: "Their hairstyle is one of the game's that the tracker can't put on a Sim in the game yet, so they wear another.",

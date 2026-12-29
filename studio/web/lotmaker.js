@@ -345,12 +345,14 @@
       }}});
     } catch (e) { toast(couldnt("delete it", e), true); } finally { L.forgetting = null; }
   }
+  const DOORS_SHUT = 1798505220;   // (when 9.01 came out: its lots' doors shut behind Sims)
   function madeList() {
     if (L.madeErr) return `<div id="lmMade">${errP(L.madeErr)}</div>`;
     if (!L.made.length) return `<div id="lmMade">${say("Nothing yet. Lots you put in the lot bin are listed here.")}</div>`;
     return `<div id="lmMade"><ul class="sc-songs">${L.made.map((r, i) => `<li>${esc(r.what)} <span class="hint">${esc(r.made ? vDate(r.made) : "")}</span>`
       + `${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
       + `</li>`).join("")}</ul>`
+      + (L.made.some(r => r.made && r.made < DOORS_SHUT) ? `<p class="hint">In lots put here before version 9.01, doors stay open once a Sim goes through. Put one in again for doors that shut.</p>` : "")
       + `<p class="hint">To take one out of the lot bin, use Tracker's changes, where Undo is for everything the tracker put in. Lots you've already placed in a neighbourhood stay there. <button type="button" class="btn small" data-studio-changes>Tracker's changes</button></p></div>`;
   }
 

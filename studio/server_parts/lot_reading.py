@@ -170,7 +170,7 @@ def room_materials(planner):
                 if not n.startswith(prefix) or not n.endswith("_txmt") or not re.fullmatch(r"[a-z0-9_]+", n):
                     continue
                 core = n[len(prefix):-5]
-                if re.search(r"test|road|terrain|pool|roof|swatch|dummy|shadow|mask|_(cut|top|bottom|trim|lt|md|dk|wh|t\d)$", core):
+                if re.search(r"test|road|terrain|pool|roof|swatch|dummy|shadow|mask|^whitemarble$|_(cut|top|bottom|trim|lt|md|dk|wh|t\d)$", core):
                     continue
                 if core.endswith("_base"):
                     core = core[:-5]

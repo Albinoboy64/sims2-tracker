@@ -145,7 +145,7 @@ class Studio(unittest.TestCase):
     def test_finishes_are_listed_by_the_catalogues_names(self):
         """726, through the list the Lot maker and Scene ask for."""
         planner, cache = mock.Mock(status=lambda: "ready"), {}
-        planner._objects.return_value = {"txmt": {"floor_deckredwood2b_txmt": 1, "wall_paint_txmt": 1}}
+        planner._objects.return_value = {"txmt": {"floor_deckredwood2b_txmt": 1, "floor_whitemarble_txmt": 1, "wall_paint_txmt": 1}}   # (2236: whitemarble is the game's own placeholder, the word TEMP)
         with mock.patch.object(ss, "_cache", lambda p: cache), mock.patch.object(ss, "_cover_texture", lambda p, m: True), \
                 mock.patch.object(ss, "_cover_names", lambda p: {"floor_deckredwood2b": "KwikGro"}):
             self.assertEqual(ss.room_materials(planner)["floors"], [["floor_deckredwood2b", "KwikGro"]])
@@ -154,8 +154,9 @@ class Studio(unittest.TestCase):
         """942, through what the window asks when it opens."""
         made = mock.Mock(manifest=lambda: {"made": []})
         with mock.patch.object(ss, "_ingame_place", lambda h, sc, hood: ("game", "install", made)), mock.patch.object(ss, "_hair_kind", lambda made, style: "made"), \
-                mock.patch.object(ss, "_hair_ages", lambda h, made, style: ["Teen"]), mock.patch.object(ss, "_hair_grey", lambda h, made, style, sex: False):
-            self.assertEqual(ss.photo_sims_in_game(None, None, "x", "m:1").get("hair_ages"), ["Teen"])
+                mock.patch.object(ss, "_hair_ages", lambda h, made, style, own=False: ["Child"] if own else ["Teen"]), mock.patch.object(ss, "_hair_grey", lambda h, made, style, sex: False):
+            got = ss.photo_sims_in_game(None, None, "x", "m:1")
+            self.assertEqual((got.get("hair_ages"), got.get("hair_own")), (["Teen"], ["Child"]), "(2216) the made one's own ages too")
             self.assertNotIn("hair_ages", ss.photo_sims_in_game(None, None, "x"))
             for kind, grey, want in (("hair", True, True), ("hair", False, None), ("shape", True, True), ("", True, None)):   # (935)
                 with mock.patch.object(ss, "_hair_kind", lambda made, style: kind), mock.patch.object(ss, "_hair_grey", lambda h, made, style, sex: grey):

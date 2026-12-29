@@ -490,7 +490,7 @@
       } else if (t.id === "scItemTurn") {
         const k = selItems()[0];
         if (dragStep?.kind !== "item:" + k && !dragStart(["items", ...S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean)], "item:" + k)) return sideAndTop();
-        S.scene.items[k].place.turn = +t.value * deg;
+        S.scene.items[k].place.turn = +t.value * deg; bedTub(k);
         S.scene.sims.forEach((s, x) => { if (s.seat?.item === k) seatPlace(x); });
         draw();
       }

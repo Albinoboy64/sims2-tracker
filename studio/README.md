@@ -35,12 +35,20 @@ Create parts) fill the window.
   game's own 256 come worked out (`web/hair_looks.json`, made by `tools/hair_looks.py`; again if the model or the drawing changes: `test_studio` wants its model to be the one fetched).
   A Downloads style takes about 3 s the first time, the twelve likeliest by outline a search, and is kept in `<data>/studio/hairlooks.json` under its file's size and time.
   A photo Sim already made keeps the hairstyle it has.
+  Styles that come in the Sim's hair colour are put first, each style has one place, and the game's own goes before a Downloads one that scores the same (2203); the other
+  colours a style has in Downloads are in the menu under it. A Downloads colour that's only nearest to theirs doesn't count as theirs (2249), and choosing a hair colour puts every style in the list in it.
+- **A photo Sim's hair goes into the game in the colour shown** (2201, 2202, 2214, 2218; after 9.01). The very part chosen goes in, with its own custom hair colour on the Sim, where the game's brown went
+  in before for a style shown in caramel. A custom colour chosen for them comes first where the style is made in it; where it isn't, the page says the hair colour was left out, and
+  their brows and beard are picked without it, since the game takes off ones made for another hair colour. Read back from the files written with a real set of custom colours in Downloads.
 - **The writing in a picture into Simlish** (28 Dec 2026, waiting for a release; `web/simlish.js`, opened by maker.js under Your own picture). PaddleOCR's PP-OCRv4 text finder
   (4.7 MB, Apache 2.0, `vendor/onnx/ppocr_v4_det.onnx`, pinned by hash, run in `ortworker.js`) says where writing is; it can't read it. The letters' strokes are painted out from what's round
   them (coarse to fine, with the grain put back) and letters of our own alphabet go in, the same height, weight, colour and slope. Neither the game's lettering nor any font is used. It
   isn't a translation, and nothing leaves the page. A picture takes under a second. On ten pictures (`Simlish photo samples (28 Dec)`): screens, angled signs, notice boards and plain shop letters
   good; curved writing comes out as straight runs; outlined letters on a busy background, carved letters and a crowded street of shop signs rough. The window says so, and each piece can
-  be put back. Lines close together are held apart (`apart`). Only a picture put on something in Make for the game has it: not Scene's backdrops, a table's finishes or decor from a photo.
+  be put back. Lines close together are held apart (`apart`). Since 9.01 each box is grown while the letters' strokes go on past it (`whole`: tall letters left bits outside the box; 36 made-up titles now leave under
+  0.3%, 2 to 12% before), a see-through picture is read on white or black, whichever its letters show on (`flat`), and one solid shape such as the sun isn't taken for writing, nor soft shading for faint writing (`lettersIn`, 2247).
+  Heads are found first with the photo Sims' face and pose models (`heads`, a worker each), and what's on one is left out if it's soft, and starts as it is, to be clicked, unless it's a crisp row much longer than it's high, a title over someone (2246, 2256). Large soft pieces, and large ones touching a head that aren't crisp, start as they are too. The first try, soft edges alone, also dropped small real print (2245): 13 of 39 lines on a trail board. Checked on 165 portraits, not picked on them: 14 still have something changed, most of it real writing on clothes, 46 before. The real picture
+  is kept with a draft and with a painting put in the game, so its own writing can still be put back (2208 to 2210, 2222). Only a picture put on something in Make for the game has it: not Scene's backdrops, a table's finishes or decor from a photo.
 - **The capture helper: twice as quick, several people, dark videos and a camera that turns** (28 Dec 2026, waiting for a release; `capture_helper/studio_body.py`, run by
   `studio_export.py`). GVHMR's own models put together another way: people found in batches, each person's pictures cut out once for both big models, those two in bf16 with
   PyTorch's own attention (never fp16: a graphics card error in 6 of 9 runs), and no preview films. 8 s of video: 37 s, where GVHMR's demo took 104 to 120 s. Someone in clear view is within
@@ -48,15 +56,35 @@ Create parts) fill the window.
   then by GVHMR's demo (`--old-way` goes straight to it, one person only).
   - **Several people:** those clicked, or as many of the clearest as there are Sims. Five took 97 s with hands, 8 s of video. Each model is loaded once and works through them one at a time, so
     it needs no more of the card's memory. Two who pass in front of each other can swap; the copy box's Swap puts it right, with their places and hands. Someone out of the picture for half a
-    second or more has nothing in those frames, as in the window. The answer's version 2 is {"people"}; one person is still version 1, and Studio reads both.
+    second or more has nothing in those frames, as in the window. Over a cut each is followed into the next shot, and no two Sims are given the same person: whoever is missing from a shot has nothing in it (`choose_people`, 2204, 2205).
+    A person's numbers count together, as the finder often gives someone a new one: only what's there for under half a second is passed over (2241: the first mend passed over anyone whose first number in a shot
+    was short, and their Sim copied someone else). One Sim with nobody clicked goes through the cuts too (2242), and any number of shots will do (2243). On 6,000 made-up clips with somebody clicked, nobody was on the wrong person for a second. With nobody clicked, anyone at least 60% as large as the smallest of those followed can be who it was before the cut (2254); on made-up
+    clips with more people than Sims, 6 of 150 still changed over with sizes 40% apart, and a third or more when they'd moved a place along. Clicking them is surest. A chair taken for a person for a moment isn't given to a Sim (2261), and a passer-by isn't taken for someone who's back within a second (2262). The answer's version 2 is {"people"}; one person is still version 1, and Studio reads both.
   - **A dark video** (its light parts under 60 of 255) is brightened up to 6 times, only for finding people. A clip darkened to 6% came within 34 mm of the bright one's body, 53 before.
   - **A camera that turns:** the body comes as the camera sees it, so the Sim turned with the camera. The background round the people is matched with the shot's first picture, and a turn over 4
     degrees is taken back out, shot by shot. A 30 degree turn put into a clip was found within 1 to 2 degrees, and the dancer's place within 4 cm; five clips with a still camera
     weren't touched. GVHMR's own follower, tried first, adds up its slips: it had two of those turning. A camera that travels is left alone.
     If the background can't be followed at all, the body is fitted as with a still camera (1594).
+    A cut is put on the nearest frame of the 30 a second the helper works at, then on the sharpest change beside it (2206): one frame late, and the turn after it was lost. The turn found is sent with
+    the answer, so "Turn them round" reflects them as the camera saw them (2207).
+  - **Its own folder** (2239): each run works in a folder of its own in the PC's temporary files, taken away however the run ends; one a crash leaves goes at the next run.
   - **The Smooth and fix recheck** (28 Dec 2026), ten clips the new way and GVHMR's demo's: the way they face 0.2 to 2 degrees apart on average (jumpstyle 7), no one the wrong way round
     before or after Smooth and fix, the lindy's real turns kept, sitting read the same in 99% of frames, planted feet after it 1.2 to 8.0 cm a second (demo 1.2 to 8.4). 40 to 74 s where the demo took 89 to 179.
-  - **The extra fitting step** (`--fit`, off): waiting for the owner.
+  - **The extra fitting step** (`nudge` in `studio_body.py`; on, the owner's yes: "Yes, put it in"; `--no-fit` leaves it out, for comparing). Each joint is turned a little onto the points found in the
+    picture. Judged by YOLOv8x-pose, which neither GVHMR nor the step has seen, the body is 6% closer on jumpstyle, 15 to 24% on the sitting clips and You da One, 19% on Hiplet, 42% on the lindy (the club
+    clip was too dark to judge). That's in the picture: nothing measured says whether depth is better. Only the joints are worked out, not the skin: 1.4 s for 8 s of one person, 2 s and 0.12 GB for a minute of six (the
+    skin would have needed about 20 GB). If it stops, GVHMR's own body is used, with a note in the log. GVHMR's demo (`--old-way`) doesn't have it.
+    - The Smooth and fix recheck with it and without, eleven clips from the same runs: they face the same way (0.5 to 2.4 degrees apart), no one the wrong way round, the real turns kept, sitting the same in 97 to 100% of
+      frames, none under the floor. As first built, planted feet slid more (5.4 cm a second after Smooth and fix, 4.2 without), so a still foot is now held still (`still`): 5.0. Seven clips are level;
+      Hiplet 16 against 12, jumpstyle 9 against 6.5 and You da One 9.5 against 8 are a little worse, and a small change in the step's strength moves a clip by up to 2.4 either way.
+    - **What its numbers were picked on** (1595): Wikimedia Commons clips only, never Pexels. `still` = 2,000 on eight parts of five videos (lindy hop, chair stand, jumpstyle, You da One, Hiplet), each video counting once:
+      the body stays 1.73% of its box off the points (2.72 without the step), planted feet 16.2 cm a second before Smooth and fix (15.9 without, 60 with no hold). From 2,000 to 8,000 it hardly matters, so the gentlest.
+      Keeping near GVHMR's own answer (4) was the gentlest of three tried on Hiplet and jumpstyle, all but level. The rest (6, 4 and 40, 2, 80 steps of 0.02, half a metre a second) were set by hand and not tuned.
+      The Pexels club clip is only a check.
+    - **A camera that turns** (1596): the feet are measured with its turn taken out, by the same rule as above (`camera_back`), as a planted foot crosses the picture then. Clips with a known turn put in, planted feet without the
+      step, held as the camera sees them, and now: sitting 30 degrees 13.3, 20.5, 13.3 cm a second; sitting 60 degrees 10.0, 12.7, 9.2; lindy 60 degrees 19.9, 55.9, 19.6; You da One 40 degrees 17.6, 33.7, 20.0; a real long jump
+      followed over 134 degrees 14.6, 16.9, 14.8. A still camera's clips come out the same to the last digit.
+      Not a full cure: through the whole helper, with a cut in it too, that You da One clip's planted feet still slid 24 against 16 across the floor, mostly in a few single frames. Smooth and fix wasn't run on these. Where the camera moves but its turn isn't found, feet can still slide a little more than without the step: on a dance 41.1 cm a second against 38.0, a long jump 5.9 against 4.9, a man walking away 56.0 against 49.1 (measured before this change).
 - **Children's and teens' photos** (646, 28 Dec 2026, waiting for a release). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
   small eyes and heavy noses. Now `youngAverage` (online.js) puts the average grown-up on the teen's or child's own head, made a child for a child (`photo_young.json`, `tools/young_faces.py`, from the 3D Facial
   Norms), and the face is carried across to the Sims as an adult's is. On four children's and five teens' photos none now sits at its end. How like the person they are wasn't measured, only looked at. Young photo
@@ -2760,7 +2788,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   "sink" (-0.911 m, `sunken_tub`): `pieceUp` adds it as a Sim sits down, and `scene/tubs.js` takes it off again however they leave. The floor
   and the ground under it are left out by the 3D view, as the game leaves them ("holes" on the tub's stage, or on the lot's for its own
   tubs; `s3view.js`), so pictures and videos have the opening as well. On a slope (1592) only the basin's own part is
-  left out: ground lower than the deck stays under it, and higher than its top over it. Two Sims in one (8.47): each half of the game's pair clips is made from its own
+  left out: ground lower than the deck stays under it, and higher than its top over it. One moved or turned on a lot lies on the highest of the ground under it, with whoever's in it (2213, `bedTub`; nearest the height it had as the drag began, 2255, and again when its style, the setting, the lot's turn or the floor changes, all in that change's step of Undo, 2258, 2259), as it kept its
+  height and the slope came up through the water. Two Sims in one (8.47): each half of the game's pair clips is made from its own
   corner seat, the second in the next corner round; `face3d.pair_frames` takes a (turn, x, y) for it.
 - Furniture that moves with who's on it (December 2026, `server_parts/moving_pieces.py`, `web/scene/moving.js`): the game's own shapes in a piece's
   mesh, by the names its clips move them by. A seat's cushions go down under a Sim (`chairlivingindents`, one shape a place; two while someone lies

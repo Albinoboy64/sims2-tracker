@@ -656,7 +656,14 @@
   // 0-100). One a style: its colours (the same outline) are grouped, as [[key, name, file], ...]
   const HAIR_FRINGE = 1, HAIR_SIDE = 1, HAIR_CROWN = 1, HAIR_TOL = 0;
   const HAIR_TURN_SIGN = 1;   // (13 Dec 2026: which way the server turns a hairstyle for drawHead's turn; checked on drawn Sims)   // (Phase 2, 2.4: see closestHair; set from the hair exam's tuning half)
-  const hairIn = (list, colour) => list.find(x => x[3] === colour) || list.find(([, nm]) => new RegExp(`(?:_|[^a-z])${colour}${colour === "blond" ? "e?" : ""}$`, "i").test(nm)) || list[0];   // (Phase 2: by its hairtone first)
+  // which of a style's colours to show, [[key, name, file, colour, stamp, its own hair colour or ""], ...] with the game's own first: the custom
+  // colour chosen for them (own) if it comes in it, else their hair colour, by its hairtone first (Phase 2). One in a colour of its own counts as
+  // the game's nearest, after those in the game's (2203: a black-haired Sim was given a caramel one)
+  function hairIn(list, colour, own = "") {
+    const named = new RegExp(`(?:_|[^a-z])${colour}${colour === "blond" ? "e?" : ""}$`, "i"), plain = list.filter(x => !x[5]);
+    return (own && list.find(x => x[5] === own)) || plain.find(x => x[3] === colour) || plain.find(x => !x[3] && named.test(x[1])) || list.find(x => x[3] === colour) || plain[0] || list[0];
+  }
+  const hairWant = ph => /^Elder/.test(ph.hairAge || ph.age || "") ? "grey" : ph.spec.hair;   // (an elder's is always grey)
   async function closestHair(ph, map, say, q = "") {   // (q, Phase 4b 2c: "&trial=1", only the hairstyles being tried on)
     const ours = await photoHair(ph.src, ph.L, map), G = HAIR_GRID, half = PH_SIZE / 2 / map.S;
     const box = [map.cx - half, map.cx + half, map.cy - half, map.cy + half].map(v => Math.round(v * 1e4) / 1e4).join(",");
@@ -703,11 +710,11 @@
       }
     }
     const out = [], groups = new Map();
-    for (const [key, name, file, b, colour, stamp] of all) {
+    for (const [key, name, file, b, colour, stamp, own] of all.sort((x, y) => !!x[2] - !!y[2])) {   // (the game's own first; else as they came)
       if (!b) continue;
-      const same = groups.get(b + "|" + file);
-      if (same) { same.push([key, name, file, colour || "", stamp || ""]); continue; }
-      const colours = [[key, name, file, colour || "", stamp || ""]]; groups.set(b + "|" + file, colours);
+      const same = groups.get(b);   // (2203: by the outline alone, whichever file each colour is in, or one style took all five places)
+      if (same) { same.push([key, name, file, colour || "", stamp || "", own || ""]); continue; }
+      const colours = [[key, name, file, colour || "", stamp || "", own || ""]]; groups.set(b, colours);
       const bits = Uint8Array.from(atob(b), ch => ch.charCodeAt(0));
       let both = 0, any = 0;
       const hs = new Uint8Array(G * G);
@@ -735,13 +742,15 @@
       }
       out.push([key, name, file, score, colours]);
     }
-    // (1283) a recolour of the same style scores the same: the game's own first, whose colour is what its name says
     PH.hairByLook = false;
     if (PH.hairLook ?? HAIR_BY_LOOK) {   // (637: by their look, where the picture-matching model is here: hair_match.js)
       const look = await hairByLook(ph, map, out, say).catch(e => { console.warn("hairstyles by their look:", e); return null; });
       if (look) { PH.hairByLook = true; out.forEach((x, i) => { x[3] = look[i] > -1 ? look[i] : x[3] - 10; }); }   // (one not worked out yet comes after, by its outline)
     }
-    return out.sort((a, b) => b[3] - a[3] || !!a[2] - !!b[2]).map(x => { const [k, nm, f] = hairIn(x[4], ph.spec.hair); return [k, nm, f, x[3], x[4]]; });
+    // the styles that come in their hair colour first (2203; a custom colour that's only nearest to it isn't it: brown hair got caramel), and the
+    // game's own where two score the same (1283); the last says how they were scored (2217)
+    const want = hairWant(ph), has = x => Math.max(...x[4].map(c => c[5] ? c[5] === ph.spec.hairg ? 2 : 0 : c[3] === want || !c[3] ? 1 : 0));
+    return out.sort((a, b) => has(b) - has(a) || b[3] - a[3] || !!a[2] - !!b[2]).map(x => { const [k, nm, f] = hairIn(x[4], want, ph.spec.hairg); return [k, nm, f, x[3], x[4], PH.hairByLook]; });
   }
   // (13 Dec 2026) the closest hairstyles to every photo of them that shows their face (the first, and others at their
   // own turn), each style's overlap averaged over the photos; the first photo's search is kept for D3's shaping. Bench
@@ -763,7 +772,7 @@
       }
       k++;
     }
-    return [...sum.values()].map(([x, total, n]) => [x[0], x[1], x[2], total / n, x[4]]).sort((a, b) => b[3] - a[3]);
+    return [...sum.values()].map(([x, total, n]) => [x[0], x[1], x[2], total / n, x[4], x[5]]).sort((a, b) => b[3] - a[3]);
   }
   // which head point each of MediaPipe's face points sits on, for one sex and age (0.67, B11: each age's own head and
   // point order; worked out once per visit)

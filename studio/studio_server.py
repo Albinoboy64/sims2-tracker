@@ -13,6 +13,7 @@ What it does:
 It never reads or writes saves or game files.
 """
 import base64
+import colorsys
 import functools
 import hashlib
 import json

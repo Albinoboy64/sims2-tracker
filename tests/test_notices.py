@@ -149,6 +149,12 @@ class SharedReading(TempCase):
                 f.write(b"new")
             wait_for(lambda: any(i.get("why") == "changed" and notices.same_folder(i.get("folder"), self.dl) for i in told),
                      "a changed notice for the Downloads folder")
+            at = next(i["at"] for i in told if i.get("why") == "changed")
+            self.assertLess(at, time.time() - 0.19, "(2234) it says when it changed, not when this was told")
+            told.clear()
+            os.utime(os.path.join(self.dl, "Hair"), (1e9, 1e9))
+            time.sleep(0.8)
+            self.assertEqual(told, [], "(2260) a folder's own date isn't a change")
         w.stop()
         self.assertFalse(w.watched(self.dl))
 

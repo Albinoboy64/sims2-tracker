@@ -522,7 +522,8 @@ def handle_get(h, path, qs):
                 return h._send(404, {"error": "no such neighbourhood"})
             with planner.__dict__.setdefault("_work", threading.Lock()):
                 planner.install.ready(discovery.downloads_of(game))
-                return h._send(200, {"items": hair_colours(planner, age, sex, key)})
+                items = hair_colours(planner, age, sex, key, discovery.downloads_of(game))
+                return h._send(200, {"items": items, "labels": wear_labels(x[1] for x in items)})
         if path == "/api/studio/photo/outfits.json":   # (0.50: outfits' looks, for the closest to a photo)
             planner = h._get_planner()
             if not h._planner_ready(planner):

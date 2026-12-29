@@ -62,6 +62,12 @@ class GameSource(rc.InstallSource):
         entry = self._entry(key)
         return None if entry and entry[1] >= self.ins.idx.get("cc_from", 1 << 30) else super().catalogue(key)
 
+    def family(self, fam):
+        """The game's own styles in a family (2231): recolours in Downloads join the game's family, and a new shape made of one has no
+        entry of the game's, so the whole style was refused."""
+        start = self.ins.idx.get("cc_from", 1 << 30)
+        return [k for k in super().family(fam) if not (e := self._entry(k)) or e[1] < start]
+
     def scene(self, t, i):
         """The game's own resource of type t (CRES, SHPE, GMND or GMDC) and instance i, or None."""
         if self._where is None:

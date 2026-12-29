@@ -3,7 +3,7 @@
     python studio_body.py <part.mp4> <job.json> <out folder> [--plain]        (run from the helper's GVHMR folder)
 
 studio_export.py runs it on the part it cut out. job.json: {"picks": [each person's clicks] or null (then "cuts" too),
-"most": how many people when none was picked, "fit": the extra fitting step}. It uses GVHMR's
+"most": how many people when none was picked, "fit": the extra fitting step (nudge)}. It uses GVHMR's
 own models and code, only put together another way: people found in batches, the pictures of a
 person cut out once for both of the big models, those two run in half precision with PyTorch's own fast attention (bf16;
 fp16 stopped with a graphics card error in 6 of 9 runs), and no preview films drawn. The body moves 0.1 mm for it
@@ -13,7 +13,7 @@ A dark video is brightened before anything is looked for in it (only here: the f
 
 Writes body.pt: {"people": [{"smpl_params_incam", "K_fullimg", "there": whether they're in the picture, a frame each, "who": which
 person picked, or None}, ...], "turn": the camera's turn since the shot began, a frame each, "bright":
-how much it was brightened}, largest person first, or in the order they were picked. Exit code 5: a click was on no one; 6: no one was found.
+how much it was brightened, "cuts": the frame each new shot begins on}, largest person first, or in the order they were picked. Exit code 5: a click was on no one; 6: no one was found.
 """
 import json
 import os
@@ -37,34 +37,54 @@ def brighten_by(light):
     return 1.0 if light >= DARK else round(min(MOST_BRIGHT, 1.6 * DARK / max(light, 1.0)), 2)
 
 
-def biggest(tracks, most, share=0.25):
-    """The people to follow when none was picked, largest in the picture first, as GVHMR chooses its one: the sum of a
-    track's boxes. Anyone after the first must be there for a quarter of the part."""
-    area, n = {}, {}
-    for f in tracks:
-        for i, b in f.items():
+def biggest(tracks):
+    """The people to follow when none was picked, largest in the picture first, as GVHMR chooses its one: the sum of a track's boxes."""
+    area = {}
+    for t in tracks:
+        for i, b in t.items():
             area[i] = area.get(i, 0) + (b[2] - b[0]) * (b[3] - b[1])
-            n[i] = n.get(i, 0) + 1
-    order = sorted(area, key=area.get, reverse=True)
-    return [i for k, i in enumerate(order) if not k or n[i] > len(tracks) * share][:most]
+    return sorted(area, key=area.get, reverse=True)
 
 
-def several(tracks, most, choose):
+def there_enough(boxes, tracks, starts, at, share=0.25, least=0.1):
+    """Whether someone followed is really there: seen for half a second or a tenth of the part, whichever is less (2243), and for more than a quarter
+    and more than a second of the shot they were found in (at: the frame), or over half of one under two seconds (2261: a chair taken for a person
+    for a moment, which had the real person's time in the other shots). Whatever numbers they had count together (2263)."""
+    seen = [any(b == boxes[f] for b in t.values()) for f, t in enumerate(tracks)]
+    a, b = max([0, *(s for s in starts if s <= at)]), min([len(tracks), *(s for s in starts if s > at)])
+    return sum(seen) >= min(15, least * len(tracks)) and sum(seen[a:b]) > max(share * (b - a), min(30, 0.5 * (b - a)))
+
+
+def carried_on(boxes, tracks):
+    """Whether the one followed is there under more numbers than the largest's own."""
+    own = biggest(tracks)[0]
+    return any(boxes[f] != t.get(own) and any(boxes[f] == b for b in t.values()) for f, t in enumerate(tracks))
+
+
+def several(tracks, most, choose, starts=()):
     """(None was picked) Up to `most` people, largest first, each followed as if clicked in the middle of their time in the picture, so
-    someone lost for a moment and found under a new number stays one person: [their boxes, a frame each]. choose: choose_boxes, given
-    a click's frame and place."""
-    out = []
-    for i in biggest(tracks, 4 * most):
+    someone lost for a moment and found under a new number stays one person, and into every shot (2204: they were followed only from the shot
+    they're largest in): [their boxes, a frame each]. choose: studio_export's choose_people, given each one's click (its frame and place)."""
+    clicks, out = [], []
+    for i in biggest(tracks)[:4 * most * (1 + len(starts))]:
         at = [f for f, t in enumerate(tracks) if i in t]
+        if any(sum(o[f] == tracks[f][i] for f in at) >= 0.3 * len(at) for o in out):   # (someone followed already)
+            continue
         f = at[len(at) // 2]
         b = tracks[f][i]
-        boxes = choose(f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
-        theirs = {k for k, t in enumerate(tracks) if boxes and any(x == boxes[k] for x in t.values())}
-        if boxes and all(sum(boxes[k] == o[k] for k in theirs) < 0.3 * len(theirs) for o in out):   # (not someone followed already)
-            out.append(boxes)
+        got = choose([*clicks, (f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)])
+        if all(got) and (not out or there_enough(got[-1], tracks, starts, f)):
+            clicks.append((f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2))
+            out = got
         if len(out) == most:
             break
     return out
+
+
+def sharpest(small, starts, np, reach=1):
+    """(2206) The cuts put on the very frame the picture changes most, one either side of where they were worked out to be."""
+    change = lambda f: float(np.abs(small[f].astype(np.int16) - small[f - 1].astype(np.int16)).mean())   # noqa: E731
+    return sorted({max((f for f in range(s - reach, s + reach + 1) if 0 < f < len(small)), key=lambda f: (change(f), -abs(f - s))) for s in starts})
 
 
 def camera_turns(small, people, cuts, K, np, cv2):
@@ -246,10 +266,12 @@ def main():
     from hmr4d.utils.net_utils import moving_average_smooth
     tracks, small = find_people(clip, scale, table, 0.25 if job.get("picks") else 0.5, np, cv2)
     L = len(tracks)
-    from studio_export import choose_boxes
-    follow, most = (lambda clicks: choose_boxes(tracks, W, H, clicks, job.get("cuts") or [])), int(job.get("most") or 1)
-    if job.get("picks") or most > 1:   # (who the player picked, by studio_export's own choice from the tracks; or the clearest few)
-        got = [follow(one) for one in job["picks"]] if job.get("picks") else several(tracks, most, lambda f, x, y: follow([{"t": f / 30, "x": x / W, "y": y / H}]))
+    from studio_export import camera_back, choose_people, cut_frames
+    starts, most = sharpest(small, cut_frames(job.get("cuts") or [], L), np), int(job.get("most") or 1)   # (the frame each new shot begins on)
+    clearest = lambda clicks: choose_people(tracks, W, H, [[{"t": f / 30, "x": x / W, "y": y / H}] for f, x, y in clicks], [c / 30 for c in starts], back=most)   # noqa: E731
+    # (who the player picked, by studio_export's own choice from the tracks; or the clearest few, or one through its cuts (2242) and its numbers (2263))
+    got = choose_people(tracks, W, H, job["picks"], job.get("cuts") or [], starts=starts) if job.get("picks") else several(tracks, most, clearest, starts)
+    if job.get("picks") or most > 1 or starts or got and carried_on(got[0], tracks):
         if job.get("picks") and all(b is None for b in got):
             return 5
         who = [k for k, b in enumerate(got) if b is not None]
@@ -258,7 +280,7 @@ def main():
         who = who if job.get("picks") else [None] * len(who)
     else:   # (one person, the largest, as GVHMR chooses)
         who, there, xyxy = [None], [None], []
-        for i in biggest(tracks, 1):
+        for i in biggest(tracks)[:1]:
             at = [f for f in range(L) if i in tracks[f]]
             b = np.array([tracks[f][i] for f in at])
             x = torch.tensor(np.stack([np.interp(np.arange(L), at, b[:, k]) for k in range(4)], 1)).float()
@@ -328,7 +350,7 @@ def main():
     them = [[(b[0] / W, b[1] / H, b[2] / W, b[3] / H) for b in t.values()] for t in tracks]
     turn = torch.eye(3).repeat(L, 1, 1)   # (1594: as with a still camera, where it can't be followed)
     try:
-        turn = torch.from_numpy(camera_turns(small, them, [int(np.ceil(c * 30 - 1e-6)) for c in job.get("cuts") or []], lens, np, cv2)).float()
+        turn = torch.from_numpy(camera_turns(small, them, starts, lens, np, cv2)).float()
     except (cv2.error, np.linalg.LinAlgError) as e:   # (the body is fitted all the same)
         print(f"note the camera couldn't be followed: {e.__class__.__name__}", flush=True)
     import hydra
@@ -350,36 +372,58 @@ def main():
     torch.cuda.empty_cache()
     say(76, "fitting a body" if P == 1 else f"fitting {P} bodies")
     if job.get("fit"):
-        nudge(people, pts, places, K[0], torch)
-        say(86, "bringing the body onto the picture")
-    torch.save({"people": people, "turn": turn, "bright": bright}, os.path.join(outdir, "body.pt"))
+        say(84, "bringing the body onto the picture" if P == 1 else "bringing the bodies onto the picture")
+        try:
+            nudge(people, pts, places, K[0], torch, back=camera_back(turn.tolist(), starts))
+        except Exception as e:  # noqa: BLE001 - an extra: GVHMR's own body does without it (nudge changes it only at its end)
+            print(f"note the body couldn't be brought onto the picture: {e.__class__.__name__}: {e}"[:300], flush=True)
+    torch.save({"people": people, "turn": turn, "bright": bright, "cuts": starts}, os.path.join(outdir, "body.pt"))
     return 0
 
 
 COCO, SMPL = list(range(5, 17)), [16, 17, 18, 19, 20, 21, 1, 2, 4, 5, 7, 8]   # (shoulders to ankles, in ViTPose's order and SMPL-X's)
+FEET = [7, 8, 10, 11]   # (ankles and the balls of the feet, in SMPL-X's)
 
 
-def nudge(people, pts, places, K, torch, steps=80):
+def nudge(people, pts, places, K, torch, steps=80, still=2000, back=None):
     """(the extra fitting step, 28 Dec 2026) GVHMR's body often sits a little off the points found in the picture. Each
-    joint is turned a little onto them, kept near GVHMR's own answer and as steady as it: the error in the picture fell
-    by a third on one test clip and a twelfth on another. Changes `people` in place."""
+    joint is turned a little onto them, kept near GVHMR's own answer and as steady as it. A foot standing still is left still
+    (`still`): without that, planted feet slid three times as far. Where the camera turned, `back` (camera_back's, a frame each)
+    takes its turn out before the feet are measured (1596): a planted foot crosses the picture then. Only the joints are worked
+    out, not the skin, as a minute of six people would need more memory than a graphics card has. Changes `people` in place,
+    only at its end. The clips its numbers were picked on: README (1595)."""
     import smplx
     from pytorch3d.transforms import axis_angle_to_matrix, matrix_to_axis_angle, matrix_to_rotation_6d, rotation_6d_to_matrix
     B, L = len(people), len(pts[0])
-    body = smplx.create("inputs/checkpoints/body_models", model_type="smplx", gender="neutral", num_pca_comps=12, flat_hand_mean=False).cuda()
     was = {a: torch.cat([p["smpl_params_incam"][a] for p in people]).cuda() for a in ("global_orient", "body_pose", "betas", "transl")}
     n, K, kp = B * L, K.cuda(), torch.cat(pts).cuda()
-    zero = {"left_hand_pose": 12, "right_hand_pose": 12, "expression": 10, "jaw_pose": 3, "leye_pose": 3, "reye_pose": 3}
-    zero = {a: torch.zeros(n, c).cuda() for a, c in zero.items()}
+    body = smplx.create("inputs/checkpoints/body_models", model_type="smplx", gender="neutral", num_pca_comps=12, flat_hand_mean=False)
+    with torch.no_grad():   # (where each joint is on a body of this build standing straight, from the joint it hangs on)
+        at_rest = lambda x: torch.einsum("jv,v...->j...", body.J_regressor[:25], x)
+        rest = at_rest(body.v_template).cuda() + torch.einsum("jck,nk->njc", at_rest(body.shapedirs[..., :10]).cuda(), was["betas"])
+        parent = body.parents[:25].tolist()
+        bone = torch.cat([rest[:, :1], rest[:, 1:] - rest[:, parent[1:]]], 1)
+    del body
+
+    def joints(R, at):   # (the first 25 of SMPL-X's own joints)
+        way, spot = [R[:, 0]], [bone[:, 0]]
+        for k in range(1, 25):
+            q = parent[k]
+            spot.append(spot[q] + (way[q] @ bone[:, k, :, None])[..., 0])
+            way.append(way[q] @ R[:, k] if k < 22 else way[q])   # (the jaw and eyes are held still)
+        return torch.stack(spot, 1) + at[:, None]
     want, size = kp[:, COCO, :2], torch.cat(places)[:, 2].cuda()[:, None, None]
     sure = (kp[:, COCO, 2].clamp(0, 1) - 0.3).clamp(min=0) / 0.7
-    turns = lambda d: matrix_to_axis_angle(rotation_6d_to_matrix(first + d))
-    joints = lambda aa, at: body(global_orient=aa[:, 0], body_pose=aa[:, 1:].reshape(n, 63), betas=was["betas"], transl=at, return_verts=False, **zero).joints[:, :25]
+    turns = lambda d: rotation_6d_to_matrix(first + d)
     shake = lambda x: ((lambda y: y[:, 2:] - 2 * y[:, 1:-1] + y[:, :-2])(x.view(B, L, *x.shape[1:])) ** 2).flatten(2).sum(2).mean()
     hips = lambda j: j - j[:, [1, 2]].mean(1, keepdim=True)
     first = matrix_to_rotation_6d(axis_angle_to_matrix(torch.cat([was["global_orient"], was["body_pose"]], 1).view(n, 22, 3)))
     with torch.no_grad():
         own = joints(turns(0), was["transl"])
+        out = None if back is None else torch.tensor(back, dtype=own.dtype, device=own.device)
+        there = lambda x: x if out is None else torch.einsum("lrc,blkc->blkr", out, x)
+        moved = lambda j: (lambda x: x[:, 1:] - x[:, :-1])(there(j[:, FEET].view(B, L, 4, 3)))
+        planted = (1 - moved(own).norm(dim=-1) * 30 / 0.5).clamp(min=0)   # (1 for a foot standing still, 0 from half a metre a second)
     d, at = torch.zeros_like(first, requires_grad=True), torch.zeros_like(was["transl"], requires_grad=True)
     opt = torch.optim.Adam([d, at], lr=0.02)
     for _ in range(steps):
@@ -389,11 +433,13 @@ def nudge(people, pts, places, K, torch, steps=80):
         loss = (sure * torch.where(e < 1, 0.5 * e * e, e - 0.5)).sum(1).mean() + 4 * (d ** 2).flatten(1).sum(1).mean()
         if L > 2:
             loss = loss + 6 * (4 * shake(d) + 40 * shake(hips(j) - hips(own))) + 2 * shake(at)
+            loss = loss + still * (planted * ((moved(j) - moved(own)) ** 2).sum(-1)).sum(2).mean()
         opt.zero_grad(); loss.backward(); opt.step()
     if not torch.isfinite(d).all() or not torch.isfinite(at).all():
+        print("note the body couldn't be brought onto the picture: its numbers weren't usable", flush=True)
         return   # (GVHMR's own answer stays)
     with torch.no_grad():
-        aa, tr = turns(d).cpu(), (was["transl"] + at).cpu()
+        aa, tr = matrix_to_axis_angle(turns(d)).cpu(), (was["transl"] + at).cpu()
     for k, p in enumerate(people):
         p["smpl_params_incam"].update(global_orient=aa[k * L:k * L + L, 0], body_pose=aa[k * L:k * L + L, 1:].reshape(L, 63), transl=tr[k * L:k * L + L])
 

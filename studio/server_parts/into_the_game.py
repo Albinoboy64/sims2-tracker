@@ -396,9 +396,10 @@ def _hair_kind(made, style):
     return "" if not kinds else "hair" if kinds == {"hair"} else "shape"
 
 
-def _hair_ages(h, made, style):
+def _hair_ages(h, made, style, own=False):
     """(942) The ages (savedsim.AGES' names) a hairstyle made in Studio, or the one it was made from, is made for, or None when the 3D files
-    aren't read yet or don't have it: the page says before Put in the game that they'll wear another."""
+    aren't read yet or don't have it: the page says before Put in the game that they'll wear another. own (2216): the made one's alone, as at
+    its other ages they wear the one it was made from."""
     import face3d
     from studio import savedsim
     planner = h._get_planner()
@@ -406,7 +407,7 @@ def _hair_ages(h, made, style):
         return None
     planner.install.ready(made.downloads)   # (a style made a moment ago is in the index: as photo_sim_into_game)
     db, bits = photo_hair_db(planner), 0
-    for key in (style, _style_made_from(made, style)):
+    for key in (style,) if own else (style, _style_made_from(made, style)):
         p = db["by_key"].get(key)
         for q in db["parts"] if p else ():
             bits |= q["ages"] if q["fam"] == p["fam"] else 0
@@ -442,6 +443,7 @@ def photo_sims_in_game(h, sc, hood_key, style="", sex=""):
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
     return {"sims": out,
             **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {}),
+                **({"hair_own": mine} if kind and (mine := _hair_ages(h, made, style, own=True)) else {}),
                 **({"hair_grey": True} if kind and _hair_grey(h, made, style, sex) else {})} if style else {})}
 
 
@@ -522,7 +524,8 @@ def _own_tone(part):
 
 def _made_hair(planner, spec, stage):
     """(the hair part (key) of a photo Sim's own hairstyle for this age where savedsim.pick_hair can't know it (its list is the Baby planner's, by
-    the game's names), the spec with that part's hair colour): in their hair colour if it comes in it, else the very part chosen. (934) The game
+    the game's names), the spec with that part's hair colour): in a custom hair colour chosen for them if the style comes in it, else the very part
+    chosen, as Studio shows them (2202: brown went in for a style shown in caramel), or its colour's at another age. (934) The game
     takes off hair that isn't in a Sim's own colour as it loads them (Legacy copy, 25 Dec 2026: purple pigtails kept under brown became a blonde's
     bun), so they're given its colour, one of its own too ("hairg") while cc_check.CUSTOM_HAIR is on, or else they don't wear it. (935) An elder wears the grey one made with it, so they have the colour if they're made younger. (None, spec)
     if it isn't made for them."""
@@ -537,8 +540,9 @@ def _made_hair(planner, spec, stage):
     own_too, want = cc_check.CUSTOM_LOOKS and cc_check.CUSTOM_HAIR and stage != 4, str(spec.get("hairg") or "").lower()
     fits = [q for q in db["parts"] if q["fam"] == p["fam"] and q["ages"] & face3d.AGE_BITS[stage] and q["sex"] in (spec["sex"], "u")
             and (own_too if _own_tone(q) else q["colour"] == "grey" if stage == 4 else q["colour"] in PHOTO_HAIR)]
-    theirs = lambda q: _own_tone(q) == want if want and own_too else not _own_tone(q) and q["colour"] == spec.get("hair")   # noqa: E731
-    fits.sort(key=lambda q: (not theirs(q), q["key"] != p["key"], q["name"]))
+    asked = lambda q: bool(want and own_too and _own_tone(q) == want)   # noqa: E731
+    tint = lambda q: _own_tone(q) or q["colour"]   # noqa: E731
+    fits.sort(key=lambda q: (not asked(q), q["key"] != p["key"], tint(q) != tint(p), q["colour"] != spec.get("hair"), q["name"]))
     if not fits or stage == 4:
         return (fits[0]["key"] if fits else None), spec
     if _own_tone(fits[0]):   # (their "hair" stays the nearest of the game's, for their brows, and for when they're an elder)
@@ -613,10 +617,10 @@ def _custom_looks(planner, spec, stage):
     be told from another file's) is left off, and the game's own beside it is worn."""
     from studio import cc_check
     out = {k: v for k, v in spec.items() if k not in ("skin", "eyeg", "cmk", "hairg")}   # (the skin: _made_tone's, not a layer here)
+    if spec.get("hairg") and cc_check.CUSTOM_LOOKS and cc_check.CUSTOM_HAIR:   # (2201: also where it's their hairstyle's own, on a Sim with no other custom colour)
+        out["hairg"] = spec["hairg"]
     if not cc_check.CUSTOM_LOOKS or spec.get("fmt") != PHOTO_FORMAT:
         return out, {}
-    if spec.get("hairg") and cc_check.CUSTOM_HAIR:
-        out["hairg"] = spec["hairg"]
     found, layers, worn = {}, {}, _worn_tones({k: v for k, v in spec.items() if k != "hairg" or "hairg" in out}, stage)
     for kind, fam in [("eye", spec.get("eyeg"))] + sorted((spec.get("cmk") or {}).items()):
         got = planner.overlay_layer(fam, stage, spec["sex"], only=True, **worn) if fam else None
@@ -633,9 +637,10 @@ def _custom_looks(planner, spec, stage):
 
 
 def _custom_left(asked, worn, tone, got):
-    """The custom looks in `asked` (a photo Sim's spec) that didn't go into the game, as words for the page."""
+    """The custom looks in `asked` (a photo Sim's spec) that didn't go into the game, as words for the page. (2218) Hair in another colour of its
+    own than the one chosen counts too."""
     words = {"brows": "eyebrows", "beard": "facial hair", "stubble": "facial hair"}
-    left = [w for w, k, ok in (("skin tone", "skin", bool(tone)), ("eye colour", "eyeg", "eyeg" in worn), ("hair colour", "hairg", got.get("own_hair")))
+    left = [w for w, k, ok in (("skin tone", "skin", bool(tone)), ("eye colour", "eyeg", "eyeg" in worn), ("hair colour", "hairg", got.get("own_hair") and worn.get("hairg", asked.get("hairg")) == asked.get("hairg")))
             if asked.get(k) and not ok]
     return left + sorted({words.get(k, k) for k in (asked.get("cmk") or {}) if k not in (worn.get("cmk") or {})})
 
@@ -708,8 +713,10 @@ def photo_sim_into_game(h, sc, body):
         spec = dict(spec, bottom=low)
     hair_by = _hair_switch(planner, made, spec.get("style"))
     part, spec = _made_hair(planner, spec, stage) if globals().get(hair_by) is True else (None, spec)   # (934: their hair colour is the hair's own, before their brows and beard are named)
-    if part and not spec.get("hairg"):
-        asked = {k: v for k, v in asked.items() if k != "hairg"}   # (the made hair is worn in its place, so it isn't said to be left out)
+    if part and hair_by == "MADE_HAIR_IN_GAME" and spec.get("hairg") != asked.get("hairg"):
+        asked = {k: v for k, v in asked.items() if k != "hairg"}   # (the colour made for them is worn in its place, so it isn't said to be left out)
+    if not part and spec.get("hairg") and not savedsim.pick_own_hair(planner, _style_made_from(made, spec.get("style")), spec["sex"], stage, spec["hairg"].lower()):
+        spec = {k: v for k, v in spec.items() if k != "hairg"}   # (2214: known before their brows and beard are named: the game takes off ones made for another hair colour)
     spec, custom = _custom_looks(planner, spec, stage)
     if spec.get("skin") is None and asked.get("skin"):
         spec = dict(spec, skin=asked["skin"])   # (_made_tone reads it; photo_names below doesn't)

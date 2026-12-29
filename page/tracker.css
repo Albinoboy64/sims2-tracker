@@ -1031,7 +1031,7 @@ body.set-open .drawer { width: min(860px, 100vw); }   /* (7.64) Settings opens w
 .stab-sure { color: var(--muted); white-space: nowrap; }
 .lvl.ok { background: var(--panel-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 .stab-crash { padding: 10px 0 2px; border-top: 1px solid var(--line); }
-.stab-errs { margin: 6px 0; padding-left: 18px; }
+.stab-errs { margin: 6px 0; padding-left: 18px; overflow-wrap: anywhere; }
 .stab-errs > li { margin: 0 0 8px; }
 .stab-errs > li > small { display: block; }
 .stab-log { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85em; margin: 4px 0 8px; max-height: 9em; overflow: auto; }
@@ -1341,7 +1341,9 @@ h1, h2, .brand, .empty h2, dialog.ask h2 { font-family: var(--font-display); }
 /* Windows' own high contrast (forced colours): keep edges and focus visible in the system colours */
 @media (forced-colors: active) {
   .btn, .tag, .chip2, .chip-btn, .badge, .card, .fact, .tab, dialog.ask, .toast, .mods-note, .banner { border: 1px solid CanvasText; forced-color-adjust: auto; }
-  .btn.primary { background: Highlight; color: HighlightText; }
+  .btn.primary, .btn.primary:hover:not(:disabled) { background: Highlight; color: HighlightText; forced-color-adjust: none; }   /* (2233: adjusted, Windows put a black plate behind the black letters) */
+  :is(.btn, .chip-btn):is(.on, [aria-pressed="true"]) { background: Highlight; color: HighlightText; forced-color-adjust: none; }   /* (2273: which of a row is on) */
+  .btn.primary:disabled { background: Canvas; color: GrayText; opacity: 1; }
   .tab[aria-selected="true"] { border-bottom: 3px solid Highlight; }
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
   .face { border: 1px solid CanvasText; }

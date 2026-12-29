@@ -88,11 +88,21 @@
     try {
       const got = await api("/api/studio/online/model/get", {});
       if (got.error) return toast(got.error, true);
+      await hairModelWatch(here, draw);
+    } catch (e) { toast(couldnt("get the model", e), true); }
+  }
+  // the bar kept going, in whichever photo's window is open while it's fetched (2215: another one's stood still at what it was)
+  let watching = null;
+  async function hairModelWatch(here, draw) {
+    if (watching?.()) return;
+    watching = here;
+    try {
       while (here()) {
         PH.hairNeeds = await api("/api/studio/photo/hairlooks.json"); draw();
-        if (PH.hairNeeds.model) return toast("The model is here. Press Look again under Hairstyle.");
+        if (PH.hairNeeds.model) return toast("The model is here. Press Look again under Hairstyle; the first look takes about half a minute.");
         if (PH.hairNeeds.model_job?.state !== "running") return;
         await new Promise(r => setTimeout(r, 1500));
       }
     } catch (e) { toast(couldnt("get the model", e), true); }
+    finally { if (watching === here) watching = null; }
   }
