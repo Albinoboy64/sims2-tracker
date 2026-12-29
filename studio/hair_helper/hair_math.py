@@ -8,7 +8,7 @@ from scipy.optimize import least_squares
 
 STEP = .003                                   # the grid round the head: 3 mm cubes
 LOW = np.array([-.24, -.24, 1.38])
-SIZE = np.array([160, 160, 190])
+SIZE = np.array([160, 160, 235])             # (up to 2.08 m: a bun or a big afro stands 20 cm over the head)
 MIDDLE = np.array([0, .03, 1.735])            # what the camera turns about
 SKIN = np.array([222, 178, 150.])
 

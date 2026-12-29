@@ -108,7 +108,9 @@ def solid(p, lab, head, photo, cam, high):
     word = word[tuple(nearest)].astype(np.float32)
     # a Sim's skull is taller than the shape's: everything over the eyes is stretched to it
     zs = low[2] + step*(np.arange(size[2]) + .5)
-    si = ((np.where(zs > EYES, EYES + (zs - EYES)/high, zs) - low[2])/step - .5).round().astype(int).clip(0, size[2] - 1)
+    skull = head["top"] + .012                                                 # (and what stands on top, a bun say, is only moved up)
+    from_z = np.where(zs > EYES, EYES + (np.minimum(zs, skull) - EYES)/high + np.maximum(zs - skull, 0), zs)
+    si = ((from_z - low[2])/step - .5).round().astype(int).clip(0, size[2] - 1)
     full, word = full[..., si], word[..., si]
     hairy = nd.gaussian_filter(word, 2.8)
     # the hairline from the photo, over the forehead and temples (from whichever side shows it best)

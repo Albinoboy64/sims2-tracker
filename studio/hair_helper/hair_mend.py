@@ -31,6 +31,8 @@ def curtain(vol, fld, grid, VX, LO, low, chin=1.70, top=1.76):
     lowest = min(known) if known else None
     if lowest is not None and lowest > 1.665 or lowest is None:                # (a crop: it ends at the nape, whatever the shape has there)
         nape = 1.690 - .012*np.clip(1 - np.abs(x)/.035, 0, 1)
+        if lowest is None or lowest > 1.74:                                    # (the hairline rises from the nape to behind the ear)
+            nape = nape + np.clip(grid[..., 1] + .045, 0, .05)*(grid[..., 1] < .012)
         cut = vol & (z < (nape if lowest is None or lowest > 1.70 else lowest - .006))
         return vol & ~cut, 0., float(cut.sum()*cm3)
     r = np.hypot(x, y)
