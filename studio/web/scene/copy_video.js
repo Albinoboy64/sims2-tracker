@@ -357,11 +357,11 @@
         job.tick?.(k + 1, n);
       }
       const out = [];
-      for (const c of cutsFrom(fr)) {   // (each to within a frame: the biggest change in a closer look either side)
+      for (const c of cutsFrom(fr)) {   // (each to within a frame: the biggest change in a closer look at the tenth of a second before it, where the cut is, and a little either side; it started after some of them, which came out two frames late, 2306)
         if (job.off) return null;
         let prevF = null, best = c, bestD = -1;
-        for (let j = 0; j <= 6; j++) {
-          const t = Math.max(0, c - 0.075 + j * 0.025);
+        for (let j = 0; j <= 7; j++) {
+          const t = Math.max(0, c - 0.15 + j * 0.025);
           await seekTo(v, t);
           const cur = grab();
           if (prevF && cur) { const dd = meanAbs(cur, prevF); if (dd > bestD) { bestD = dd; best = t - 0.001; } }
@@ -469,6 +469,8 @@
   // the music video maker does its own.
   async function bodyPoints(v, from, n, step, job, cuts = [], cutsKnown = false, pins = [], byLooks = true) {
     let looking = null, tellApart = byLooks;
+    cuts = await cutsToTheFrame(v, from, n, step, job, cuts);
+    if (job.off) return null;
     const anyCut = cuts.some(c => c > 0 && c < n), noLooks = e => { console.warn("telling people apart:", e); looking = null; tellApart = false; };
     let full = null, near = null, fine = null;
     const cutSet = new Set(cuts), before = [];
@@ -635,7 +637,7 @@
           const pinned = await applyPins(k, pinsAt.get(k), found, out);
           if (pinned === STOPPED) return null;
         }
-        if (tellApart && (anyCut || looking || found.length > 1) && (k - shotOf(k)) % WHO.every === 1 && found.length) {   // (from a shot's second frame: its first may still be fading in)
+        if (tellApart && (anyCut || looking || found.length > 1) && (k - shotOf(k)) % WHO.every === 1 && !cutSet.has(k + 1) && found.length) {   // (from a shot's second frame, and not its last: those may be half the other shot's)
           try { if (await orStop((looking ||= reidModels()).then(() => lookAtPeople(v, found))) === STOPPED) return null; } catch (e) { noLooks(e); }
         }
         for (let q = people.length - 1; q >= 0; q--) if (k - people[q].lastK > keep && !(out.picked.has(people[q].id) && k - people[q].lastK <= 3 * keep)) people.splice(q, 1);   // (0.52: someone picked is waited for longer)

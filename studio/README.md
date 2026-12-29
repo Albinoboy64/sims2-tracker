@@ -76,6 +76,8 @@ Create parts) fill the window.
     - **In the window** (`web/scene/looks.js`, 29 Dec 2026): the same two models, run in workers, the same rule and bars. `bodyPoints` still matches people by their clothes as it goes, and `whoIsWho` puts the numbers right
       at the end, a shot at a time: a number that changed hands is split, pieces of one shot that are never there together and look alike (0.87) are made one, then who's who after the cut. Someone clicked keeps their number
       where they were clicked. Only where there's a cut or a second person, so one dancer alone costs nothing. The music video maker keeps its own way.
+      A cut's time falls between two of the frames read, and the browser may show either there, so each cut is first put on the frame the picture changes most, one either side
+      (`cutsToTheFrame`, as the helper's `sharpest`), and no one is looked at in a shot's first or last frame: a stranger before a cut had the look of the person after it (2306), and someone was split at one (2307).
     - The same marks, 15 frames a second. Five stretches with cuts: up to four picked, 1,114 right, 683 wrong and 3,340 missed before, now 2,205, 174 and 2,716; nobody picked, 3,523, 775 and 2,624, now
       3,943, 246 and 2,430. The two unseen stretches: 279, 174 and 1,521, now 467, 3 and 1,485; 1,462, 427 and 905, now 1,845, 60 and 801. Three stretches without a cut: picked 969, 411 and 2,132, now 1,023, 229 and 2,207;
       nobody picked 2,114, 324 and 1,636, now 2,314, 360 and 1,554, so there it's level (more found, the same share wrong). The window still misses far more people in a crowd than the helper.
@@ -2063,7 +2065,7 @@ Create parts) fill the window.
     where the picture changes far more than round it, in shapes and in light and dark together). 20 s of the Vroom
     Vroom video took 4 s and found all 11 cuts, each checked by eye, to the frame. The whole 3 min 22 s video has
     100; the bar marks them all and the part being used lists its own. Cuts can be added (C, or Add a cut here) and taken
-    away. At a cut, no one is looked for where they were; they're matched across it by their clothes, nothing is
+    away. At a cut, no one is looked for where they were; they're matched across it by their clothes, then by how they look, nothing is
     smoothed across it, and the Sim's turn and travel carry on instead of jumping with the camera.
   - **In the background:** Keep going in the background closes the dialog while the people are found; the status
     line shows how far it's got, and a message that stays until closed (and the status line) says when they're found.

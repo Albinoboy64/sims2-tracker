@@ -35,6 +35,26 @@
     for (const [v, more, k, t] of like.sort((x, y) => y[0] - x[0])) if (left.has(k) && free.has(t) && v >= WHO.same && more >= 0) { took.push([k, t, more >= WHO.clear]); left.delete(k); free.delete(t); }
     return {took, left: new Map([...left].map(k => [k, new Map(like.filter(x => x[2] === k && free.has(x[3])).map(x => [x[3], x[1] >= 0]))]))};
   }
+  // (2306, 2307) the cuts put on the very frame the picture changes most, one either side of where they were worked out to be, as studio_body.py's
+  // sharpest(): a cut's time is where it falls between the video's own frames, and the browser may show either there. pics: Map(frame -> its lights)
+  function sharpestCuts(starts, pics) {
+    const change = f => { const a = pics.get(f), b = pics.get(f - 1); if (!a || !b) return -1; let s = 0; for (let q = 0; q < a.length; q++) s += Math.abs(a[q] - b[q]); return s / a.length; };
+    return [...new Set([...starts].map(c => [c, c - 1, c + 1].filter(f => f > 0).reduce((x, f) => change(f) > change(x) ? f : x)))].sort((x, y) => x - y);
+  }
+  async function cutsToTheFrame(v, from, n, step, job, cuts) {
+    const own = cuts.filter(c => c > 0 && c < n), pics = new Map(), cv = document.createElement("canvas"), g = cv.getContext("2d", {willReadFrequently: true});
+    if (!own.length) return cuts;
+    cv.width = 80; cv.height = Math.max(8, Math.round(80 * v.videoHeight / Math.max(1, v.videoWidth)));
+    for (const f of [...new Set(own.flatMap(c => [c - 2, c - 1, c, c + 1]))].filter(f => f >= 0 && f < n).sort((x, y) => x - y)) {
+      while (document.hidden && !job.off) await new Promise(r => setTimeout(r, 400));
+      if (job.off) return cuts;
+      await seekTo(v, from + f * step);
+      g.drawImage(v, 0, 0, cv.width, cv.height);
+      const d = g.getImageData(0, 0, cv.width, cv.height).data;
+      pics.set(f, Uint8Array.from({length: d.length >> 2}, (_, q) => (d[4 * q] * 77 + d[4 * q + 1] * 150 + d[4 * q + 2] * 29) >> 8));
+    }
+    return sharpestCuts(own, pics);
+  }
   // the people in one of bodyPoints' frames looked at (a look kept on each, as p.look): not someone too small, or mostly behind someone else
   async function lookAtPeople(v, found) {
     const size = b => (b[2] - b[0]) * (b[3] - b[1]), all = found.map(p => { const b = boxOf(p.img).map(x => Math.max(0, Math.min(1, x))); return {p, b}; });

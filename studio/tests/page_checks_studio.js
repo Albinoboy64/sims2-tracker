@@ -1094,6 +1094,15 @@
       ok(mine && tk[0] === mine, "the clicked person comes first");
       eq(mine.f.map(p => p ? p.img[23][0] : null), [...Array(10).fill(0.5), ...Array(5).fill(null), ...Array(5).fill(0.5)], "theirs where they were clicked, not the one wrongly given their number after the cut");
       eq(StudioScene.cutsFrom(fr), [0.999], "the one new picture is the one cut: not the flash, the black frames or the light going down");
+      {   // (2306, 2307) each cut on the frame the picture changes most, one either side of where it was worked out to be
+        const old = new Uint8Array(40).fill(20), late = Uint8Array.from({length: 40}, (_, q) => q % 2 ? 200 : 90), pics = new Map([...Array(14).keys()].map(f => [f, (f < 8 ? old : late).map(x => x + f % 2)]));
+        eq([[7], [8], [9], [8, 9], []].map(c => StudioScene.sharpestCuts(c, pics)), [[8], [8], [8], [8], []], "marked a frame early or late, or twice: the new shot's first frame");
+        // and no look at anyone from the other shot is taken as theirs: a stranger alone, then two others
+        const A = [1, 0, 0, 0.5], B = [0, 1, 0, 0.5], C2 = [0, 0, 1, 0.5], seen2 = (f, id, x, L) => ({...body(x, id), ...(f % 5 === 1 ? {look: L} : {})});
+        const shots = Object.assign(Array.from({length: 40}, (_, f) => f < 17 ? [seen2(f, 0, 0.5, A)] : [seen2(f - 17, 0, 0.3, B), seen2(f - 17, 1, 0.7, C2)]), {cuts: new Set([17]), picked: new Set(), pinned: new Map()});
+        const who3 = StudioScene.whoIsWho(shots);
+        ok(!who3[20].some(p => p.id === who3[3][0].id), "the stranger's number is their own: " + JSON.stringify([who3[3], who3[20]].map(P => P.map(p => p.id))));
+      }
       const down = StudioScene.faceFrom({browDownLeft: 0.8, browDownRight: 0.8, mouthPucker: 1, eyeBlinkRight: 1});
       ok(down.l_brow > 0.7 && down.zt_mouth > 0.5 && down.r_eye > 0.9 && down.l_eye === 0, "a frown, a pucker and the right eye shut (" + JSON.stringify(down) + ")");
       // (0.20) the camera copied: smoothing that keeps a steady value steady and follows a step; a copied camera track

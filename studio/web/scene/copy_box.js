@@ -324,7 +324,7 @@
         const inPart = cuts.map((c, k) => [c, k]).filter(([c]) => c > trim.from && c < trim.to), cutsWord = n2 => n2 === 1 ? "1 cut" : `${n2} cuts`;
         const partly = !cutsDone && cutSpans.length;   // (only parts looked through, not the whole video)
         say.textContent = msg || (!cutsDone && !partly && !cuts.length ? "Looking for cuts…" : !cuts.length ? (partly ? "No cuts found in this part." : "No cuts found.")
-          : `${partly ? `${cutsWord(inPart.length)} in this part` : `${cutsWord(cuts.length)} in the video${cuts.length > inPart.length ? `, ${inPart.length} in this part` : ""}`}: each shot is followed on its own, and people are matched across cuts by their clothes.`);
+          : `${partly ? `${cutsWord(inPart.length)} in this part` : `${cutsWord(cuts.length)} in the video${cuts.length > inPart.length ? `, ${inPart.length} in this part` : ""}`}: each shot is followed on its own, and people are told apart across cuts by how they look.`);
         list.innerHTML = inPart.map(([c, k]) => `<span class="sc-chip"><button type="button" class="btn link small" data-cut-go="${k}" title="Go to this cut">${fmt(c)}</button><button type="button" class="btn link small" data-cut-x="${k}" title="Remove this cut" aria-label="Remove the cut at ${fmt(c)}">×</button></span>`).join("");
       };
       const addCut = t => {
@@ -486,18 +486,20 @@
           if (tr.pick === undefined) continue;
           for (let s = 0; s + 1 < bounds.length; s++) {   // (shot by shot)
             const a = bounds[s], b = bounds[s + 1];
-            let last = -1, any = false;
+            let last = -1, any = false, seen = 0;
+            const asked = (frames?.doubts || []).some(m => !m.lost && m.who === tr.pick && m.k >= a && m.k < b);   // (2308: whether they're who's here is asked already, just after the cut)
+            for (let f = a; f < b; f++) seen += !!tr.f[f];
+            if (b - a > gapMin && seen <= gapMin && 2 * seen < b - a) { if (!asked) out.push({t: from + Math.round((a + b) / 2) * step, who: tr.pick}); continue; }   // (hardly there, or not at all: one moment, not one either side of a stray frame)
             for (let f = a; f < b; f++) {
               const p = tr.f[f];
               if (!p) continue;
-              if (!any && f - a > gapMin) out.push({t: from + Math.round((a + f) / 2) * step, who: tr.pick});   // (found late in the shot)
+              if (!any && !asked && f - a > gapMin) out.push({t: from + Math.round((a + f) / 2) * step, who: tr.pick});   // (found late in the shot)
               any = true;
               if (last >= 0 && f - last > gapMin) out.push({t: from + Math.round((last + f) / 2) * step, who: tr.pick});   // (missing in between)
               else if (last >= 0 && f - last <= 2 && Math.hypot(hipOf(p)[0] - hipOf(tr.f[last])[0], hipOf(p)[1] - hipOf(tr.f[last])[1]) > 1.2 * Math.max(torso(p), torso(tr.f[last]))) out.push({t: from + f * step, who: tr.pick});   // (a jump: someone else?)
               last = f;
             }
             if (any && b - last > gapMin) out.push({t: from + Math.round((last + b) / 2) * step, who: tr.pick});   // (lost before the shot ends)
-            else if (!any && b - a > gapMin) out.push({t: from + Math.round((a + b) / 2) * step, who: tr.pick});   // (not found in the shot at all)
           }
         }
         const blank = t => { const f = Math.round((t - from) / step); return Array.isArray(frames?.[f]) && !frames[f].length; };   // (no one at all there: a black frame, nothing to click)
