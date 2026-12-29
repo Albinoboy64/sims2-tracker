@@ -3,7 +3,7 @@
     python studio_body.py <part.mp4> <job.json> <out folder> [--plain]        (run from the helper's GVHMR folder)
 
 studio_export.py runs it on the part it cut out. job.json: {"picks": [each person's clicks] or null (then "cuts" too),
-"most": how many people when none was picked, "fit": the extra fitting step}. It uses GVHMR's
+"most": how many people when none was picked, "fit": the extra fitting step (nudge)}. It uses GVHMR's
 own models and code, only put together another way: people found in batches, the pictures of a
 person cut out once for both of the big models, those two run in half precision with PyTorch's own fast attention (bf16;
 fp16 stopped with a graphics card error in 6 of 9 runs), and no preview films drawn. The body moves 0.1 mm for it
@@ -350,36 +350,54 @@ def main():
     torch.cuda.empty_cache()
     say(76, "fitting a body" if P == 1 else f"fitting {P} bodies")
     if job.get("fit"):
-        nudge(people, pts, places, K[0], torch)
-        say(86, "bringing the body onto the picture")
+        say(84, "bringing the body onto the picture" if P == 1 else "bringing the bodies onto the picture")
+        try:
+            nudge(people, pts, places, K[0], torch)
+        except Exception as e:  # noqa: BLE001 - an extra: GVHMR's own body does without it (nudge changes it only at its end)
+            print(f"note the body couldn't be brought onto the picture: {e.__class__.__name__}: {e}"[:300], flush=True)
     torch.save({"people": people, "turn": turn, "bright": bright}, os.path.join(outdir, "body.pt"))
     return 0
 
 
 COCO, SMPL = list(range(5, 17)), [16, 17, 18, 19, 20, 21, 1, 2, 4, 5, 7, 8]   # (shoulders to ankles, in ViTPose's order and SMPL-X's)
+FEET = [7, 8, 10, 11]   # (ankles and the balls of the feet, in SMPL-X's)
 
 
-def nudge(people, pts, places, K, torch, steps=80):
+def nudge(people, pts, places, K, torch, steps=80, still=2000):
     """(the extra fitting step, 28 Dec 2026) GVHMR's body often sits a little off the points found in the picture. Each
-    joint is turned a little onto them, kept near GVHMR's own answer and as steady as it: the error in the picture fell
-    by a third on one test clip and a twelfth on another. Changes `people` in place."""
+    joint is turned a little onto them, kept near GVHMR's own answer and as steady as it. A foot standing still is left still
+    (`still`): without that, planted feet slid three times as far. Only the joints are worked out, not the skin, as a minute of
+    six people would need more memory than a graphics card has. Changes `people` in place, only at its end."""
     import smplx
     from pytorch3d.transforms import axis_angle_to_matrix, matrix_to_axis_angle, matrix_to_rotation_6d, rotation_6d_to_matrix
     B, L = len(people), len(pts[0])
-    body = smplx.create("inputs/checkpoints/body_models", model_type="smplx", gender="neutral", num_pca_comps=12, flat_hand_mean=False).cuda()
     was = {a: torch.cat([p["smpl_params_incam"][a] for p in people]).cuda() for a in ("global_orient", "body_pose", "betas", "transl")}
     n, K, kp = B * L, K.cuda(), torch.cat(pts).cuda()
-    zero = {"left_hand_pose": 12, "right_hand_pose": 12, "expression": 10, "jaw_pose": 3, "leye_pose": 3, "reye_pose": 3}
-    zero = {a: torch.zeros(n, c).cuda() for a, c in zero.items()}
+    body = smplx.create("inputs/checkpoints/body_models", model_type="smplx", gender="neutral", num_pca_comps=12, flat_hand_mean=False)
+    with torch.no_grad():   # (where each joint is on a body of this build standing straight, from the joint it hangs on)
+        at_rest = lambda x: torch.einsum("jv,v...->j...", body.J_regressor[:25], x)
+        rest = at_rest(body.v_template).cuda() + torch.einsum("jck,nk->njc", at_rest(body.shapedirs[..., :10]).cuda(), was["betas"])
+        parent = body.parents[:25].tolist()
+        bone = torch.cat([rest[:, :1], rest[:, 1:] - rest[:, parent[1:]]], 1)
+    del body
+
+    def joints(R, at):   # (the first 25 of SMPL-X's own joints)
+        way, spot = [R[:, 0]], [bone[:, 0]]
+        for k in range(1, 25):
+            q = parent[k]
+            spot.append(spot[q] + (way[q] @ bone[:, k, :, None])[..., 0])
+            way.append(way[q] @ R[:, k] if k < 22 else way[q])   # (the jaw and eyes are held still)
+        return torch.stack(spot, 1) + at[:, None]
     want, size = kp[:, COCO, :2], torch.cat(places)[:, 2].cuda()[:, None, None]
     sure = (kp[:, COCO, 2].clamp(0, 1) - 0.3).clamp(min=0) / 0.7
-    turns = lambda d: matrix_to_axis_angle(rotation_6d_to_matrix(first + d))
-    joints = lambda aa, at: body(global_orient=aa[:, 0], body_pose=aa[:, 1:].reshape(n, 63), betas=was["betas"], transl=at, return_verts=False, **zero).joints[:, :25]
+    turns = lambda d: rotation_6d_to_matrix(first + d)
     shake = lambda x: ((lambda y: y[:, 2:] - 2 * y[:, 1:-1] + y[:, :-2])(x.view(B, L, *x.shape[1:])) ** 2).flatten(2).sum(2).mean()
     hips = lambda j: j - j[:, [1, 2]].mean(1, keepdim=True)
     first = matrix_to_rotation_6d(axis_angle_to_matrix(torch.cat([was["global_orient"], was["body_pose"]], 1).view(n, 22, 3)))
     with torch.no_grad():
         own = joints(turns(0), was["transl"])
+        moved = lambda j: (lambda x: x[:, 1:] - x[:, :-1])(j[:, FEET].view(B, L, 4, 3))
+        planted = (1 - moved(own).norm(dim=-1) * 30 / 0.5).clamp(min=0)   # (1 for a foot standing still, 0 from half a metre a second)
     d, at = torch.zeros_like(first, requires_grad=True), torch.zeros_like(was["transl"], requires_grad=True)
     opt = torch.optim.Adam([d, at], lr=0.02)
     for _ in range(steps):
@@ -389,11 +407,12 @@ def nudge(people, pts, places, K, torch, steps=80):
         loss = (sure * torch.where(e < 1, 0.5 * e * e, e - 0.5)).sum(1).mean() + 4 * (d ** 2).flatten(1).sum(1).mean()
         if L > 2:
             loss = loss + 6 * (4 * shake(d) + 40 * shake(hips(j) - hips(own))) + 2 * shake(at)
+            loss = loss + still * (planted * ((moved(j) - moved(own)) ** 2).sum(-1)).sum(2).mean()
         opt.zero_grad(); loss.backward(); opt.step()
     if not torch.isfinite(d).all() or not torch.isfinite(at).all():
         return   # (GVHMR's own answer stays)
     with torch.no_grad():
-        aa, tr = turns(d).cpu(), (was["transl"] + at).cpu()
+        aa, tr = matrix_to_axis_angle(turns(d)).cpu(), (was["transl"] + at).cpu()
     for k, p in enumerate(people):
         p["smpl_params_incam"].update(global_orient=aa[k * L:k * L + L, 0], body_pose=aa[k * L:k * L + L, 1:].reshape(L, 63), transl=tr[k * L:k * L + L])
 

@@ -9,6 +9,8 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 8.91 to 9.01 (29 Dec 2026).
 
+- Copying a video with the capture helper: arms and legs follow the person in the video more closely.
+
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
 A new copy put in the game's own folder is refused, and says so, but the launcher has already made an empty `data` folder beside it by then. Harmless

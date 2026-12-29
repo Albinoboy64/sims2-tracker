@@ -56,7 +56,13 @@ Create parts) fill the window.
     If the background can't be followed at all, the body is fitted as with a still camera (1594).
   - **The Smooth and fix recheck** (28 Dec 2026), ten clips the new way and GVHMR's demo's: the way they face 0.2 to 2 degrees apart on average (jumpstyle 7), no one the wrong way round
     before or after Smooth and fix, the lindy's real turns kept, sitting read the same in 99% of frames, planted feet after it 1.2 to 8.0 cm a second (demo 1.2 to 8.4). 40 to 74 s where the demo took 89 to 179.
-  - **The extra fitting step** (`--fit`, off): waiting for the owner.
+  - **The extra fitting step** (`nudge` in `studio_body.py`; on, the owner's yes: "Yes, put it in"; `--no-fit` leaves it out, for comparing). Each joint is turned a little onto the points found in the
+    picture. Judged by YOLOv8x-pose, which neither GVHMR nor the step has seen, the body is 6% closer on jumpstyle, 15 to 24% on the sitting clips and You da One, 19% on Hiplet, 42% on the lindy (the club
+    clip was too dark to judge). That's in the picture: nothing measured says whether depth is better. Only the joints are worked out, not the skin: 1.4 s for 8 s of one person, 2 s and 0.12 GB for a minute of six (the
+    skin would have needed about 20 GB). If it stops, GVHMR's own body is used, with a note in the log. GVHMR's demo (`--old-way`) doesn't have it.
+    - The Smooth and fix recheck with it and without, eleven clips from the same runs: they face the same way (0.5 to 2.4 degrees apart), no one the wrong way round, the real turns kept, sitting the same in 97 to 100% of
+      frames, none under the floor. As first built, planted feet slid more (5.4 cm a second after Smooth and fix, 4.2 without), so a still foot is now held still (`still`): 5.0. Seven clips are level;
+      Hiplet 16 against 12, jumpstyle 9 against 6.5 and You da One 9.5 against 8 are a little worse, and a small change in the step's strength moves a clip by up to 2.4 either way.
 - **Children's and teens' photos** (646, 28 Dec 2026, waiting for a release). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
   small eyes and heavy noses. Now `youngAverage` (online.js) puts the average grown-up on the teen's or child's own head, made a child for a child (`photo_young.json`, `tools/young_faces.py`, from the 3D Facial
   Norms), and the face is carried across to the Sims as an adult's is. On four children's and five teens' photos none now sits at its end. How like the person they are wasn't measured, only looked at. Young photo

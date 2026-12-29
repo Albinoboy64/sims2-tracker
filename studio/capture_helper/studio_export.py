@@ -177,11 +177,11 @@ def choose_boxes(tracks, W, H, picks, cuts, fps=30.0):
 
 def main():
     hands = "--no-hands" not in sys.argv   # (985: "Their hands" is unticked)
-    old_way, fit = "--old-way" in sys.argv, "--fit" in sys.argv   # (GVHMR's own demo; the extra fitting step)
+    old_way, fit = "--old-way" in sys.argv, "--no-fit" not in sys.argv   # (GVHMR's own demo; the extra fitting step, for comparing with and without)
     most = max([1] + [int(a[7:]) for a in sys.argv if re.fullmatch(r"--most=[1-6]", a)])   # (how many people to follow when none was picked)
-    sys.argv = [a for a in sys.argv if a not in ("--no-hands", "--old-way", "--fit") and not a.startswith("--most=")]
+    sys.argv = [a for a in sys.argv if a not in ("--no-hands", "--old-way", "--no-fit") and not a.startswith("--most=")]
     if len(sys.argv) not in (6, 7):
-        print("error usage: studio_export.py <video> <start> <length> <still 0|1> <out.json> [<picks.json>] [--no-hands] [--old-way] [--fit] [--most=N]", flush=True)
+        print("error usage: studio_export.py <video> <start> <length> <still 0|1> <out.json> [<picks.json>] [--no-hands] [--old-way] [--no-fit] [--most=N]", flush=True)
         return 2
     video, start, length, still, out = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4] == "1", sys.argv[5]
     picks = None
@@ -284,7 +284,7 @@ def add_hands(clip, sets, work):
     return True
 
 
-def run(video, start, length, still, out, work, picks=None, hands=True, old_way=False, fit=False, most=1):
+def run(video, start, length, still, out, work, picks=None, hands=True, old_way=False, fit=True, most=1):
     clip = os.path.join(work, "part.mp4")
     say(2, "cutting the part out")
     r = subprocess.run([FFMPEG, "-y", "-v", "error", "-ss", f"{start:.3f}", "-i", video, "-t", f"{length:.3f}", "-an",

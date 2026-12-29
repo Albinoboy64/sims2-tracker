@@ -290,9 +290,10 @@ class CaptureHelper(TempCase):
             self.helper._job.clear()
             cmd = t.call_args.kwargs["args"][1]
             self.assertEqual("--no-hands" in cmd, told)
-            with mock.patch.object(ex.sys, "argv", [cmd[1], os.path.join(self.folder, "0123456789abcdef.mp4"), *cmd[3:]]), mock.patch.object(ex, "run", return_value=0) as run:
-                self.assertEqual(ex.main(), 0)
-            self.assertEqual(run.call_args.args[7:], (not told, False, False, 1))   # (hands, GVHMR's own demo, the extra fitting step, how many people)
+            for more, fit in (([], True), (["--no-fit"], False)):   # (the extra fitting step is always taken from the tracker)
+                with mock.patch.object(ex.sys, "argv", [cmd[1], os.path.join(self.folder, "0123456789abcdef.mp4"), *cmd[3:], *more]), mock.patch.object(ex, "run", return_value=0) as run:
+                    self.assertEqual(ex.main(), 0)
+                self.assertEqual(run.call_args.args[7:], (not told, False, fit, 1))   # (hands, GVHMR's own demo, the extra fitting step, how many people)
         with mock.patch.object(self.helper.threading, "Thread") as t:
             self.helper.start(self.folder, {"id": "0123456789abcdef", "from": 0, "length": 4, "still": True, "most": 3, "cuts": [1.5]})
         cmd = t.call_args.kwargs["args"][1]
