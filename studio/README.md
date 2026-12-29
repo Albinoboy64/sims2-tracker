@@ -61,6 +61,29 @@ Create parts) fill the window.
     A person's numbers count together, as the finder often gives someone a new one: only what's there for under half a second is passed over (2241: the first mend passed over anyone whose first number in a shot
     was short, and their Sim copied someone else). One Sim with nobody clicked goes through the cuts too (2242), and any number of shots will do (2243). On 6,000 made-up clips with somebody clicked, nobody was on the wrong person for a second. With nobody clicked, anyone at least 60% as large as the smallest of those followed can be who it was before the cut (2254); on made-up
     clips with more people than Sims, 6 of 150 still changed over with sizes 40% apart, and a third or more when they'd moved a place along. Clicking them is surest. A chair taken for a person for a moment isn't given to a Sim (2261), and a passer-by isn't taken for someone who's back within a second (2262). The answer's version 2 is {"people"}; one person is still version 1, and Studio reads both.
+  - **Who is who** (29 Dec 2026, `capture_helper/studio_who.py`): until now people were followed by place alone, so a number that changed hands, or two people changing places at a cut, put a
+    Sim on the wrong person. Now everyone is looked at every 9 frames by the two small models the music video maker uses (OSNet-AIN and OSNet, on the processor, only where more than one number was
+    found). A number whose looks before and after are unlike (under 0.82) is split. After a cut someone is taken for the same person at 0.77 and up, and only if they're no less like them than like anyone
+    seen beside them, the likest first. Otherwise they aren't in this shot, or, where there's no choice to make, they're whoever is nearest, as before. Both are told to the player ("doubts" in the answer),
+    and so is a match with less than 0.06 to spare: Check them for people picked, See the next one otherwise.
+    - Counted on eight stretches of six Commons videos with everyone marked by hand, frames on the right person, on someone else, and missed: one person picked, 22,061, 15,178 and 3,879 before, now
+      27,620, 1,700 and 3,265; up to four picked, 21,722, 9,836 and 4,172, now 28,118, 794 and 3,126; nobody picked, 15,773, 5,529 and 1,855, now 17,427, 651 and 2,249. On two stretches
+      nothing was set from: 6,734, 6,966 and 1,840, now 8,883, 1,995 and 1,971; four picked 6,771, 3,988 and 2,113, now 8,883, 1,107 and 1,971; nobody 3,329, 1,394 and 168, now 3,865, 112 and 126
+      (though how the people to follow are chosen when nobody is picked was compared on these two as well).
+    - **Whom to follow when nobody is picked:** after a cut, the largest by all the shots they're plainly in, not by their one longest number. Two dancers in a room, a cut to a man on a court and back: he had the second Sim,
+      and one dancer none; now both dancers are followed. Someone not found going on but found coming back from the next shot is there, with no doubt left.
+    - The counts hardly move with the bars anywhere from 0.72 to 0.80 (the same person) and 0.78 to 0.86 (a split). Most of what's still wrong is a shot with one other person in it, which is told.
+    - **In the window** (`web/scene/looks.js`, 29 Dec 2026): the same two models, run in workers, the same rule and bars. `bodyPoints` still matches people by their clothes as it goes, and `whoIsWho` puts the numbers right
+      at the end, a shot at a time: a number that changed hands is split, pieces of one shot that are never there together and look alike (0.87) are made one, then who's who after the cut. Someone clicked keeps their number
+      where they were clicked. Only where there's a cut or a second person, so one dancer alone costs nothing. The music video maker keeps its own way.
+    - The same marks, 15 frames a second. Five stretches with cuts: up to four picked, 1,114 right, 683 wrong and 3,340 missed before, now 2,205, 174 and 2,716; nobody picked, 3,523, 775 and 2,624, now
+      3,943, 246 and 2,430. The two unseen stretches: 279, 174 and 1,521, now 467, 3 and 1,485; 1,462, 427 and 905, now 1,845, 60 and 801. Three stretches without a cut: picked 969, 411 and 2,132, now 1,023, 229 and 2,207;
+      nobody picked 2,114, 324 and 1,636, now 2,314, 360 and 1,554, so there it's level (more found, the same share wrong). The window still misses far more people in a crowd than the helper.
+    - What it costs: in the helper 0.3 s for each second of video with two people there, up to 1.6 s in a crowd; in the window about 9% more on two dancers.
+    - **The Smooth and fix recheck** (29 Dec 2026), the owner's six copies (three lindy, three club), the sitting clips, jumpstyle, You da One and Hiplet. The helper follows the same person in every one, the same boxes, so the same
+      body. In the window six of the eleven come out the same frame for frame. The way they face, club: 0.35 before and 0.27 now, 0.19 both, 0.33 and 0.36; lindy: 0.31 and 0.30, 0.46 both, and in the third the person seen
+      longest is now someone else in the crowd (0.42 and 0.48). Nobody the wrong way round for longer than before by more than 2% of a clip, sitting read the same but for 16% of one lindy, and that lindy's planted feet slid 27 cm a second before, 1.2 now.
+    - The Market model has the usual picture scaling inside it: given pictures already scaled, it says everyone is alike. People in matching clothes and crowds stay hard.
   - **A dark video** (its light parts under 60 of 255) is brightened up to 6 times, only for finding people. A clip darkened to 6% came within 34 mm of the bright one's body, 53 before.
   - **A camera that turns:** the body comes as the camera sees it, so the Sim turned with the camera. The background round the people is matched with the shot's first picture, and a turn over 4
     degrees is taken back out, shot by shot. A 30 degree turn put into a clip was found within 1 to 2 degrees, and the dancer's place within 4 cm; five clips with a still camera
@@ -86,6 +109,15 @@ Create parts) fill the window.
       step, held as the camera sees them, and now: sitting 30 degrees 13.3, 20.5, 13.3 cm a second; sitting 60 degrees 10.0, 12.7, 9.2; lindy 60 degrees 19.9, 55.9, 19.6; You da One 40 degrees 17.6, 33.7, 20.0; a real long jump
       followed over 134 degrees 14.6, 16.9, 14.8. A still camera's clips come out the same to the last digit.
       Not a full cure: through the whole helper, with a cut in it too, that You da One clip's planted feet still slid 24 against 16 across the floor, mostly in a few single frames. Smooth and fix wasn't run on these. Where the camera moves but its turn isn't found, feet can still slide a little more than without the step: on a dance 41.1 cm a second against 38.0, a long jump 5.9 against 4.9, a man walking away 56.0 against 49.1 (measured before this change).
+    - **Feet held to the ground beside them** (`ground_by`, 29 Dec 2026), for shots whose turn wasn't found, the camera still or not. The ground within a height and a half of someone's feet is followed from each
+      frame to the next, everyone left out, and a foot is held to it (`hold`) while GVHMR says it's down and its ankle is seen in the picture. With the feet out of the picture (a lindy hop filmed to the thighs), what's
+      beside them is other people, and holding to that was worse. The step's own hold on a still foot stays: without it, feet slid two to three times as far in depth.
+      - By the ground matched afresh between pictures a third of a second apart, which neither hold is steered by, planted feet slid over the ground in the picture 8.7, now 4.7 cm a second (a dance in Paris, the camera in
+        someone's hand), 14.2 and 10.3 and 40.5 and 24.6 (three street dancers), 6.8 and 4.1 (You da One), 2.8 and 2.1 and 1.8 and 1.2 (sitting). `hold` = 6,000 was picked on Commons clips; three Pexels clips are only a check.
+      - On the scene's floor the gain is much smaller: over the same moments both ways, after Smooth and fix, 12.9, now 11.3 cm a second on average on the eight clips it touches with enough to go by, none of them worse. Smooth and
+        fix does most of it already. Where the camera travels with someone, their Sim still travels too.
+      - With the turn found it was no better (three made-up turns: one better, two worse), so those shots are left to the hold above.
+      - The Smooth and fix recheck on 23 clips: facing within 0.7 degrees on average, the real turns kept, the lindy's misread the same, sitting the same in 98 to 100% of frames, none under the floor. 1 to 2 s more.
 - **Children's and teens' photos** (646, 28 Dec 2026, waiting for a release). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
   small eyes and heavy noses. Now `youngAverage` (online.js) puts the average grown-up on the teen's or child's own head, made a child for a child (`photo_young.json`, `tools/young_faces.py`, from the 3D Facial
   Norms), and the face is carried across to the Sims as an adult's is. On four children's and five teens' photos none now sits at its end. How like the person they are wasn't measured, only looked at. Young photo
@@ -1582,8 +1614,7 @@ Create parts) fill the window.
     over three numbers, each also jumping onto the dancers beside her); with them, Person 1 is on her in 123 frames,
     every one checked on contact sheets, none on anyone else. Where she's still missed it's black on black; those
     are the moments Check them offers. One click there raised her share of the part from 53% to 59%.
-  - Not yet: the capture helper keeps to the person picked (it still follows the one it finds most), and a model
-    that tells people apart by look across cuts: the next parts of item 2.
+  - Both since built: the capture helper keeps to the people picked, and people are told apart by look across cuts ("Who is who" above, 29 Dec 2026).
 
 - **Newer libraries, measured** (28 Dec 2026): MediaPipe Tasks Vision 1.2.3 against 1.5.0 and mp4box.js 0.5.2 against 2.6.0, the same
   clips and photos through both.

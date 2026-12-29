@@ -1251,7 +1251,7 @@
   function helperTracks(res, n, step, still) {
     return res.people.map(({who, frames: F}, id) => {
       const at = Array.from({length: n}, (_, k) => Math.min(F.length - 1, Math.round(k * step * res.fps))), f = at.map(j => F[j] && {w: F[j].w, img: F[j].img || null, id});
-      return {f, seen: f.filter(Boolean).length / n, metric: true, helper: true, stillCamera: still && res.still, root: at.map(j => F[j]?.root || null), hands: at.map(j => F[j]?.hands || (F[j] && j % 2 && F[j - 1]?.hands) || null), ...(res.back ? {back: at.map(j => res.back[j])} : {}), ...(who === null ? {} : {pick: who})};
+      return {f, seen: f.filter(Boolean).length / n, metric: true, helper: true, stillCamera: still && res.still, root: at.map(j => F[j]?.root || null), hands: at.map(j => F[j]?.hands || (F[j] && j % 2 && F[j - 1]?.hands) || null), ...(res.back ? {back: at.map(j => res.back[j])} : {}), doubts: (res.doubts || []).filter(d => d.k === id).map(d => ({k: Math.min(n - 1, Math.round(d.t / step)), lost: d.lost})), ...(who === null ? {} : {pick: who})};
     }).filter(t => t.f.some(Boolean));
   }
   async function helperBench(a, url, from, dur, opts) {

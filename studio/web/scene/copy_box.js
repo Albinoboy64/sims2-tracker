@@ -478,9 +478,11 @@
       const unsureMoments = () => {
         const out = [], N = tracks?.[0]?.f.length || 0, gapMin = Math.round(0.4 * MOTION_FPS), cut = [...(frames?.cuts || [])];   // (0.4 s of the movement: frames are MOTION_FPS a second of it)
         for (const m of frames?.missed || []) out.push({t: from + m.k * step, who: m.who});   // (clicked, but no one found there)
+        const helper = !!tracks?.[0]?.helper;
+        for (const m of frames?.doubts || []) if (tracks.some(t => t.pick === m.who) && (helper || !m.lost)) out.push({t: from + (m.k + 3) * step, who: m.who});   // (29 Dec: perhaps someone else after a cut, by how they look; just after it. The window's lost ones are found below)
         const torso = p => Math.max(0.02, Math.hypot((p.img[11][0] + p.img[12][0]) / 2 - hipOf(p)[0], (p.img[11][1] + p.img[12][1]) / 2 - hipOf(p)[1]));
         const bounds = [0, ...cut.filter(c => c > 0 && c < N).sort((x, y) => x - y), N];
-        for (const tr of tracks || []) {
+        for (const tr of helper ? [] : tracks || []) {
           if (tr.pick === undefined) continue;
           for (let s = 0; s + 1 < bounds.length; s++) {   // (shot by shot)
             const a = bounds[s], b = bounds[s + 1];
@@ -504,6 +506,7 @@
           .filter(m => { const key = m.t + "|" + m.who; if (seen.has(key)) return false; seen.add(key); return !pins.some(p => p.who === m.who && Math.abs(p.t - m.t) < 0.3) && !blank(m.t); }).slice(0, 12);
       };
       const cutsIn = () => [...(frames?.cuts || [])].filter(c => c > 0 && c < (tracks?.[0]?.f.length || 0)).sort((x, y) => x - y);
+      const unsureCuts = () => cutsIn().filter(c => !tracks.some(t => t.pick !== undefined) && (frames.doubts || []).some(d => !d.lost && Math.abs(d.k - c) <= 2));   // (29 Dec: nobody picked, and someone may be someone else after it; not for people who only left)
       // (1535, 1576) who sits or stands, and who copies whom, as the player last chose for this clip: they were forgotten when the people were found again
       const simTag = j => { const r = simRec(j); return r ? `${r.guid}@${r.age || ""}` : ""; };
       const keepChoices = () => {
@@ -531,7 +534,7 @@
         const v = pic(), helper = !!given?.[0]?.helper;
         raws = new Map();
         if (helper) {   // (0.32: the capture helper's people; no frames of the page's own)
-          frames = Object.assign([], {cuts: given[0].cuts || new Set(), cutsKnown: lookedForCuts(from, from + (n - 1) * step), vw: v.videoWidth, vh: v.videoHeight});
+          frames = Object.assign([], {doubts: given.flatMap((t, k) => (t.doubts || []).map(d => ({...d, who: t.pick ?? k}))), cuts: given[0].cuts || new Set(), cutsKnown: lookedForCuts(from, from + (n - 1) * step), vw: v.videoWidth, vh: v.videoHeight});
           MV.frames = null; tracks = given;
         } else {
           frames = got;
@@ -548,7 +551,7 @@
           : NO_ONE); tracks = null; return false; }
         C.orbit = C.orbitGuess = !helper && !isPhoto && (() => { try { return orbitLikely(frames, tracks[0].f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(tracks[0]), true, false, true)); } catch { return false; } })();
         gave ||= lastChoices();
-        const who = people(), unsure = helper ? [] : unsureMoments(), leadK = Math.max(0, tracks.findIndex(t => t.pick !== undefined));   // (0.52: the first person picked gets this Sim)
+        const who = people(), unsure = unsureMoments(), odd = unsureCuts(), leadK = Math.max(0, tracks.findIndex(t => t.pick !== undefined));   // (0.52: the first person picked gets this Sim)
         // (the Sim it was opened for to the first person; the others to who's left, in order)
         const taken = [...gave?.values() || []], rest = who.map(([j]) => j).filter(j => j !== i && !taken.includes(j)), give = tracks.map((_, k) => gave?.has(k) ? (who.some(([j]) => j === gave.get(k)) ? gave.get(k) : -1) : k === leadK && !taken.includes(i) && who.some(([j]) => j === i) ? i : rest.shift() ?? -1);
         const row = k => { const tr = tracks[k]; return `<label class="sc-cp-who"><b style="background:${PERSON_COLOURS[k % PERSON_COLOURS.length]}" aria-hidden="true">${k + 1}</b><span>Person ${k + 1}${tr.pick !== undefined ? " (picked)" : ""}${isPhoto ? "" : `<small data-mv-seen="${k}">${thereWords(tr)}</small>`}</span>`
@@ -556,7 +559,7 @@
         const all = tracks.map((_, k) => k), brief = k => !isPhoto && tracks[k].seen < 0.5 && tracks[k].pick === undefined && give[k] < 0, main = all.filter(k => !brief(k)), few = main.length ? all.filter(brief) : [];
         $b("#scMvWho").innerHTML = `<h4>${tracks.length > 1 ? `${tracks.length} people found` : "One person found"}</h4>`
           + (unsure.length ? `<div class="sc-mvrow"><p class="hint">Not sure of ${unsure.length === 1 ? "one moment" : unsure.length + " moments"} for the people you picked.</p><button type="button" class="btn small" id="scMvUnsure">Check them</button></div>` : "")
-          + (tracks.length > 1 && !isPhoto && cutsIn().length ? `<div class="sc-mvrow"><p class="hint">The picture cuts ${cutsIn().length === 1 ? "once" : cutsIn().length + " times"} here, and two people's numbers can change places at a cut.</p><button type="button" class="btn small" id="scMvNextCut">See ${cutsIn().length === 1 ? "it" : "the next one"}</button></div>` : "")   // (812)
+          + (tracks.length > 1 && !isPhoto && cutsIn().length ? `<div class="sc-mvrow"><p class="hint">${!odd.length ? `The picture cuts ${cutsIn().length === 1 ? "once" : cutsIn().length + " times"} here, and two people's numbers can change places at a cut.` : `Not sure who's who after ${cutsIn().length === 1 ? "the cut" : odd.length === cutsIn().length ? `any of the ${odd.length} cuts` : `${odd.length === 1 ? "one" : odd.length} of the ${cutsIn().length} cuts`} here.`}</p><button type="button" class="btn small" id="scMvNextCut">See ${(odd.length || cutsIn().length) === 1 ? "it" : "the next one"}</button></div>` : "")   // (812)
           + (main.length ? main : all).map(row).join("")
           + (few.length ? `<details class="sc-more"><summary>${few.length} more, followed for less than half of it</summary>${few.map(row).join("")}</details>` : "")
           // (0.29) the backup when the numbers still jump from one person to another: swapped from where it happens
@@ -572,9 +575,9 @@
         if ($b("#scMvFeet")) $b("#scMvFeet").onchange = e => { fixAll = {...fixAll, carry: e.target.checked}; };
         box.querySelectorAll("[data-mv-who]").forEach(s2 => { s2.onchange = () => { takes(); keepChoices(); }; });
         const un = $b("#scMvUnsure");
-        if (un) un.onclick = () => { go(1); startPick(v, "unsure", unsure.map(m => m.t), unsure.map(m => m.who)); toast("Click them at each moment, then Find the people again."); };
+        if (un) un.onclick = () => { go(1); startPick(v, "unsure", unsure.map(m => m.t), unsure.map(m => m.who)); toast("Click them at each moment, or press Next where they aren't there. Then Find the people again."); };
         const nc = $b("#scMvNextCut");
-        if (nc) nc.onclick = () => { const at = cutsIn(), now = (v.currentTime - from) / step; v.pause(); v.currentTime = from + ((at.find(c => c > now + 0.5) ?? at[0]) + 0.6) * step; };   // (just after it; round to the first again)
+        if (nc) nc.onclick = () => { const at = odd.length ? odd : cutsIn(), now = (v.currentTime - from) / step; v.pause(); v.currentTime = from + ((at.find(c => c > now + 0.5) ?? at[0]) + 0.6) * step; };   // (just after it; round to the first again)
         const sw = $b("#scSwap");
         if (sw) sw.onclick = () => {
           const a = +$b("#scSwA").value, b = +$b("#scSwB").value, N = tracks[0].f.length, f = Math.round((v.currentTime - from) / step);

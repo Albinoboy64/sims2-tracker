@@ -6,7 +6,7 @@
    2. Cast once: the player clicks each performer once and says which Sim plays them.
    3. Found in every shot by their look: three frames of each shot, the people in them (the photo pose model), linked
       from frame to frame, and each described by two person re-identification models (OSNet-AIN and OSNet, in
-      vendor/onnx: LICENSE-osnet.txt), the colours of their clothes and hair (colourOf, as light-free shares of red,
+      vendor/onnx: LICENSE-osnet.txt; bodyFeatures, in scene/looks.js), the colours of their clothes and hair (colourOf, as light-free shares of red,
       green and blue) and their face where it's big enough (SFace). Measured on two hand-labelled music videos
       (STAGE_LEDGER.md, 0.75): any one of these alone is wrong too often; together, with the bar for "sure" set from
       each song's own spread of scores between people seen in the same frame (always different people), no more than
@@ -64,23 +64,7 @@
   const backBtn = () => st.answered?.length ? `<button type="button" class="btn" id="mvAskBack" title="Take back the last answer">Back</button>` : "";
   const shotAt = t => { const S2 = st.p.shots; let lo = 0, hi = S2.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (S2[m].t0 <= t) lo = m; else hi = m - 1; } return lo; };
 
-  // ---------------------------------------------------------------- the look models (ONNX Runtime Web, as SFace)
-  let reidP = null;
-  const reidModels = () => (reidP ||= Promise.all(["osnet_ain_x1_0.onnx", "osnet_x1_0_market.onnx"].map(n => K().ortModel("/studio/lib/" + n)))
-    .then(([ain, market]) => ({ain, market}), e => { reidP = null; throw e; }));   // (audit of 8.47, item 49: each in a worker)
-  const MEAN = [0.485, 0.456, 0.406], SD = [0.229, 0.224, 0.225];
-  const crop128 = document.createElement("canvas"); crop128.width = 128; crop128.height = 256;
-  // both models' 512 numbers for one person: their box squeezed to 128 by 256, as the models were trained
-  async function bodyFeatures(src, box) {
-    const {ain, market} = await reidModels(), W = src.width, H = src.height;
-    const g = crop128.getContext("2d", {willReadFrequently: true});
-    g.fillStyle = "#000"; g.fillRect(0, 0, 128, 256);
-    g.drawImage(src, box[0] * W, box[1] * H, Math.max(1, (box[2] - box[0]) * W), Math.max(1, (box[3] - box[1]) * H), 0, 0, 128, 256);
-    const d = g.getImageData(0, 0, 128, 256).data, N = 128 * 256, raw = new Float32Array(3 * N), norm = new Float32Array(3 * N);
-    for (let q = 0; q < N; q++) for (let c = 0; c < 3; c++) { const v = d[4 * q + c] / 255; raw[c * N + q] = v; norm[c * N + q] = (v - MEAN[c]) / SD[c]; }
-    const [a, m] = await Promise.all([ain.run(norm, [1, 3, 256, 128]), market.run(raw, [1, 3, 256, 128])]);
-    return {ain: unit(a), market: unit(m)};
-  }
+  // ---------------------------------------------------------------- the face
   // the face's features where it's big enough to tell (its head looked at close, as findFaces does), else null
   async function faceOf(src, img) {
     const W = src.width, H = src.height, head = img.slice(0, 11), xs = head.map(q => q[0] * W), ys = head.map(q => q[1] * H);
@@ -189,7 +173,7 @@
     const small = document.createElement("canvas"); small.width = 160; small.height = Math.max(1, Math.round(160 * cv.height / cv.width));
     small.getContext("2d").drawImage(cv, 0, 0, small.width, small.height);
     for (const p of list) {
-      Object.assign(p, await bodyFeatures(cv, p.box));
+      Object.assign(p, await K().bodyFeatures(cv, p.box));
       p.col = K().colourOf({img: p.img}, small);
       p.face = await faceOf(cv, p.img);
     }
@@ -875,7 +859,7 @@
     if (!inPart.size) { for (const w of P.cast.keys()) await keep(w, {absent: true}); return; }
     say(0, `Finding the dancers in ${fmt(t0)} to ${fmt(t1)}`);
     const live = {get off() { return job.off; }, tick: (a, m) => say(0.6 * a / m, `Finding the dancers in ${fmt(t0)} to ${fmt(t1)}`)};   // (stopped when the player stops)
-    const frames = await window.StudioScene.bodyPoints(v, t0, N, step, live, cutFrames, true, pins);
+    const frames = await window.StudioScene.bodyPoints(v, t0, N, step, live, cutFrames, true, pins, false);
     if (job.off) return;
     if (!frames) throw new Error("the people in it couldn't be followed");
     const tracks = window.StudioScene.follow(frames);

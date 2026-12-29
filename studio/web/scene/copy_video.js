@@ -465,7 +465,11 @@
   // the person clicked takes that number (whoever had it gives it up), so they keep it across cuts and swaps; if no
   // one is found there, the spot is looked at close (brightened as well). A clicked person is looked at brightened
   // too whenever the ordinary look misses them. Their numbers are 0 to 5; everyone else's start at 100.
-  async function bodyPoints(v, from, n, step, job, cuts = [], cutsKnown = false, pins = []) {
+  // byLooks (29 Dec): who's who is settled by how they look, not only by their clothes and place (looks.js), once there's a cut or a second person;
+  // the music video maker does its own.
+  async function bodyPoints(v, from, n, step, job, cuts = [], cutsKnown = false, pins = [], byLooks = true) {
+    let looking = null, tellApart = byLooks;
+    const anyCut = cuts.some(c => c > 0 && c < n), noLooks = e => { console.warn("telling people apart:", e); looking = null; tellApart = false; };
     let full = null, near = null, fine = null;
     const cutSet = new Set(cuts), before = [];
     const W = v.videoWidth, H = v.videoHeight, people = [], keep = Math.max(2, Math.round(1.5 / step));
@@ -631,12 +635,15 @@
           const pinned = await applyPins(k, pinsAt.get(k), found, out);
           if (pinned === STOPPED) return null;
         }
+        if (tellApart && (anyCut || looking || found.length > 1) && (k - shotOf(k)) % WHO.every === 1 && found.length) {   // (from a shot's second frame: its first may still be fading in)
+          try { if (await orStop((looking ||= reidModels()).then(() => lookAtPeople(v, found))) === STOPPED) return null; } catch (e) { noLooks(e); }
+        }
         for (let q = people.length - 1; q >= 0; q--) if (k - people[q].lastK > keep && !(out.picked.has(people[q].id) && k - people[q].lastK <= 3 * keep)) people.splice(q, 1);   // (0.52: someone picked is waited for longer)
         (out.light ||= []).push(lightOf(fc, found));   // (0.32: the frame's light, for Copy the lighting too)
         out.push(found);
         job.tick?.(k + 1, n);
       }
-      return out;
+      return looking ? whoIsWho(out) : out;
     } finally { full?.close(); near?.close(); if (fine && fine !== near) fine.close(); }
   }
   // (0.32) a frame's light, from its small copy (fc) and the biggest person in it: where the main light comes from
@@ -712,6 +719,7 @@
         }
         if (t.pick === undefined) for (const f of fs) {   // (0.52: not for someone clicked: their light may change, their clothes not)
           const c = t.f[f].col;
+          if (frames.byLooks && frames.cuts?.has(f)) { ref = null; odd = 0; since = 0; }   // (a new shot's light: their look has said who they are)
           if (ref && c && colourGap(c, ref) > 85) { if (++odd >= 6) { cuts.push(fs[fs.indexOf(f) - 5]); ref = c; odd = 0; since = 0; } continue; }
           odd = 0; ref = blendColour(ref, c, since < 5 ? 0.5 : 0.15); since++;
         }
@@ -760,6 +768,7 @@
         let best = null, bc = 1.5;
         for (const b of tracks) {
           if (a === b || b.gone || b.firstF <= a.lastF || b.firstF - a.lastF > 2 * fps || a.pick !== b.pick) continue;   // (0.52: never a clicked person's piece into someone else's)
+          if (frames.byLooks && [...frames.cuts].some(c => c > a.lastF && c <= b.firstF)) continue;   // (across a cut their look has decided)
           const p = b.f[b.firstF], gap = b.firstF - a.lastF, guess = [a.hip[0] + a.vel[0] * gap, a.hip[1] + a.vel[1] * gap];
           const cg = colourGap(endColour(a, a.lastF, -1), endColour(b, b.firstF, 1));   // (0.29: over each piece's nearest eight frames, not one)
           if (cg > 90) continue;   // (someone else's clothes)
