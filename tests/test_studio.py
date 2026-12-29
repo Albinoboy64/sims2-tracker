@@ -2254,7 +2254,7 @@ class SceneFiles(TempCase):
         part = lambda key, age, fam="f1", colour="brown", sex="f", name="x": {"key": key, "ages": age, "fam": fam, "group": fam, "colour": colour, "sex": sex, "name": name, "clone": False}
         db = {"parts": [part("a", 72), part("t", 4), part("g", 16, colour="grey"), part("other", 2, "f2"), part("bald", 72, "f3")]}
         db["by_key"] = {p["key"]: p for p in db["parts"]}
-        planner = mock.Mock(_hair_db=lambda: db, hair_plan=lambda *a: {})
+        planner = mock.Mock(install=mock.Mock(idx={}), _hair_db=lambda: db, hair_plan=lambda *a: {})
         spec = {"style": "a", "sex": "f", "hair": "brown"}
         with mock.patch.object(studio, "photo_hair_db", lambda p: db):
             self.assertEqual([studio.own_style_at(planner, spec, a) for a in (None, 3, 2, 4)], ["a", "a", "t", "g"])
