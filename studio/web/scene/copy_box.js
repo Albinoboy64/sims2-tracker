@@ -477,7 +477,7 @@
       // moves: the moments to check (seconds into the video), twelve at most
       const unsureMoments = () => {
         const out = [], N = tracks?.[0]?.f.length || 0, gapMin = Math.round(0.4 * MOTION_FPS), cut = [...(frames?.cuts || [])];   // (0.4 s of the movement: frames are MOTION_FPS a second of it)
-        for (const m of frames?.missed || []) out.push({t: from + m.k * step, who: m.who});   // (clicked, but no one found there)
+        for (const m of frames?.missed || []) out.push({t: from + m.k * step, who: m.who, missed: true});   // (clicked, but no one found there)
         const helper = !!tracks?.[0]?.helper;
         for (const m of frames?.doubts || []) if (tracks.some(t => t.pick === m.who) && (helper || !m.lost)) out.push({t: from + (m.k + 3) * step, who: m.who});   // (29 Dec: perhaps someone else after a cut, by how they look; just after it. The window's lost ones are found below)
         const torso = p => Math.max(0.02, Math.hypot((p.img[11][0] + p.img[12][0]) / 2 - hipOf(p)[0], (p.img[11][1] + p.img[12][1]) / 2 - hipOf(p)[1]));
@@ -487,13 +487,13 @@
           for (let s = 0; s + 1 < bounds.length; s++) {   // (shot by shot)
             const a = bounds[s], b = bounds[s + 1];
             let last = -1, any = false, seen = 0;
-            const asked = (frames?.doubts || []).some(m => !m.lost && m.who === tr.pick && m.k >= a && m.k < b);   // (2308: whether they're who's here is asked already, just after the cut)
+            const asked = [...(frames?.doubts || []).filter(m => !m.lost), ...(frames?.missed || [])].some(m => m.who === tr.pick && m.k >= a && m.k < b);   // (2308: whether they're who's here is asked already, just after the cut; or where a click found no one)
             for (let f = a; f < b; f++) seen += !!tr.f[f];
             if (b - a > gapMin && seen <= gapMin && 2 * seen < b - a) { if (!asked) out.push({t: from + Math.round((a + b) / 2) * step, who: tr.pick}); continue; }   // (hardly there, or not at all: one moment, not one either side of a stray frame)
             for (let f = a; f < b; f++) {
               const p = tr.f[f];
               if (!p) continue;
-              if (!any && !asked && f - a > gapMin) out.push({t: from + Math.round((a + f) / 2) * step, who: tr.pick});   // (found late in the shot)
+              if (!any && !asked && f - a > gapMin) out.push({t: from + (f - gapMin) * step, who: tr.pick});   // (found late in the shot: asked just before, as further back they may not have come in yet; 2316)
               any = true;
               if (last >= 0 && f - last > gapMin) out.push({t: from + Math.round((last + f) / 2) * step, who: tr.pick});   // (missing in between)
               else if (last >= 0 && f - last <= 2 && Math.hypot(hipOf(p)[0] - hipOf(tr.f[last])[0], hipOf(p)[1] - hipOf(tr.f[last])[1]) > 1.2 * Math.max(torso(p), torso(tr.f[last]))) out.push({t: from + f * step, who: tr.pick});   // (a jump: someone else?)
@@ -504,8 +504,8 @@
         }
         const blank = t => { const f = Math.round((t - from) / step); return Array.isArray(frames?.[f]) && !frames[f].length; };   // (no one at all there: a black frame, nothing to click)
         const seen = new Set();
-        return out.map(m => ({t: Math.round(m.t * 100) / 100, who: m.who})).sort((a, b) => a.t - b.t)
-          .filter(m => { const key = m.t + "|" + m.who; if (seen.has(key)) return false; seen.add(key); return !pins.some(p => p.who === m.who && Math.abs(p.t - m.t) < 0.3) && !blank(m.t); }).slice(0, 12);
+        return out.map(m => ({...m, t: Math.round(m.t * 100) / 100})).sort((a, b) => a.t - b.t)
+          .filter(m => { const key = m.t + "|" + m.who; if (seen.has(key)) return false; seen.add(key); return m.missed || !pins.some(p => p.who === m.who && Math.abs(p.t - m.t) < 0.3) && !blank(m.t); }).slice(0, 12);   // (2315: a click that found no one hasn't answered its own question)
       };
       const cutsIn = () => [...(frames?.cuts || [])].filter(c => c > 0 && c < (tracks?.[0]?.f.length || 0)).sort((x, y) => x - y);
       const unsureCuts = () => cutsIn().filter(c => !tracks.some(t => t.pick !== undefined) && (frames.doubts || []).some(d => !d.lost && Math.abs(d.k - c) <= 2));   // (29 Dec: nobody picked, and someone may be someone else after it; not for people who only left)
@@ -560,7 +560,7 @@
           + `<select data-mv-who="${k}"><option value="">Not used</option>${who.map(([j, a]) => `<option value="${j}"${j === give[k] ? " selected" : ""}>${esc(a.rec.name || "A Sim")}</option>`).join("")}</select></label>`; };
         const all = tracks.map((_, k) => k), brief = k => !isPhoto && tracks[k].seen < 0.5 && tracks[k].pick === undefined && give[k] < 0, main = all.filter(k => !brief(k)), few = main.length ? all.filter(brief) : [];
         $b("#scMvWho").innerHTML = `<h4>${tracks.length > 1 ? `${tracks.length} people found` : "One person found"}</h4>`
-          + (unsure.length ? `<div class="sc-mvrow"><p class="hint">Not sure of ${unsure.length === 1 ? "one moment" : unsure.length + " moments"} for the people you picked.</p><button type="button" class="btn small" id="scMvUnsure">Check them</button></div>` : "")
+          + (unsure.length ? `<div class="sc-mvrow"><p class="hint">${unsure.every(m => m.missed) ? `No one was found where you clicked${unsure.length === 1 ? "" : `, at ${unsure.length} moments`}.` : `Not sure of ${unsure.length === 1 ? "one moment" : unsure.length + " moments"} for the people you picked.`}</p><button type="button" class="btn small" id="scMvUnsure">Check them</button></div>` : "")
           + (tracks.length > 1 && !isPhoto && cutsIn().length ? `<div class="sc-mvrow"><p class="hint">${!odd.length ? `The picture cuts ${cutsIn().length === 1 ? "once" : cutsIn().length + " times"} here, and two people's numbers can change places at a cut.` : `Not sure who's who after ${cutsIn().length === 1 ? "the cut" : odd.length === cutsIn().length ? `any of the ${odd.length} cuts` : `${odd.length === 1 ? "one" : odd.length} of the ${cutsIn().length} cuts`} here.`}</p><button type="button" class="btn small" id="scMvNextCut">See ${(odd.length || cutsIn().length) === 1 ? "it" : "the next one"}</button></div>` : "")   // (812)
           + (main.length ? main : all).map(row).join("")
           + (few.length ? `<details class="sc-more"><summary>${few.length} more, followed for less than half of it</summary>${few.map(row).join("")}</details>` : "")
@@ -579,7 +579,7 @@
         const un = $b("#scMvUnsure");
         if (un) un.onclick = () => { go(1); startPick(v, "unsure", unsure.map(m => m.t), unsure.map(m => m.who)); toast("Click them at each moment, or press Next where they aren't there. Then Find the people again."); };
         const nc = $b("#scMvNextCut");
-        if (nc) nc.onclick = () => { const at = odd.length ? odd : cutsIn(), now = (v.currentTime - from) / step; v.pause(); v.currentTime = from + ((at.find(c => c > now + 0.5) ?? at[0]) + 0.6) * step; };   // (just after it; round to the first again)
+        if (nc) nc.onclick = () => { const at = odd.length ? odd : cutsIn(), now = (v.currentTime - from) / step; v.pause(); v.currentTime = from + ((at.find(c => c > now + 0.3) ?? at[0]) + 0.6) * step; };   // (just after it; round to the first again; 2318: one a frame on is next too)
         const sw = $b("#scSwap");
         if (sw) sw.onclick = () => {
           const a = +$b("#scSwA").value, b = +$b("#scSwB").value, N = tracks[0].f.length, f = Math.round((v.currentTime - from) / step);

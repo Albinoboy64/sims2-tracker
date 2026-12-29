@@ -35,9 +35,9 @@ KINDS = {
 }
 LEGS = {"four": "Four legs", "solid": "Solid base"}
 # the base game's bedding, by its material (the same for a single and a double), and what the page calls each; not its "stripes" and "template"
-# (2299), which are its makers' own layout pictures: slanting lines over the parts of the sheet
+# (2299), which are its makers' own layout pictures: slanting lines over the parts of the sheet. Its "squares" are only on the pillowcases (2313)
 BEDDING = {"blue": "Blue", "gray": "Grey", "offwhite": "Off-white", "yellow": "Yellow", "pink": "Pink", "pinkflowers": "Pink flowers", "bstripes": "Blue stripes",
-           "squares": "Squares", "bsquares": "Blue squares", "circles": "Circles", "circlesred": "Red circles", "circlespurple": "Purple circles", "asianblue": "Blue pattern",
+           "squares": "Dark brown", "bsquares": "Blue squares", "circles": "Circles", "circlesred": "Red circles", "circlespurple": "Purple circles", "asianblue": "Blue pattern",
            "asianred": "Red pattern", "boys": "Children's", "leopard": "Leopard print"}
 BEDDING_NAME = "beddoublecolonial_bedding_%s"
 

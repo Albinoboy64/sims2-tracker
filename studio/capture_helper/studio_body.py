@@ -100,9 +100,16 @@ def several(tracks, most, choose, starts=(), unsure=None):
 
 
 def sharpest(small, starts, np, reach=1):
-    """(2206) The cuts put on the very frame the picture changes most, one either side of where they were worked out to be."""
+    """(2206) The cuts put on the very frame the picture changes most, one either side of where they were worked out to be.
+    (2318) Never beside another it was further from, as two put in by hand close together were (looks.js's sharpestCuts, alike)."""
     change = lambda f: float(np.abs(small[f].astype(np.int16) - small[f - 1].astype(np.int16)).mean())   # noqa: E731
-    return sorted({max((f for f in range(s - reach, s + reach + 1) if 0 < f < len(small)), key=lambda f: (change(f), -abs(f - s))) for s in starts})
+    own = sorted(starts)
+    out = [max((f for f in range(s - reach, s + reach + 1) if 0 < f < len(small)), key=lambda f: (change(f), -abs(f - s))) for s in own]
+    for k, s in enumerate(own):
+        once = lambda j: change(out[k]) >= 2 * max(change(f) if 0 < f < len(small) else 0 for f in (s, own[j]))   # noqa: B023, E731 - (one plain change, marked twice)
+        if any(0 <= j < len(own) and abs(own[j] - s) > 1 and (abs(out[j] - out[k]) == 1 or out[j] == out[k] and not once(j)) for j in (k - 1, k + 1)):
+            out[k] = s
+    return sorted(set(out))
 
 
 def camera_turns(small, people, cuts, K, np, cv2):

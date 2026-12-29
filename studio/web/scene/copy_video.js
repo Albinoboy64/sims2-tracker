@@ -516,6 +516,7 @@
         if (P) P.id = pin.who;
         for (const f of found) if (f === best || (f.id === was && f.img === best.img)) f.id = pin.who;
         best.id = pin.who; best.pinned = true;
+        sameBefore(out, shotOf(k), k, was, pin.who);
       }
       out.pinned.set(k, list.map(p => p.who));
     };

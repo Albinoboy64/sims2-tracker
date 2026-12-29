@@ -36,10 +36,14 @@
     return {took, left: new Map([...left].map(k => [k, new Map(like.filter(x => x[2] === k && free.has(x[3])).map(x => [x[3], x[1] >= 0]))]))};
   }
   // (2306, 2307) the cuts put on the very frame the picture changes most, one either side of where they were worked out to be, as studio_body.py's
-  // sharpest(): a cut's time is where it falls between the video's own frames, and the browser may show either there. pics: Map(frame -> its lights)
+  // sharpest(): a cut's time is where it falls between the video's own frames, and the browser may show either there. pics: Map(frame -> its lights).
+  // (2318: one is never moved beside another it was further from, as two put in by hand close together were: that left a shot of one frame, or made them one)
   function sharpestCuts(starts, pics) {
     const change = f => { const a = pics.get(f), b = pics.get(f - 1); if (!a || !b) return -1; let s = 0; for (let q = 0; q < a.length; q++) s += Math.abs(a[q] - b[q]); return s / a.length; };
-    return [...new Set([...starts].map(c => [c, c - 1, c + 1].filter(f => f > 0).reduce((x, f) => change(f) > change(x) ? f : x)))].sort((x, y) => x - y);
+    const own = [...starts].sort((x, y) => x - y), out = own.map(c => [c, c - 1, c + 1].filter(f => f > 0).reduce((x, f) => change(f) > change(x) ? f : x));
+    const once = (f, a, b) => change(f) >= 2 * Math.max(change(a), change(b));   // (one plain change, marked twice)
+    own.forEach((c, k) => { const f = out[k]; if ([k - 1, k + 1].some(j => Math.abs(own[j] - c) > 1 && (Math.abs(out[j] - f) === 1 || out[j] === f && !once(f, c, own[j])))) out[k] = c; });
+    return [...new Set(out)].sort((x, y) => x - y);
   }
   async function cutsToTheFrame(v, from, n, step, job, cuts) {
     const own = cuts.filter(c => c > 0 && c < n), pics = new Map(), cv = document.createElement("canvas"), g = cv.getContext("2d", {willReadFrequently: true});
@@ -54,6 +58,11 @@
       pics.set(f, Uint8Array.from({length: d.length >> 2}, (_, q) => (d[4 * q] * 77 + d[4 * q + 1] * 150 + d[4 * q + 2] * 29) >> 8));
     }
     return sharpestCuts(own, pics);
+  }
+  // (2317) a click names whoever was being followed there from the shot's start (or the last click for either number) on, not only from the click on:
+  // one near the shot's end left too little after it to know them again by. was: their number till then; who: the one clicked for
+  function sameBefore(out, start, k, was, who) {
+    for (let f = k - 1; f >= start && ![was, who].some(x => out.pinned.get(f)?.includes(x)); f--) if (out[f].some(p => p.id === was)) for (const p of out[f]) p.id = p.id === was ? who : p.id === who ? was : p.id;
   }
   // the people in one of bodyPoints' frames looked at (a look kept on each, as p.look): not someone too small, or mostly behind someone else
   async function lookAtPeople(v, found) {

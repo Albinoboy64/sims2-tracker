@@ -955,6 +955,8 @@ class Face3dTests(unittest.TestCase):
         beard = face3d.hair_json(m, None, {"alpha2": ("h", True, 61, True), "alpha1": ("h", True, 61, True)}, "h",
                                  skip={"hair", "ribbon"})
         self.assertEqual((beard["solid"], beard["layers"]), (0, [[0, 3, 61, 1], [3, 3, 61, 1]]))
+        self.assertEqual([face3d._txmt_clamped(b"..stdMatBaseTextureAddressingU" + bytes([len(t)]) + t) for t in (b"clamp", b"tile", b"")], [True, False, False])   # (2312)
+        self.assertEqual([face3d._run_on(c, [(0, 0), (x, 1)]) for c, x in ((False, 1), (False, 1.2), (True, 1.2), (False, -0.5))], [{}, {"repeat": 1}, {}, {"repeat": 1}])
         txmt = lambda on, ref: b"..stdMatAlphaTestEnabled" + bytes([len(on)]) + on + b"..stdMatAlphaRefValue" + bytes([len(ref)]) + ref
         self.assertEqual(face3d._txmt_alpha_test(txmt(b"1", b"110")), 110)
         self.assertEqual(face3d._txmt_alpha_test(txmt(b"0", b"127")), 0, "the game's usual hair: no test")

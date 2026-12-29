@@ -490,6 +490,9 @@ class CaptureHelper(TempCase):
         shade = [types.SimpleNamespace(astype=lambda t, v=v: v) for v in (10, 11, 10, 200, 201, 200, 200)]
         self.assertEqual([bo.sharpest(shade, [s], np) for s in (2, 3, 4)], [[3], [3], [3]])
         self.assertEqual(bo.sharpest(shade, [], np), [])
+        two = [types.SimpleNamespace(astype=lambda t, v=v: v) for v in (0, 0, 0, 200, 0, 0, 0, 0)]   # (it changes at 3 and at 4)
+        self.assertEqual([bo.sharpest(two, c, np) for c in ([3, 5], [2, 5], [2, 4])], [[3, 5], [2, 4], [2, 4]])   # (2318)
+        self.assertEqual([bo.sharpest([types.SimpleNamespace(astype=lambda t, v=v: v) for v in vs], [2, 4], np) for vs in ((0, 0, 3, 7, 10, 10, 10), (0, 0, 3, 90, 93, 93, 93))], [[2, 4], [3]])
         turned = lambda d: [[math.cos(math.radians(d)), 0.0, -math.sin(math.radians(d))], [0.0, 1.0, 0.0], [math.sin(math.radians(d)), 0.0, math.cos(math.radians(d))]]
         pan = lambda end, n: [turned(end * k / (n - 1)) for k in range(n)]
         with open(self.helper.BODY, encoding="utf-8") as f:   # (1596: the fitting step's own errors are only noted, so a name gone from there would switch it off unseen)
@@ -3087,6 +3090,14 @@ class SceneFiles(TempCase):
             self.assertEqual((vase["item"], vase["slots"], vase["use"]), ("thing", [], ""))
             for n in (1, 3, -1):   # (a hidden helper, past the end)
                 self.assertIsNone(studio.lot_thing(Planner(), hood, 7, n))
+            # (2312) a finish that runs on past its picture is laid again, on the lot and as a scene piece, unless its material says not
+            for clamped, want in ((set(), 1), ({"t1"}, None)):
+                pl = Planner()
+                pl._clamped = clamped
+                with mock.patch.object(studio, "_object_pieces", lambda planner, model, mats, lit=False: [(*piece[:4], [(0, 0), (2.6, 0), (0, 1)], *piece[5:])]):
+                    for stage in (studio.lot_thing(pl, hood, 7, 0), studio.lot_stage(pl, hood, 7, "middle", objects=True)):
+                        self.assertEqual([p["mesh"].get("repeat") for p in stage["body"]["parts"] if p["tex"] == "t1"], [want])
+            self.assertEqual([p["mesh"].get("repeat") for p in sofa["body"]["parts"]], [None])
             self.assertIsNone(studio.lot_thing(Planner(), hood, 99, 0))
 
     def test_doors_and_fans_moving_on_a_lot(self):
