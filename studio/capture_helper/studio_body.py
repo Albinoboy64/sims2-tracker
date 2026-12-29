@@ -26,6 +26,8 @@ SMALL = 480                  # the width of the small copies kept, for how the c
 DARK = 60                    # a video whose light parts (its brightest tenth) average less than this of 255 is brightened
 MOST_BRIGHT = 6.0
 TURN_STEP = 6                # frames between looks at how the camera had turned
+GROUND_NEAR = 1.5            # how far to either side of someone the ground is followed for their feet, in their own heights
+DOWN = 0.8                   # how sure GVHMR must be that a foot is down for it to be held to the ground
 
 
 def say(pct, what):
@@ -156,6 +158,41 @@ def camera_turns(small, people, cuts, K, np, cv2):
     return out
 
 
+def ground_by(small, people, boxes, cuts, np, cv2, leave=()):
+    """How the ground beside each person's feet crossed the picture since the frame before, a person and a frame each (2 rows of 3, in the
+    small copies' pixels; None where too little of it could be followed). It needs no turn of the camera, so it's there where
+    camera_turns finds none. people: everyone's boxes a frame (0 to 1), left out; boxes: the ones the bodies are fitted to; leave:
+    frames that don't need it."""
+    L, (h, w) = len(small), small[0].shape[:2]
+    out = [[None] * L for _ in boxes]
+    look = {"winSize": (21, 21)}
+    for f in range(1, L):
+        if f in cuts or f in leave:
+            continue
+        clear = np.full((h, w), 255, np.uint8)
+        for x0, y0, x1, y1 in people[f - 1] + people[f]:
+            m = 0.04 * (x1 - x0)
+            clear[max(0, int((y0 - m) * h)):max(0, int((y1 + 0.2 * m) * h)), max(0, int((x0 - m) * w)):max(0, int((x1 + m) * w))] = 0
+        for k, of in enumerate(boxes):
+            x0, y0, x1, y1 = of[f - 1]
+            mask, far = clear.copy(), GROUND_NEAR * (y1 - y0) * h
+            mask[:max(0, int((y1 - 0.45 * (y1 - y0)) * h))] = 0   # (the ground, and what stands on it)
+            mask[:, :max(0, int(x0 * w - far))] = 0
+            mask[:, max(0, int(x1 * w + far)):] = 0
+            p = cv2.goodFeaturesToTrack(small[f - 1], 250, 0.005, 5, mask=mask)
+            if p is None or len(p) < 10:
+                continue
+            q, s, _ = cv2.calcOpticalFlowPyrLK(small[f - 1], small[f], p, None, **look)
+            r, t, _ = cv2.calcOpticalFlowPyrLK(small[f], small[f - 1], q, None, **look)
+            ok = (s.ravel() > 0) & (t.ravel() > 0) & (np.linalg.norm((r - p)[:, 0], axis=1) < 0.5)   # (there and back again to the same spot)
+            if ok.sum() < 10:
+                continue
+            M, fits = cv2.estimateAffine2D(p[ok], q[ok], ransacReprojThreshold=0.7)
+            if M is not None and fits.sum() >= 8 and fits.mean() > 0.4:
+                out[k][f] = M
+    return out
+
+
 def seen_at(found, gap=15):
     """Whether they're there, a frame each: lost for under half a second counts as there (someone passing in front of them)."""
     out, k = list(found), 0
@@ -266,7 +303,7 @@ def main():
     from hmr4d.utils.net_utils import moving_average_smooth
     tracks, small = find_people(clip, scale, table, 0.25 if job.get("picks") else 0.5, np, cv2)
     L = len(tracks)
-    from studio_export import camera_back, choose_people, cut_frames
+    from studio_export import camera_back, choose_people, cut_frames, turned_frames
     starts, most = sharpest(small, cut_frames(job.get("cuts") or [], L), np), int(job.get("most") or 1)   # (the frame each new shot begins on)
     clearest = lambda clicks: choose_people(tracks, W, H, [[{"t": f / 30, "x": x / W, "y": y / H}] for f, x, y in clicks], [c / 30 for c in starts], back=most)   # noqa: E731
     # (who the player picked, by studio_export's own choice from the tracks; or the clearest few, or one through its cuts (2242) and its numbers (2263))
@@ -363,18 +400,26 @@ def main():
         model = hydra.utils.instantiate(cfg.model, _recursive_=False)
     model.load_pretrained_model(cfg.ckpt_path)
     model = model.eval().cuda()
-    K, still, people = estimate_K(W, H).repeat(L, 1, 1), torch.eye(3).repeat(L, 1, 1), []
+    K, still, people, down = estimate_K(W, H).repeat(L, 1, 1), torch.eye(3).repeat(L, 1, 1), [], []
     for k in range(P):   # (as with a still camera: following it moves the body 1 to 7 mm, and Studio wants it as the camera sees it)
         with torch.no_grad():
             got = model.predict({"length": torch.tensor(L), "bbx_xys": places[k], "kp2d": pts[k], "K_fullimg": K, "cam_angvel": compute_cam_angvel(still), "f_imgseq": fts[k]}, static_cam=True)
         people.append({"smpl_params_incam": {a: b.detach().float().cpu() for a, b in got["smpl_params_incam"].items()}, "K_fullimg": K, "there": there[k], "who": who[k]})
+        down.append(got["net_outputs"]["static_conf_logits"][0, :, :4].sigmoid().float().cpu())   # (left ankle and foot, right ankle and foot)
     del model
     torch.cuda.empty_cache()
     say(76, "fitting a body" if P == 1 else f"fitting {P} bodies")
     if job.get("fit"):
         say(84, "bringing the body onto the picture" if P == 1 else "bringing the bodies onto the picture")
         try:
-            nudge(people, pts, places, K[0], torch, back=camera_back(turn.tolist(), starts))
+            back = camera_back(turn.tolist(), starts)
+            ground = None
+            try:
+                by = ground_by(small, them, [[(b[0] / W, b[1] / H, b[2] / W, b[3] / H) for b in x.tolist()] for x in xyxy], starts, np, cv2, turned_frames(back))
+                ground = (by, down, W / SMALL)
+            except (cv2.error, ValueError) as e:   # (the step does without it)
+                print(f"note the ground by their feet couldn't be followed: {e.__class__.__name__}", flush=True)
+            nudge(people, pts, places, K[0], torch, back=back, ground=ground)
         except Exception as e:  # noqa: BLE001 - an extra: GVHMR's own body does without it (nudge changes it only at its end)
             print(f"note the body couldn't be brought onto the picture: {e.__class__.__name__}: {e}"[:300], flush=True)
     torch.save({"people": people, "turn": turn, "bright": bright, "cuts": starts}, os.path.join(outdir, "body.pt"))
@@ -385,13 +430,15 @@ COCO, SMPL = list(range(5, 17)), [16, 17, 18, 19, 20, 21, 1, 2, 4, 5, 7, 8]   # 
 FEET = [7, 8, 10, 11]   # (ankles and the balls of the feet, in SMPL-X's)
 
 
-def nudge(people, pts, places, K, torch, steps=80, still=2000, back=None):
+def nudge(people, pts, places, K, torch, steps=80, still=2000, back=None, ground=None, hold=6000):
     """(the extra fitting step, 28 Dec 2026) GVHMR's body often sits a little off the points found in the picture. Each
     joint is turned a little onto them, kept near GVHMR's own answer and as steady as it. A foot standing still is left still
     (`still`): without that, planted feet slid three times as far. Where the camera turned, `back` (camera_back's, a frame each)
     takes its turn out before the feet are measured (1596): a planted foot crosses the picture then. Only the joints are worked
     out, not the skin, as a minute of six people would need more memory than a graphics card has. Changes `people` in place,
-    only at its end. The clips its numbers were picked on: README (1595)."""
+    only at its end. The clips its numbers were picked on: README (1595).
+    `ground` (29 Dec 2026): ground_by's answer, GVHMR's own say of when a foot is down, and the small copies' scale. Those feet are held
+    to the ground beside them in the picture (`hold`), which works whether or not the camera's turn was found."""
     import smplx
     from pytorch3d.transforms import axis_angle_to_matrix, matrix_to_axis_angle, matrix_to_rotation_6d, rotation_6d_to_matrix
     B, L = len(people), len(pts[0])
@@ -424,16 +471,31 @@ def nudge(people, pts, places, K, torch, steps=80, still=2000, back=None):
         there = lambda x: x if out is None else torch.einsum("lrc,blkc->blkr", out, x)
         moved = lambda j: (lambda x: x[:, 1:] - x[:, :-1])(there(j[:, FEET].view(B, L, 4, 3)))
         planted = (1 - moved(own).norm(dim=-1) * 30 / 0.5).clamp(min=0)   # (1 for a foot standing still, 0 from half a metre a second)
+        if ground is not None:
+            by, sure_down, scale = ground
+            none = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+            by_ok = torch.tensor([[M is not None for M in one[1:]] for one in by]).cuda()
+            M = torch.tensor([[none if M is None else [[*r[:2], r[2] * scale] for r in M.tolist()] for M in one[1:]] for one in by]).float().cuda()
+            c = torch.stack(sure_down).cuda()[:, :, [0, 2, 1, 3]] > DOWN   # (in FEET's order)
+            shown = (kp[:, [15, 16, 15, 16], 2] > 0.5).view(B, L, 4)   # (its ankle found in the picture: with the feet out of it, what's beside them is something else)
+            held = (c[:, 1:] & c[:, :-1] & shown[:, 1:] & shown[:, :-1] & by_ok[..., None]).float()
+    on = lambda j: torch.stack([K[0, 0] * j[..., 0] / j[..., 2] + K[0, 2], K[1, 1] * j[..., 1] / j[..., 2] + K[1, 2]], -1)   # noqa: E731 (where it is in the picture)
+
+    def slipped(j):   # (how far each foot went over the ground since the frame before, in boxes)
+        u = on(j[:, FEET]).view(B, L, 4, 2)
+        return (u[:, 1:] - torch.einsum("blrc,blkc->blkr", M[..., :2], u[:, :-1]) - M[:, :, None, :, 2]) / size.view(B, L, 1, 1)[:, 1:]
     d, at = torch.zeros_like(first, requires_grad=True), torch.zeros_like(was["transl"], requires_grad=True)
     opt = torch.optim.Adam([d, at], lr=0.02)
     for _ in range(steps):
         j = joints(turns(d), was["transl"] + at)
-        uv = torch.stack([K[0, 0] * j[..., 0] / j[..., 2] + K[0, 2], K[1, 1] * j[..., 1] / j[..., 2] + K[1, 2]], -1)[:, SMPL]
+        uv = on(j[:, SMPL])
         e = ((uv - want) / size).norm(dim=-1) * 20
         loss = (sure * torch.where(e < 1, 0.5 * e * e, e - 0.5)).sum(1).mean() + 4 * (d ** 2).flatten(1).sum(1).mean()
         if L > 2:
             loss = loss + 6 * (4 * shake(d) + 40 * shake(hips(j) - hips(own))) + 2 * shake(at)
             loss = loss + still * (planted * ((moved(j) - moved(own)) ** 2).sum(-1)).sum(2).mean()
+            if ground is not None:
+                loss = loss + hold * (held * (slipped(j) ** 2).sum(-1)).sum(2).mean()
         opt.zero_grad(); loss.backward(); opt.step()
     if not torch.isfinite(d).all() or not torch.isfinite(at).all():
         print("note the body couldn't be brought onto the picture: its numbers weren't usable", flush=True)

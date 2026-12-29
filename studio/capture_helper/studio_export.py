@@ -460,6 +460,11 @@ def camera_back(turn, cuts):
     return back if some else None
 
 
+def turned_frames(back):
+    """The frames in shots whose camera's turn camera_back takes out: with it found, holding feet to the ground beside them as well was no better."""
+    return {f for f, R in enumerate(back or []) if R != [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
+
+
 def hand_over(people, clip, start, length, still, out, work, hands, turn=None, cuts=(), alone=False):
     """The fitted bodies as Studio reads them, written to `out`: one person as {"frames"}, as ever; several as {"people":
     [{"who", "frames"}]}, a frame None where they aren't there. A camera that turned (turn: its turn a frame) has that taken

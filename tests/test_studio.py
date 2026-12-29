@@ -418,6 +418,7 @@ class CaptureHelper(TempCase):
             taken = [n for line in re.findall(r"from studio_export import ([\w, ]+)", f.read()) for n in line.split(", ")]
         self.assertIn("camera_back", taken)
         self.assertEqual([n for n in taken if not hasattr(ex, n)], [])
+        self.assertIn("turned_frames", taken)
         self.assertIsNone(ex.camera_back(None, []))
         self.assertIsNone(ex.camera_back(pan(2, 40), []))        # (a still camera, followed)
         self.assertIsNone(ex.camera_back(pan(400, 40), []))      # (followed wrongly)
@@ -425,6 +426,8 @@ class CaptureHelper(TempCase):
         self.assertEqual(back[:20], [turned(0)] * 20)
         for a, b in zip([v for row in back[59] for v in row], [v for row in turned(-30) for v in row]):
             self.assertAlmostEqual(a, b)
+        # feet are held to the ground beside them only in the shots whose turn wasn't found
+        self.assertEqual((ex.turned_frames(None), ex.turned_frames(back)), (set(), set(range(21, 60))))
         # half precision stopping: tried again in ordinary precision; then neither, and a click on no one
         def runs(*codes):
             said, left = [], list(codes)
