@@ -225,7 +225,7 @@ class CaptureHelper(TempCase):
         self.assertEqual(self.helper.find(), root)
         dst = self.helper._export_script(root)
         self.assertEqual(os.path.basename(dst), "studio_export.py")
-        for src in (self.helper.EXPORT, self.helper.HANDS, self.helper.BODY):   # (670: the hands' script goes over with it, and the body's)
+        for src in (self.helper.EXPORT, self.helper.HANDS, self.helper.BODY, self.helper.WHO):   # (670: the hands' script goes over with it, the body's and who's who)
             with self.subTest(src=os.path.basename(src)), open(os.path.join(os.path.dirname(dst), os.path.basename(src)), "rb") as a, open(src, "rb") as b:
                 self.assertEqual(a.read(), b.read())
 
@@ -331,6 +331,56 @@ class CaptureHelper(TempCase):
                     mock.patch.object(ex.os.path, "isfile", lambda p: p.endswith("part.mp4")), contextlib.redirect_stdout(out):
                 self.assertTrue(ex.run("v.mp4", 0, 4, True, "out.json", self.tmp))
             self.assertEqual(out.getvalue(), told)
+
+    def test_who_is_who_by_their_looks(self):
+        """(29 Dec 2026) a number that changes hands is split, people are matched across a cut by how they look, someone who isn't in a shot isn't taken for someone
+        who is, and where it isn't plain it's said; without looks it all goes by place, as before."""
+        with mock.patch.object(sys, "path", [os.path.dirname(self.helper.EXPORT), *sys.path]):
+            import studio_export as ex
+            import studio_who as sw
+        A, B, C = [1.0, 0.0, 0.0, 0.0], [0.3, 1.0, 0.0, 0.0], [0.3, 0.0, 1.0, 0.0]
+        self.assertIsNone(sw.alike([], [(0, A)]))
+        self.assertAlmostEqual(sw.alike([(0, A), (9, [0.0, 1.0, 0.0, 0.0])], [(0, [2.0, 0.0, 0.0, 0.0])]), 0.5 ** 0.5)
+        left, right = [10, 0, 30, 60], [60, 0, 80, 60]
+        seen = lambda T, who: {t: [(f, who(t, f)) for f in range(0, len(T), 9) if t in T[f]] for t in {t for x in T for t in x}}   # noqa: E731
+        # one number from one person to another at frame 60: two numbers from there, and one that stays the same stays one
+        T = [{1: left, 2: right}] * 120
+        tracks, looks = sw.parted(T, seen(T, lambda t, f: B if t == 2 or f >= 60 else A))
+        self.assertEqual([sorted(tracks[f]) for f in (0, 58, 60, 119)], [[1, 2], [1, 2], [2, 3], [2, 3]])
+        self.assertEqual(([f for f, _ in looks[1]][-1], [f for f, _ in looks[3]][0]), (54, 63))
+        # they change places at the cut
+        T = [{1: left, 2: right}] * 60 + [{3: left, 4: right}] * 60
+        look, picks = seen(T, lambda t, f: A if t in (1, 4) else B), [[{"t": 1, "x": 0.2, "y": 0.2}], [{"t": 1, "x": 0.7, "y": 0.2}]]
+        said = []
+        a, b = ex.choose_people(T, 100, 100, picks, [2], looks=look, doubts=said)
+        self.assertEqual((a[59], a[60], b[59], b[60], said), (left, right, right, left, []))
+        self.assertEqual(ex.choose_people(T, 100, 100, picks, [2])[0][60], left)   # (by place)
+        self.assertEqual(ex.choose_people(T, 100, 100, picks, [2], looks={})[0][60], left)
+        # the first isn't in the next shot; someone new stands where they were
+        out = ex.choose_people(T, 100, 100, picks[:1], [2], looks=seen(T, lambda t, f: {1: A, 2: B, 3: C, 4: B}[t]), doubts=said)[0]
+        self.assertEqual((out[59], said), (left, [(0, 60, "lost")]))   # (their boxes there only fill in: studio_body gives those frames no one)
+        both = ex.choose_people(T, 100, 100, picks, [2], looks=seen(T, lambda t, f: {1: A, 2: B, 3: C, 4: B}[t]))
+        self.assertEqual(both[1][60], right)
+        # one other person there and nothing against it: the nearest, as before, and said not to be plain
+        alone, said = [{1: left}] * 60 + [{3: left}] * 60, []
+        out = ex.choose_people(alone, 100, 100, picks[:1], [2], looks=seen(alone, lambda t, f: A if t == 1 else C), doubts=said)[0]
+        self.assertEqual((out[60], said), (left, [(0, 60, "check")]))
+        # the page goes by the same rule and bars
+        with open(os.path.join(studio.WEB, "scene", "looks.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn("same: %s, clear: %s, hidden: %s, swap: %s," % (sw.SAME, sw.CLEAR, sw.HIDDEN, sw.SWAP), js)
+        for name in sw.MODELS:
+            self.assertIn(name, js)
+            self.assertTrue(os.path.isfile(os.path.join(self.helper.LOOKS, name)), name)
+        # and where it wasn't plain comes through the helper's answer, checked
+        one = {"w": [[0.1, 0.2, 0.3, 1.0]] * 33, "img": [[0.5, 0.5]] * 33, "root": [0.0, 2.5]}
+        res = {"v": 2, "fps": 30, "people": [{"who": 0, "frames": [one, None, one]}], "doubts": [[0, 0.033, "lost"]]}
+        got = self.helper._check(res)
+        self.assertEqual((got["doubts"], got["people"][0]["frames"][1]), ([{"k": 0, "t": 0.033, "lost": True}], None))
+        self.assertEqual(self.helper._check(dict(res, doubts=None))["doubts"], [])
+        for bad in ("x", [[1, 0, "lost"]], [[0, -1, "lost"]], [[0, 0, "maybe"]], [[True, 0, "lost"]], [[0, float("nan"), "check"]], [[0, 1]]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.helper._check(dict(res, doubts=bad))
 
     def test_the_helpers_quicker_way(self):
         """(28 Dec 2026) the body fitted by Studio's own script: several people told apart from the tracks, a dark video brightened, the
@@ -451,7 +501,7 @@ class CaptureHelper(TempCase):
 
     def test_only_the_helpers_answer(self):
         frame = {"w": [[0.1, 0.2, 0.3, 1.0]] * 33, "img": [[0.5, 0.5]] * 33, "root": [0.0, 2.5]}
-        self.assertEqual(self.helper._check({"fps": 30, "still": True, "frames": [frame]}), {"fps": 30.0, "still": True, "alone": False, "back": None, "people": [{"who": None, "frames": [frame]}]})
+        self.assertEqual(self.helper._check({"fps": 30, "still": True, "frames": [frame]}), {"fps": 30.0, "still": True, "alone": False, "back": None, "people": [{"who": None, "frames": [frame]}], "doubts": []})
         level = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]   # (2207: what took the camera's turn out, a frame each)
         self.assertEqual([self.helper._check({"fps": 30, "frames": [frame], "alone": True, "back": [level]})[k] for k in ("back", "alone")], [[level], True])
         for bad in ([level, level], [level[:2]], [[[1, 0, 0], [0, 1, 0], [0, 0, 9]]], "no"):
@@ -459,8 +509,9 @@ class CaptureHelper(TempCase):
                 self.helper._check({"fps": 30, "frames": [frame], "back": bad})
         two = {"v": 2, "fps": 30, "people": [{"who": 0, "frames": [frame, None]}, {"who": 3, "frames": [None, frame]}]}   # (several people, each gone for a while)
         self.assertEqual(self.helper._check(two)["people"], two["people"])
+        self.assertEqual(self.helper._check(dict(two, people=two["people"][:1]))["people"], two["people"][:1])   # (29 Dec: or one, who isn't in every shot)
         for bad in ({"people": []}, {"people": two["people"] * 4}, {"people": [{"who": 9, "frames": [frame]}]}, {"people": [{"who": 0, "frames": [None, None]}, two["people"][1]]},
-                    {"people": [{"who": 0, "frames": [frame, None]}]}, {"people": [{"who": 0, "frames": [frame]}, two["people"][1]]}):
+                    {"people": [{"who": 0, "frames": [frame]}, two["people"][1]]}):
             with self.subTest(two=str(bad)[:60]), self.assertRaises(ValueError):
                 self.helper._check({"v": 2, "fps": 30, **bad})
         held = dict(frame, hands={"r": [[0.1, 0.0, -0.1]] * 21})   # (670)

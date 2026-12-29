@@ -3,7 +3,8 @@
     python studio_body.py <part.mp4> <job.json> <out folder> [--plain]        (run from the helper's GVHMR folder)
 
 studio_export.py runs it on the part it cut out. job.json: {"picks": [each person's clicks] or null (then "cuts" too),
-"most": how many people when none was picked, "fit": the extra fitting step (nudge)}. It uses GVHMR's
+"most": how many people when none was picked, "fit": the extra fitting step (nudge), "looks": the folder of the models that tell people
+apart (studio_who.py), or null}. It uses GVHMR's
 own models and code, only put together another way: people found in batches, the pictures of a
 person cut out once for both of the big models, those two run in half precision with PyTorch's own fast attention (bf16;
 fp16 stopped with a graphics card error in 6 of 9 runs), and no preview films drawn. The body moves 0.1 mm for it
@@ -13,7 +14,8 @@ A dark video is brightened before anything is looked for in it (only here: the f
 
 Writes body.pt: {"people": [{"smpl_params_incam", "K_fullimg", "there": whether they're in the picture, a frame each, "who": which
 person picked, or None}, ...], "turn": the camera's turn since the shot began, a frame each, "bright":
-how much it was brightened, "cuts": the frame each new shot begins on}, largest person first, or in the order they were picked. Exit code 5: a click was on no one; 6: no one was found.
+how much it was brightened, "cuts": the frame each new shot begins on, "doubts": [[which of the people, the frame, "check" or "lost"]], where it
+wasn't plain who was who}, largest person first, or in the order they were picked. Exit code 5: a click was on no one; 6: no one was found.
 """
 import json
 import os
@@ -305,15 +307,35 @@ def main():
     L = len(tracks)
     from studio_export import camera_back, choose_people, cut_frames, turned_frames
     starts, most = sharpest(small, cut_frames(job.get("cuts") or [], L), np), int(job.get("most") or 1)   # (the frame each new shot begins on)
-    clearest = lambda clicks: choose_people(tracks, W, H, [[{"t": f / 30, "x": x / W, "y": y / H}] for f, x, y in clicks], [c / 30 for c in starts], back=most)   # noqa: E731
+    looks, unsure = {}, {}   # (unsure: {how many were followed: where it wasn't plain who was who})
+    if job.get("looks") and len({i for t in tracks for i in t}) > 1:
+        try:
+            import studio_who
+            say(21, "telling people apart")
+            tracks, looks = studio_who.parted(tracks, studio_who.looks_of(frames_of(clip, scale, table, cv2), scale, tracks, job["looks"], np, cv2))
+        except Exception as e:   # noqa: BLE001 - without it they're told apart by place, as before
+            looks = {}
+            print(f"note people told apart by place only: {e.__class__.__name__}: {e}"[:300], flush=True)
+
+    def clearest(clicks):
+        unsure[len(clicks)] = []
+        return choose_people(tracks, W, H, [[{"t": f / 30, "x": x / W, "y": y / H}] for f, x, y in clicks], [c / 30 for c in starts], back=most, looks=looks, doubts=unsure[len(clicks)])
     # (who the player picked, by studio_export's own choice from the tracks; or the clearest few, or one through its cuts (2242) and its numbers (2263))
-    got = choose_people(tracks, W, H, job["picks"], job.get("cuts") or [], starts=starts) if job.get("picks") else several(tracks, most, clearest, starts)
+    if job.get("picks"):
+        got = choose_people(tracks, W, H, job["picks"], job.get("cuts") or [], starts=starts, looks=looks, doubts=unsure.setdefault(len(job["picks"]), []))
+    else:
+        got = several(tracks, most, clearest, starts)
+    doubts, ends = [], [*starts, L]
     if job.get("picks") or most > 1 or starts or got and carried_on(got[0], tracks):
         if job.get("picks") and all(b is None for b in got):
             return 5
         who = [k for k, b in enumerate(got) if b is not None]
         there = [seen_at([any(t == got[k][f] for t in tracks[f].values()) for f in range(L)]) for k in who]
         xyxy = [torch.tensor(got[k], dtype=torch.float32) for k in who]
+        doubts = sorted({(who.index(k), f, sort) for k, f, sort in unsure.get(len(got), []) if k in who}, key=lambda x: (x[1], x[0]))
+        if len(who) == 1:   # (one person is there throughout, someone passing in front of them or not, but for a whole shot they weren't found in)
+            gone = {f for _, a, sort in doubts if sort == "lost" for f in range(a, next(e for e in ends if e > a))}
+            there = [[f not in gone for f in range(L)] if gone and len(gone) < L else None]
         who = who if job.get("picks") else [None] * len(who)
     else:   # (one person, the largest, as GVHMR chooses)
         who, there, xyxy = [None], [None], []
@@ -422,7 +444,7 @@ def main():
             nudge(people, pts, places, K[0], torch, back=back, ground=ground)
         except Exception as e:  # noqa: BLE001 - an extra: GVHMR's own body does without it (nudge changes it only at its end)
             print(f"note the body couldn't be brought onto the picture: {e.__class__.__name__}: {e}"[:300], flush=True)
-    torch.save({"people": people, "turn": turn, "bright": bright, "cuts": starts}, os.path.join(outdir, "body.pt"))
+    torch.save({"people": people, "turn": turn, "bright": bright, "cuts": starts, "doubts": [list(d) for d in doubts]}, os.path.join(outdir, "body.pt"))
     return 0
 
 

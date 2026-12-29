@@ -11,6 +11,7 @@ Everything waiting here went out in 8.91 to 9.01 (29 Dec 2026).
 
 - Copying a video with the capture helper: arms and legs follow the person in the video more closely.
 - Copying a video with the capture helper: planted feet slide a little less.
+- Copying a video: people are told apart by how they look, so they're followed through cuts and past each other far better. Where it isn't sure who's who, it says so and takes you there.
 - Copying a video with the capture helper: people are followed through a cut, and two Sims no longer copy the same person when one of them isn't in the next shot.
 - Photo Sims: hair goes into the game in the colour you see, whether it's one of the game's or from Downloads.
 - Photo Sims: the closest hairstyles come in the person's hair colour where there is one, and each style is listed once.

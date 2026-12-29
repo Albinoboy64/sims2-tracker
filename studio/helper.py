@@ -40,6 +40,8 @@ class HelperError(ValueError):
 EXPORT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_helper", "studio_export.py")   # (Studio's own copy)
 HANDS = os.path.join(os.path.dirname(EXPORT), "studio_hands.py")
 BODY = os.path.join(os.path.dirname(EXPORT), "studio_body.py")
+WHO = os.path.join(os.path.dirname(EXPORT), "studio_who.py")
+LOOKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "onnx")   # (the models that tell people apart)
 
 
 def find():
@@ -57,6 +59,7 @@ def _export_script(root):
     differ. The export's path."""
     _own_copy(root, HANDS)
     _own_copy(root, BODY)
+    _own_copy(root, WHO)
     return _own_copy(root, EXPORT)
 
 
@@ -289,7 +292,7 @@ def _run(job, cmd, root):
     err, p, work = "", None, None
     try:
         work = _job["work"] = tempfile.mkdtemp(prefix="studio-gvhmr-")   # (2239: its working files, hundreds of MB, go with it, however it ends)
-        e = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", TEMP=work, TMP=work)
+        e = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", STUDIO_LOOKS=LOOKS, TEMP=work, TMP=work)
         p = subprocess.Popen(cmd, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                              env=e, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         _proc["p"] = p
@@ -352,9 +355,10 @@ def status(job):
 
 
 def _check(res):
-    """The helper's answer, checked: {fps, still, alone (more people were asked for, but it could follow one only), back, people: [{who (which person picked, or None), frames}]}; a person's frame is None where they
-    aren't there (several people only). Its version 1 (one person, {frames}) reads as one person. back: what took the camera's turn out of
-    each frame (3 rows of 3), or None for a still camera."""
+    """The helper's answer, checked: {fps, still, alone (more people were asked for, but it could follow one only), back, doubts, people: [{who (which person picked, or None), frames}]}; a person's frame is None where they
+    aren't there. Its version 1 (one person, {frames}) reads as one person. back: what took the camera's turn out of
+    each frame (3 rows of 3), or None for a still camera. doubts: where it wasn't plain who was who: [{k (which of the people), t (seconds into the part), lost (not found
+    from there, rather than perhaps someone else)}]."""
     people = res.get("people") if isinstance(res, dict) and res.get("v") == 2 else [{"who": None, "frames": res.get("frames")}] if isinstance(res, dict) else None
     if not isinstance(people, list) or not 1 <= len(people) <= MOST or not all(isinstance(p, dict) for p in people):
         raise ValueError("not the helper's answer")
@@ -363,7 +367,7 @@ def _check(res):
         who = p.get("who")
         if who is not None and (not isinstance(who, int) or isinstance(who, bool) or not 0 <= who < MOST):
             raise ValueError("a person isn't right")
-        one = _check_frames({"fps": res.get("fps"), "frames": p.get("frames")}, len(people) > 1)
+        one = _check_frames({"fps": res.get("fps"), "frames": p.get("frames")}, res.get("v") == 2)
         out.append({"who": who, "frames": one["frames"]})
     if len({len(p["frames"]) for p in out}) != 1:
         raise ValueError("the people's parts aren't the same length")
@@ -371,7 +375,13 @@ def _check(res):
     if back is not None and not (isinstance(back, list) and len(back) == len(one["frames"]) and all(isinstance(m, list) and len(m) == 3 and all(
             isinstance(r, list) and len(r) == 3 and all(isinstance(c, (int, float)) and not isinstance(c, bool) and -1.01 <= c <= 1.01 for c in r) for r in m) for m in back)):
         raise ValueError("the camera's turn isn't right")
-    return {"fps": one["fps"], "still": res.get("still") is True, "alone": res.get("alone") is True, "back": back, "people": out}
+    doubts = res.get("doubts") or []
+    if not (isinstance(doubts, list) and len(doubts) <= 4000 and all(
+            isinstance(d, list) and len(d) == 3 and type(d[0]) is int and 0 <= d[0] < len(out) and isinstance(d[1], (int, float)) and not isinstance(d[1], bool) and 0 <= d[1] <= 4000
+            and d[2] in ("check", "lost") for d in doubts)):
+        raise ValueError("where it isn't sure isn't right")
+    return {"fps": one["fps"], "still": res.get("still") is True, "alone": res.get("alone") is True, "back": back, "people": out,
+            "doubts": [{"k": k, "t": t, "lost": sort == "lost"} for k, t, sort in doubts]}
 
 
 def _check_frames(res, gaps=False):
