@@ -404,8 +404,11 @@
       const hairStyleHtml = sp => {
         const list = [...(ph.styles || [])];
         if (sp.style && !list.some(x => x[0] === sp.style)) list.unshift([sp.style, sp.sname || "Chosen before", "", -1]);
+        if (PH.hairNeeds?.model_job?.state === "running") setTimeout(() => { if (box.isConnected) hairModelWatch(() => box.isConnected, () => redoBox("scPhHairBox")); });
+        const more = (list.find(x => x[0] === sp.style)?.[4] || []).filter(c => c[2] && c[0] !== sp.style).slice(0, 30);   // (2203: a style has one place, so its other colours in Downloads are listed for the one they wear)
         return `<div id="scPhHairBox"><div class="sc-mvrow">` + field("Hairstyle", `<select id="scPhStyle"><option value="">The game's choice</option>`
-            + list.map(([k, nm, file, sc]) => `<option value="${esc(k)}"${k === sp.style ? " selected" : ""}>${esc(wearName(nm))}${file ? " (Downloads)" : ""}${sc >= 0 && !PH.hairByLook ? `: ${Math.round(sc * 100)}% alike` : ""}</option>`).join("") + `</select>`)
+            + list.map(([k, nm, file, sc, , look]) => `<option value="${esc(k)}"${k === sp.style ? " selected" : ""}>${esc(wearName(nm))}${file ? " (Downloads)" : ""}${sc >= 0 && !look ? `: ${Math.round(sc * 100)}% alike` : ""}</option>`).join("")
+            + (more.length ? `<optgroup label="The same style from Downloads">${more.map(([k, nm]) => `<option value="${esc(k)}">${esc(wearName(nm))}</option>`).join("")}</optgroup>` : "") + `</select>`)
           + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhStyleFind"${ph.finding ? " disabled" : ""}>${ph.styles ? "Look again" : "Find the closest to the photo"}</button>`
              + (PHOTO_ONLINE ? `<button type="button" class="btn small" data-ph-online="hair" title="Mod The Sims' newest hairstyles, closest to the photo first">Find online…</button>` : "") + `</div>` : "")
           + `</div>${ph.L && ph.styles ? hairModelHtml() : ""}</div>`;
@@ -1326,7 +1329,9 @@
           if (now.innerHTML !== el.outerHTML) el.replaceWith(now.content);
           return;
         }
+        const on = el.contains(document.activeElement) ? document.activeElement : null, same = on && (on.id ? "#" + on.id : on.dataset.phOnline ? `[data-ph-online="${on.dataset.phOnline}"]` : "button");
         el.outerHTML = id === "scPhHairBox" ? hairStyleHtml(sp) : outfitHtml(sp);
+        if (on) { const now = set.querySelector("#" + id), to = now?.querySelector(same); (to && !to.disabled ? to : now?.querySelector("button:not(:disabled)"))?.focus({preventScroll: true}); }   // (2224: the keyboard's place kept, or the next button there)
         mainBtn(); steps();
       };
       async function lookForWear() {
@@ -1485,14 +1490,15 @@
         if (t.id === "scPhHair") {
           if (cid) { sp.hairg = cid; sp.hair = cuNow?.hair?.find(x => x.id === cid)?.hair || sp.hair; } else { delete sp.hairg; sp.hair = t.value; }   // (a custom colour: its hairstyles' nearest game colour for the style below)
           const at = (ph.styles || []).findIndex(x => x[0] === sp.style || x[4]?.some(c => c[0] === sp.style));   // (0.48: the style in that colour, if it comes in it)
-          if (at >= 0) { const x = ph.styles[at], [k, nm, f] = hairIn(x[4], sp.hair); ph.styles[at] = [k, nm, f, x[3], x[4]]; sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
+          if (at >= 0) { const x = ph.styles[at], [k, nm, f] = hairIn(x[4], hairWant(ph), sp.hairg); ph.styles[at] = [k, nm, f, ...x.slice(3)]; sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
           else if (sp.style) {   // (B: a photo Sim being changed has no list of styles; their own style is looked up in the new colour)
-            const want = sp.hair, style = sp.style;
+            const want = sp.hair, style = sp.style, own = sp.hairg;
             try {
               const got = await api(`/api/studio/photo/haircolours.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(ph.age || "Adult")}&sex=${sp.sex}&key=${encodeURIComponent(style)}`);
               if (got?.error) throw new Error(got.error);
-              const [k, nm] = got.items?.length ? hairIn(got.items, want) : [];
-              if (k && ph.spec === sp && sp.hair === want && sp.style === style) { sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
+              wearLabels(got);
+              const [k, nm] = got.items?.length ? hairIn(got.items.map(([key, name, file, colour, tone]) => [key, name, file, colour, "", tone || ""]), /^Elder/.test(ph.age || "") ? "grey" : want, own) : [];
+              if (k && ph.spec === sp && sp.hair === want && sp.hairg === own && sp.style === style) { sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
             } catch (er) { prog.textContent = `Couldn't find their hairstyle in that colour: ${stopped(why(er, "the tracker didn't answer"))} Choose the hairstyle again.`; }
           }
           show();
@@ -1533,8 +1539,10 @@
         if (t.id === "scPhBody") { if (t.value === "fit" || t.value === "fat") sp.body = t.value; else delete sp.body; setView("body"); show(); }   // (8.38: clothes and build are drawn at once, full length)
         if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); const had = sp.bottom; wearFound(sp, t.value, t.value ? (x ? x[1] : sp.oname || "") : "", x?.[4], x?.[5]); if (sp.bottom && sp.bottom !== had) settings(); if (!sp.bottom) set.querySelector("#scPhWornWith")?.remove(); setView("body"); show(); }
         if (t.id === "scPhStyle") {
-          const x = [...(ph.styles || [])].find(s => s[0] === t.value); sp.style = t.value; sp.sname = t.value ? (x ? x[1].slice(0, 120) : sp.sname || "") : "";
-          show();
+          const x = [...(ph.styles || [])].find(s => s[0] === t.value), at = x ? -1 : (ph.styles || []).findIndex(s => s[4]?.some(c => c[0] === t.value)), c = at >= 0 && ph.styles[at][4].find(q => q[0] === t.value);
+          if (c) ph.styles[at] = [...c.slice(0, 3), ...ph.styles[at].slice(3)];   // (another colour of a style: it takes that style's place in the list)
+          sp.style = t.value; sp.sname = t.value ? (x || c ? (x || c)[1].slice(0, 120) : sp.sname || "") : "";
+          redoBox("scPhHairBox"); show();
         }
         if (t.id === "scPhStrength") {   // (audit 20 Dec: not saved or moved while it fits, as a new photo isn't)
           ph.strength = +t.value / 100; const n = ++ph.run; ph.making = n; set.inert = true; waitText(prog, "Fitting the game's face sliders…");

@@ -600,17 +600,19 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 self.assertEqual(ss._made_hair(planner, spec, 3), (None, spec))
             self.assertTrue(ss.MADE_HAIR_IN_GAME, "seen on the Legacy copy, 25 Dec 2026")
             with self.subTest("on"):
-                self.assertEqual([ss._made_hair(planner, spec, st) for st in (3, 2, 1, 4)], [("m:adult", spec), ("m:teen", spec), (None, spec), (None, spec)])
+                black = dict(spec, hair="black")
+                self.assertEqual([ss._made_hair(planner, spec, st) for st in (3, 2, 1, 4)], [("m:black", black), ("m:teen", spec), (None, spec), (None, spec)], "(2202) the one chosen, as Studio shows them")
                 self.assertEqual(ss._made_hair(planner, dict(spec, style="g:1"), 3), (None, dict(spec, style="g:1")), "the game's own: savedsim.pick_hair's")
                 blond = dict(spec, hair="blond", hairg="own")
                 self.assertEqual(ss._made_hair(planner, blond, 3), ("m:black", dict(spec, hair="black")), "(934) given the made hair's own colour")
                 self.assertEqual(blond["hair"], "blond", "the photo Sim kept in Studio isn't changed")
                 parts += [part("m:man grey", sex="m", ages=16, colour="grey"), part("m:grey", ages=16, colour="grey"), part("o:grey", fam="other", ages=16, colour="grey")]
                 self.assertEqual(ss._made_hair(planner, spec, 4), ("m:grey", spec), "(935) their hair colour stays theirs for when they're younger")
-                self.assertEqual(ss._made_hair(planner, spec, 3), ("m:adult", spec), "and only an elder wears it")
+                self.assertEqual(ss._made_hair(planner, spec, 3), ("m:black", black), "and only an elder wears it")
 
     def test_hair_from_downloads_for_the_game(self):
-        """(28 Dec 2026) in their hair colour where it comes in it, or in one of its own while that's switched on; only at the ages it's made for."""
+        """(28 Dec 2026) in a custom hair colour chosen for them where it comes in it, else (2202) as it's shown, in one of its own while that's
+        switched on; only at the ages it's made for."""
         from studio import cc_check
         from studio import studio_server as ss
         own, other = "00000009-1111-2222-3333-444444444444", "0000000a-1111-2222-3333-444444444444"
@@ -625,8 +627,9 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             self.assertTrue(cc_check.CUSTOM_HAIR and ss.DOWNLOADS_HAIR_IN_GAME and ss.MADE_SHAPES_IN_GAME, "seen on the Legacy copy, 28 Dec 2026")
             for ask, stage, want in ((spec, 3, ("d:own", spec)), (dict(spec, style="d:brown"), 3, ("d:own", dict(spec, style="d:brown"))),
                                      (spec, 2, ("d:teen own", spec)), (spec, 1, (None, spec)), (spec, 4, (None, spec)),
-                                     (plain, 3, ("d:brown", plain)), (plain, 2, ("d:teen own", spec)),
-                                     (dict(plain, style="d:brown", hair="black"), 3, ("d:black", dict(plain, style="d:brown", hair="black")))):
+                                     (plain, 3, ("d:own", spec)), (plain, 2, ("d:teen own", spec)),
+                                     (dict(plain, style="d:brown", hair="black"), 3, ("d:brown", dict(plain, style="d:brown"))),
+                                     (dict(plain, style="d:other", hairg=own), 3, ("d:own", dict(spec, style="d:other"))), (dict(plain, style="d:other", hairg="gone"), 3, ("d:other", dict(plain, style="d:other", hairg=other)))):
                 with self.subTest(ask=ask, stage=stage):
                     self.assertEqual(ss._made_hair(planner, ask, stage), want)
             with mock.patch.object(cc_check, "CUSTOM_HAIR", False):   # (the part's own colour would be taken off again: it's never worn under one of the game's)
@@ -644,6 +647,25 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 got, _ = self.put(more={"style": "d:1", "hair": "brown"}, seen=seen, hair=worn)
             self.assertEqual((seen["kw"].get("hair_part"), seen["saved"][1], got.get("off")),
                              ("d:1", ("DOWNLOADS_HAIR_IN_GAME",), None) if on else (None, None, ["style"]))
+
+    def test_hair_in_a_colour_of_its_own_goes_in(self):
+        """(2201) Downloads hair in its own colour was dropped on a Sim with one of the game's hair colours and no other custom look. (2218) A custom
+        colour the style doesn't come in is said to be left out. (2214) and (then) the brows are named for the colour they'll really have."""
+        from studio import cc_check
+        from studio import studio_server as ss
+        blue, pink = "0000000a-1111-2222-3333-444444444444", "0000000b-1111-2222-3333-444444444444"
+        part = {"key": "d:1", "fam": "dl", "sex": "u", "ages": 0xFFFF, "colour": "brown", "name": "x", "tone": blue, "cc": True}
+        with mock.patch.object(ss, "photo_hair_db", lambda p: {"parts": [part], "by_key": {"d:1": part, "g:1": {"fam": "g", "cc": False}}}), mock.patch.object(cc_check, "CUSTOM_LOOKS", True):
+            for more, own, left in (({}, blue, None), ({"hairg": pink, "fmt": ss.PHOTO_FORMAT}, blue, ["hair colour"])):
+                with self.subTest(more=more):
+                    seen = {}
+                    got, _ = self.put(more={"style": "d:1", "hair": "brown", **more}, seen=seen, hair="d:1")
+                    self.assertEqual((seen["kw"].get("hair_part"), seen["kw"].get("own_hair"), got.get("off")), ("d:1", own, None))
+                    self.assertEqual(got.get("left"), left)
+            seen = {}
+            with mock.patch("studio.savedsim.pick_own_hair", lambda *a: None):   # (the game's own style, which doesn't come in pink)
+                got, _ = self.put(more={"style": "g:1", "hair": "brown", "hairg": pink, "fmt": ss.PHOTO_FORMAT}, seen=seen, hair="g:1")
+            self.assertEqual((seen["kw"].get("own_hair"), "hairg" in seen["spec"], got.get("left")), (None, False, ["hair colour"]))
 
     def test_made_hair_put_in_at_once(self):
         """(933) Hair made a moment ago wasn't in the list yet, so they went in wearing the style it was made from. (934) And in a colour the made
