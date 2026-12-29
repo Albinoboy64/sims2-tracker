@@ -22,7 +22,7 @@ Everything waiting here went out in 8.91 to 9.03 (29 Dec 2026).
 - Tried on one graphics card only (an RTX 4070) and on the processor. How little memory a card can have isn't known.
 - It can't be shared as a recipe: it's made from the player's photo, which never leaves their PC. A Sims2Pack works.
 - Photo matching has it already: made hair is in photo Sims' Hairstyle list, and Look again compares it like any from Downloads.
-- Looked at on ten faces it was tuned on and seven it had never seen (29 Dec, in the page's plain drawing, not the game yet): all seventeen look like their photos.
+- Looked at on nine faces it was tuned on and seven it had never seen (29 Dec, in the page's plain drawing, not the game yet): all sixteen look like their photos.
   Smaller faults: a lock swept over the forehead can be lost, a few wisps can hang loose under the ends, and hair with its top outside the photo comes out lower.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
