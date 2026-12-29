@@ -543,6 +543,8 @@
           eq(/can't copy the camera's moves/.test(q("#scMvChoose").textContent), helper, "why there's no camera to copy, for the helper only");
           q("#scMvUse").click(); await until(() => q("#scDialog").hidden && S8().scene.sims[0].motion, "used", 15000);
           eq(S8().scene.sims[0].motion.src, helper ? "helper" : "window", "how it was made, kept with it");
+          eq([["front", ["dim"]], ["front", ["blurred", "smiling or talking"]], ["front", ["blurred"]], ["front", []], ["angled", ["dim"]], ["side", ["smiling or talking"]]].map(([kind, why]) => K8().leftOut({kind, L: [1], q: {why}})),
+             [true, true, false, false, false, false], "(640, 658) which other photos are left out of the face");
           const r0 = S8().scene.sims[0], say = x => { const d = document.createElement("div"); d.innerHTML = K8().madeBy(x); return d.textContent; };   // (the made-up Sim has no 3D body, so no Moves tab)
           eq(say(r0), says, "and said under its name");
           eq(say({...r0, more: [{...r0.motion, src: helper ? "window" : "helper"}]}), helper ? "Movement 1: copied with the capture helper. Movement 2: copied in this window." : "Movement 1: copied in this window. Movement 2: copied with the capture helper.", "two made differently, each said");
@@ -627,7 +629,7 @@
         await choose();
         {   // (28 Dec 2026) the two ways say what each is best at, and there's no word of setting it up where it is
           await until(() => !q("#scMvHelpBox").hidden, "How to find them");
-          ok(/Usually the most accurate.*One person\. A minute or two\./.test(q("#scMvHowH").textContent) && /up to six people, and it can copy the camera's moves/.test(q("#scMvHowP").textContent), "what each way is best at");
+          ok(/Usually the most accurate.*A minute or two, longer for several people\./.test(q("#scMvHowH").textContent) && /^Quicker, and it can copy the camera's moves/.test(q("#scMvHowP").textContent), "what each way is best at");
           ok(q("#scMvHelpNone").hidden, "nothing about setting up a helper that's there");
           ok(Studio.help.some(p => p.id === q("#scMvHelpNone [data-studio-guide]").dataset.studioGuide), "and the words for a PC without it lead to a page of the guide");
         }
@@ -637,6 +639,16 @@
         stopped = "the graphics card ran out of memory";
         q('input[name="scMvHow"][value="page"]').click();
         const other = await words(); ok(/^Couldn't use the capture helper: the graphics card ran out of memory\. Try again/.test(other), "another reason passed on: " + other);
+        {   // (28 Dec 2026) the helper with two people: asked for as many as there are Sims, each given to one; a swap takes their places and hands along too
+          let sent = null; const was = window.api, him = k => ({who: null, frames: Array.from({length: 60}, (_, j) => { const p = at(0); return {w: p.w, img: p.img.map(([x, y]) => [x + (k ? 0.2 : -0.2), y]), root: [k, 3], ...(j % 2 ? {} : {hands: {l: k}})}; })});
+          window.api = (p, b) => p === "/api/studio/helper/start" ? (sent = b, Promise.resolve({job: "j2"})) : p.startsWith("/api/studio/helper/status") ? Promise.resolve({state: "done", progress: 100, what: "done", error: "", result: {fps: 30, still: true, people: [him(0), him(1)]}}) : was(p, b);
+          q('input[name="scMvHow"][value="helper"]').click(); ok(/^The clearest (\d people in view are|person in view is) followed/.test(q("#scMvFollow").textContent), q("#scMvFollow").textContent);
+          q("#scMvFind").click(); await until(() => q("#scMvBody").dataset.step === "2", "the helper's people", 15000);
+          eq([sent.most, sent.picks, qa("#scMvWho [data-mv-who]").length, /^2 people found/.test(q("#scMvWho").textContent)], [Math.min(6, S8().scene.sims.filter(s => s.kind !== "pet").length), undefined, 2, true], "both of them there");
+          q(".sc-swaprow").closest("details").open = true; q("#scSwap").click(); await sleep(50);
+          ok(/^Swapped 1 and 2/.test([...document.querySelectorAll("#toast .toast")].at(-1).textContent), "swapped");
+          window.api = was; q("#scMvBack").click(); await until(() => q("#scMvBody").dataset.step === "1", "back at the part");
+        }
         {   // (1152) Set start here past the part's end moves the part there, as long as it was; Set end here before its start the same
           const v = q("#scDialog video"), put = async (el, x) => { el.value = x; el.dispatchEvent(new Event("input", {bubbles: true})); await sleep(30); }, A = q("#scTrimA"), B = q("#scTrimB"), now = () => [A, B].map(x => Math.round(10 * x.value) / 10);
           const go = async t => { v.pause(); v.currentTime = t; await until(() => !v.seeking && Math.abs(v.currentTime - t) < 0.05, "the video there"); };
@@ -920,6 +932,15 @@
         L.sizes = [{kind: "home", width: 30, depth: 30}]; q('[data-lm-start="empty"]').click(); eq(L.worth, null, "no price from the lot before");
         ok(qa("#lmScale option").some(o => /1 tile a metre/.test(o.textContent)), "one tile, not 1 tiles");
       });
+    });
+    await check("(637) a hairstyle's numbers packed and read back, and which drawing of a style they belong to", async () => {
+      const S = StudioScene, a = Float32Array.from({length: 768}, (_, k) => Math.sin(k) / 20), b = a.map((x, k) => k % 7 ? x : -x), size = v => Math.hypot(...v), like = (x, y) => x.reduce((t, v, k) => t + v * y[k], 0) / size(x) / size(y);
+      const got = S.hairUnpack(S.hairPack([a, b]));
+      ok(got.length === 2 && like([...a], got[0]) > 0.9995 && like([...b], got[1]) > 0.9995 && Math.abs(size(got[0]) - 1) < 1e-6, "as near as makes no difference");
+      const ship = await (await fetch("/studio/hair_looks.json")).json(), one = S.hairUnpack(Object.values(ship.looks)[0]);
+      eq([one.length, one[0].length], [2, 768], "the ones that come with Studio");
+      ok(ship.looks["Adult|f|afhairlong_brown"] || Object.keys(ship.looks).some(k => k.startsWith("Adult|f|")), "a woman's among them");
+      S.photoHairNeeds = {model: false, on: true, model_mb: 107}; ok(/Get the model/.test(S.hairModelHtml()), "without the model, how to get it"); S.photoHairNeeds = {model: true, on: true}; eq(S.hairModelHtml(), "", "with it, nothing"); S.photoHairNeeds = null;
     });
     await check("Studio: an MP4's pictures come out of mp4box byte for byte", async () => {
       await StudioScene.kit.veLoad();

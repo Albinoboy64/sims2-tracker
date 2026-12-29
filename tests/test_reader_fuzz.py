@@ -16,6 +16,7 @@ import sims2data
 import test_health
 import test_map
 import test_moredata
+from test_objecterrors import OBJECT_ERROR
 import test_tidy
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
@@ -106,7 +107,7 @@ class ReaderFuzz(unittest.TestCase):
                  "Sims2Exception 2026.12.11 22.40.03.txt": ts.crash_text(mem=3912448, hood="Pleasantview", lot="Goth").encode(),
                  "program.exe": ts.pe_header(0x0122),
                  "0b5fd9e1-6d36-4c2b-9a7c-1f2e3d4c5b6a.dmp": ts.make_dump(),
-                 "ObjectError_N001_t3.txt": ts.OBJECT_ERROR.encode()}
+                 "ObjectError_N001_t3.txt": OBJECT_ERROR.encode()}
         self.run_.logs(files, CASES)
         self.done("logs")
 

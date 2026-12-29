@@ -25,35 +25,31 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 18 | **More furniture from sizes:** shelves, counters, beds and wardrobes. Tables, desks, chairs, sofas and bookcases are done | Work and game tests |
+| 18 | **More furniture from sizes:** shelves, counters and beds aren't built. Tables, desks, chairs, sofas, bookcases, wardrobes and chests of drawers are done | Work on the rest |
 | 24 | **Poses and dances the game itself can play** | You: it needs game code, which your safety rules forbid |
 
 ## 4. Not built: photo Sims
 
 | No. | What | Needs |
 |---|---|---|
-| 25 | **Hair in a custom colour from Downloads on photo Sims.** Built and switched off; they go in as the game's nearest. Hair colours made in Studio are done | Hair in a custom colour to test with, then a game test |
 | 26 | **A fit or fat body kept in the game.** Built and tried on 22 December: the game ignores it in a saved Sim, and Create-a-Sim's own buttons set it | Nothing known to try next. Lowest priority (25 December) |
 | 27 | **Glasses and jewellery from Downloads.** The game's own go in, since 8.73; jewellery with everyday clothes only | Custom content to test with |
 | 28 | **Earrings, eyeshadow and blush read from the photo** | Labelled test photos |
 | 29 | **Body shape suggested from a full-length photo** | Test photos |
-| 30 | **A better hairstyle match**, mainly for buns, braids and short men's styles | A new method |
 
 ## 5. Not built: Scene, dances and videos
 
 | No. | What | Needs |
 |---|---|---|
 | 40 | **Sprinklers that spray on a lot.** Lamps, TVs, computers and fires are done | Research: they're particle effects. Lowest priority (25 December) |
-| 42 | **Quick sits under 1.2 seconds, and dancers crossing over**, when copying a video | Test clips and work |
+| 42 | **Dancers crossing over**, when copying a video | Test clips and work |
 
 ## 6. Not built: the tracker
 
 | No. | What | Needs |
 |---|---|---|
-| 45 | **Explaining the game's object error logs.** Only the first lines are shown | A real log |
 | 46 | **Setting graphics memory or the 4 GB fix for you** | You chose plain instructions instead |
 | 47 | **Installing corruption fixes and the lot cleaner** | You: left out on 3 December |
-| 48 | **Naming Story Progression and Visit Other Sims** in the Downloads check | The mods' files, from their authors |
 | 49 | **Importing SimPE's Sims file and Pleasant Sims' extended sheet** | A sample file of each |
 
 ## 7. Safety and upkeep, waiting for your decision
@@ -70,8 +66,6 @@ could be started now).
 
 Each is on. They only need watching once, next time you play or test.
 
-- A made hairstyle and a made skin tone through a real birthday (changing a Sim's age with the cheat works), and a baby born with a made tone.
-- Age lines on an elder, and made hats other than the crown.
 - A Sims2Pack of something you've made, installed with the Clean Installer.
 
 There are also about 30 small faults that can't harm a save, listed in PARKED.md under Small tidy-ups.

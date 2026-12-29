@@ -472,7 +472,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
                 if len(cache) > 4000:
                     cache.clear(); cache["idx"] = planner.install.idx
                 cache[(key, box, bool(head), age, sex, turn, mid)] = got
-            out.append([key, name, file, got, (photo_hair_db(planner)["by_key"].get(key) or {}).get("colour", "")])   # (Phase 2: its colour by hairtone)
+            out.append([key, name, file, got, (photo_hair_db(planner)["by_key"].get(key) or {}).get("colour", ""), hair_stamp(planner, planner.install.idx["gzps"][key][1])])   # (Phase 2: its colour by hairtone; 637: its file's size and time)
     return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
 
 

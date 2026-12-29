@@ -565,7 +565,11 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
             for style, want in ((red, True), (made(2, red), True), (made(3, game, "shape"), False), (made(8, "1c050000:00000003"), False), (made(9, game, "hairstyles"), False),
                                 (game, False), ("", False), (None, False), ("1c050000:0000000f", False)):
                 with self.subTest(colour_only=style):
-                    self.assertIs(ss._new_colour(Made(), style), want, "only a new colour goes in: a new shape on a photo Sim hasn't been seen there")
+                    self.assertIs(ss._new_colour(Made(), style), want, "a new colour, not a new shape")
+            theirs = {"1c050000:0000000f": {"cc": True}, "g:cc": {"cc": True}, game: {"cc": False}}
+            with mock.patch.object(ss, "photo_hair_db", lambda p: {"by_key": theirs}):   # (28 Dec 2026) which switch each goes in by
+                self.assertEqual([ss._hair_switch(None, Made(), k) for k in (red, "1c050000:00000003", "1c050000:00000008", "1c050000:0000000f", "g:cc", game, "gone", "")],
+                                 ["MADE_HAIR_IN_GAME", *["MADE_SHAPES_IN_GAME"] * 2, *["DOWNLOADS_HAIR_IN_GAME"] * 2, "", "", ""])
             self.assertEqual([ss._hair_kind(Made(), "1c050000:%08x" % n) for n in (1, 2, 3, 8, 4, 15)], ["hair", "hair", "shape", "shape", "", ""],
                              "(915) the last two aren't Studio's: Body Shop's go in the same group")
             loop = made(6, "1c050000:00000007")
@@ -579,7 +583,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         for wears, off in (("g:1", ["made_style"]), ("g:2", ["style"])):
             seen = {}
             with mock.patch.object(ss, "_style_made_from", lambda made, style: "g:1" if style == "1c050000:00000001" else style), \
-                    mock.patch.object(ss, "photo_hair_db", lambda p: {"by_key": {}}), mock.patch.object(ss, "_new_colour", lambda made, style: False):
+                    mock.patch.object(ss, "photo_hair_db", lambda p: {"by_key": {}}), mock.patch.object(ss, "_hair_switch", lambda planner, made, style: ""):
                 got, _ = self.put(more={"style": "1c050000:00000001"}, seen=seen, hair=wears, hairs=db)
             self.assertEqual((seen["spec"]["style"], got["off"]), ("g:1", off))
 
@@ -605,6 +609,42 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 self.assertEqual(ss._made_hair(planner, spec, 4), ("m:grey", spec), "(935) their hair colour stays theirs for when they're younger")
                 self.assertEqual(ss._made_hair(planner, spec, 3), ("m:adult", spec), "and only an elder wears it")
 
+    def test_hair_from_downloads_for_the_game(self):
+        """(28 Dec 2026) in their hair colour where it comes in it, or in one of its own while that's switched on; only at the ages it's made for."""
+        from studio import cc_check
+        from studio import studio_server as ss
+        own, other = "00000009-1111-2222-3333-444444444444", "0000000a-1111-2222-3333-444444444444"
+        game = {c: "0000000%d-0000-0000-0000-000000000000" % n for n, c in enumerate(("black", "brown"), 1)}
+        part = lambda key, tone="", **k: {"key": key, "fam": "dl", "sex": "f", "ages": 8, "colour": "brown", "name": key, "tone": tone, "cc": True, **k}   # noqa: E731
+        parts = [part("d:brown", game["brown"]), part("d:black", game["black"], colour="black"), part("d:own", own), part("d:other", other), part("d:teen own", own, ages=4)]
+        db = {"parts": parts, "by_key": {p["key"]: p for p in parts}}
+        planner = type("P", (), {"_hair_db": lambda self: {"by_key": {"d:brown": {}}}})()
+        spec = {"style": "d:own", "sex": "f", "hair": "brown", "hairg": own}
+        plain = {"style": "d:own", "sex": "f", "hair": "brown"}
+        with mock.patch.object(ss, "photo_hair_db", lambda p: db):
+            self.assertTrue(cc_check.CUSTOM_HAIR and ss.DOWNLOADS_HAIR_IN_GAME and ss.MADE_SHAPES_IN_GAME, "seen on the Legacy copy, 28 Dec 2026")
+            for ask, stage, want in ((spec, 3, ("d:own", spec)), (dict(spec, style="d:brown"), 3, ("d:own", dict(spec, style="d:brown"))),
+                                     (spec, 2, ("d:teen own", spec)), (spec, 1, (None, spec)), (spec, 4, (None, spec)),
+                                     (plain, 3, ("d:brown", plain)), (plain, 2, ("d:teen own", spec)),
+                                     (dict(plain, style="d:brown", hair="black"), 3, ("d:black", dict(plain, style="d:brown", hair="black")))):
+                with self.subTest(ask=ask, stage=stage):
+                    self.assertEqual(ss._made_hair(planner, ask, stage), want)
+            with mock.patch.object(cc_check, "CUSTOM_HAIR", False):   # (the part's own colour would be taken off again: it's never worn under one of the game's)
+                self.assertEqual(ss._made_hair(planner, spec, 3), ("d:brown", plain))
+                self.assertEqual(ss._made_hair(planner, spec, 2), (None, spec))
+
+    def test_hair_from_downloads_is_put_on_them(self):
+        """(28 Dec 2026) and its switch is kept with the file, so Put it back asks it too."""
+        from studio import studio_server as ss
+        part = {"key": "d:1", "fam": "dl", "sex": "u", "ages": 0xFFFF, "colour": "brown", "name": "x", "tone": "", "cc": True}
+        for on, worn in ((True, "d:1"), (False, "g:1")):
+            seen = {}
+            with mock.patch.object(ss, "photo_hair_db", lambda p: {"parts": [part], "by_key": {"d:1": part, "g:1": {"fam": "g", "cc": False}}}), \
+                    mock.patch.object(ss, "DOWNLOADS_HAIR_IN_GAME", on):
+                got, _ = self.put(more={"style": "d:1", "hair": "brown"}, seen=seen, hair=worn)
+            self.assertEqual((seen["kw"].get("hair_part"), seen["saved"][1], got.get("off")),
+                             ("d:1", ("DOWNLOADS_HAIR_IN_GAME",), None) if on else (None, None, ["style"]))
+
     def test_made_hair_put_in_at_once(self):
         """(933) Hair made a moment ago wasn't in the list yet, so they went in wearing the style it was made from. (934) And in a colour the made
         hair isn't listed under, the game took it off again."""
@@ -614,7 +654,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         seen = {}
         def db(planner):
             return {"parts": [part], "by_key": {part["key"]: part}} if seen["ready"] else {"parts": [], "by_key": {}}
-        with mock.patch.object(ss, "photo_hair_db", db), mock.patch.object(ss, "_new_colour", lambda made, s: True), \
+        with mock.patch.object(ss, "photo_hair_db", db), mock.patch.object(ss, "_hair_switch", lambda planner, made, s: "MADE_HAIR_IN_GAME"), \
                 mock.patch.object(ss, "_style_made_from", lambda made, s: s):
             got, _ = self.put(more=style, seen=seen, hair=part["key"])
         self.assertEqual((seen["kw"]["hair_part"], seen["spec"]["hair"]), (part["key"], "blond"))

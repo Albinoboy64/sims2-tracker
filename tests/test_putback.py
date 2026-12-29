@@ -160,7 +160,7 @@ class PutBack(unittest.TestCase):
     def test_a_switch_turned_off_again_keeps_it_out(self):
         """(plan 308) what a thing was made with is in its record, so Put it back asks that switch as well as its kind's."""
         rows = ((["clothes"], ("SHAPES_IN_GAME",), "SHAPES_IN_GAME"), (["table"], ("FURNITURE_SIZES_IN_GAME",), "FURNITURE_SIZES_IN_GAME"),
-                (["hairstyle"], ("HAIRSTYLE_AGES_IN_GAME",), "HAIRSTYLE_AGES_IN_GAME"), (["makeup"], ("AGE_LINES_IN_GAME",), "AGE_LINES_IN_GAME"))
+                (["hairstyle"], ("HAIRSTYLE_AGES_IN_GAME",), "HAIRSTYLE_AGES_IN_GAME"), (["table"], ss._sizes_uses("wardrobe"), "MOVING_FURNITURE_IN_GAME"), (["makeup"], ("AGE_LINES_IN_GAME",), "AGE_LINES_IN_GAME"))
         for (kind,), uses, switch in rows:
             rec = {"kind": kind, "what": "the table “x”" if kind == "table" else "the thing", "uses": list(uses)}
             with mock.patch.object(ss, switch, True):

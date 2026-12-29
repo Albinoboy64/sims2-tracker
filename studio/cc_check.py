@@ -1188,8 +1188,7 @@ def read_mesh(r, ver):
     shape = hull(r, "The mesh's bounding shape")
     if r.count(MAX_BONES, "bone shapes") != len(joints):
         raise Bad("The mesh doesn't have one shape for each of its bones.")
-    for _ in joints:
-        hull(r, "A bone's shape in the mesh")
+    bone_shapes = [hull(r, "A bone's shape in the mesh") for _ in joints]
     tris = sum(len(g["faces"]) // 3 for g in groups)
     if tris > MAX_TRIANGLES:
         raise Bad(f"The mesh has {tris:,} triangles; the tracker makes {MAX_TRIANGLES:,} at most.")
@@ -1200,7 +1199,7 @@ def read_mesh(r, ver):
     for q in joints:
         if not 0.98 < q[0] ** 2 + q[1] ** 2 + q[2] ** 2 + q[3] ** 2 < 1.02:
             raise Bad("A bone's turn in the mesh isn't a proper rotation.")
-    return {"groups": groups, "joints": len(joints), "morphs": morphs, "triangles": tris, "shape": shape}
+    return {"groups": groups, "joints": len(joints), "morphs": morphs, "triangles": tris, "shape": shape, "bones_at": joints, "bone_shapes": bone_shapes}
 
 
 def hull(r, what):
@@ -1946,9 +1945,9 @@ MADE_DIR = "Sims 2 Tracker made"
 # only the two kinds above get through. On, a custom layer must name its group, and that very texture (type, group and
 # both IDs) must be in Downloads. Each is counted in what the Sim needs from Downloads. On since 8.44, after the Legacy copy's
 # sitting on 22 Dec 2026 (into_the_game._custom_looks). CUSTOM_HAIR is the same for a custom hair colour (its own hairtone), with hair from Downloads in it; elders
-# stay grey. Its own switch: there's no hair in a colour of its own on this PC to try it with.
+# stay grey. Its own switch, on since the Legacy copy's sitting on 28 Dec 2026 (caramel hair from Downloads, moved in, saved and loaded).
 CUSTOM_LOOKS = True
-CUSTOM_HAIR = False
+CUSTOM_HAIR = True
 CUSTOM_LAYER = re.compile(r"##0x(?!ffffffff!)[0-9a-f]{8}![!#-;=?-{}~]{1,120}")   # (printable, no spaces, quotes, < > or |)
 
 

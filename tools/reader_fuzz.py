@@ -17,7 +17,7 @@ The readers, and what each may raise (what its callers catch):
 - backups: savebackup.read_backup (ValueError, zipfile.BadZipFile), hoodversions.extract_backup (the same);
 - the Live link's files: live.read, bridge.read_live, read_sessions, read_events, read_notes (nothing);
 - the game's logs and program file (game stability): stability.read_config_log, graphics_memory, read_crash,
-  read_dump, object_errors and large_address_aware (nothing).
+  read_dump and large_address_aware, and objecterrors.explain (nothing).
 - (end plan 1.1) Studio's files: the video editor's saved plans and clip scenes (videoedit.Edits._read, list and
   scene: EditError), its pictures and clips (add_picture, media_out's end: EditError), paint.png_read (PaintError),
   video.keep (VideoError), gamemusic.check_song (SongError) and the own-sound sniffers (sound.OWN_TYPES: nothing);
@@ -287,9 +287,10 @@ def check_logs(user_dir, exe=None):
         r = timed("stability.read_crash", lambda: stability.read_crash(p))
         if r is not None and not isinstance(r, dict):
             raise Finding(f"stability.read_crash gave {r!r}")
-    got = timed("stability.object_errors", lambda: stability.object_errors(user_dir))
-    if not isinstance(got, list) or any(not isinstance(o.get("lines"), list) for o in got):
-        raise Finding(f"stability.object_errors gave {got!r}")
+    import objecterrors
+    got = timed("objecterrors.explain", lambda: objecterrors.explain(user_dir, 0, {}, user_dir))
+    if not isinstance(got, list) or any(not isinstance(o.get("lines"), list) or not o.get("verdict") for o in got):
+        raise Finding(f"objecterrors.explain gave {got!r}")
     for n in sorted(os.listdir(logs_dir)) if os.path.isdir(logs_dir := os.path.join(user_dir, "Logs")) else ():
         if n.lower().endswith(".dmp"):
             r = timed("stability.read_dump", lambda: stability.read_dump(os.path.join(logs_dir, n)))

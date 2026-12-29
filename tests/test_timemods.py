@@ -105,6 +105,29 @@ class KnownMods(TempCase):
         self.assertEqual([e["name"] for e in known if e.get("time_mod")], ["TimeSync by LD"])
         self.assertTrue(any(e.get("timesync") for e in known) and not any(e.get("job") == "community time" for e in known))
 
+    def test_story_progression_and_visit_other_sims(self):
+        """(outstanding 48) Made-up packages with the real mods' object IDs: known whatever the files are called."""
+        dl = os.path.join(self.tmp, "Downloads")
+        put = lambda name, *res: package(os.path.join(dl, name), list(res))
+        put("one.package", (T["OBJD"], 0xFFFFFFFF, 0x41A7, objd("Controller - Jobs", 0xE535A5B6), False))
+        put("two.package", (T["BHAV"], 0x7F00B9E6, 0x2004, bhav("Enabled?"), False))
+        put("three.package", (T["BHAV"], VEHICLE, 0x205A, bhav("Functional - Main - Ownable"), False),
+            (T["BHAV"], VEHICLE, 0x230D, bhav("Visit Sim - Get Address To Visit"), False),
+            (T["OBJD"], 0x7F594DBA, 0x41A7, objd("Token - Visitors Wealth", 0x0055FD72), False))
+        rep = self.scan()
+        self.assertEqual({e["id"]: e["files"] for e in rep["known"]},
+                         {"ld_story": ["one.package"], "ld_story_common": ["two.package"], "cjh_visit": ["three.package"]})
+        said = [f["detail"] for f in rep["findings"] if f["kind"] == "known_mod"]
+        self.assertTrue(any(d.startswith("Visit Other Sims by CJH: ") for d in said) and any(d.startswith("Story Progression by LazyDuchess: ") for d in said), said)
+        [part] = [f for f in rep["findings"] if f["kind"] == "known_part"]   # TimeSync is missing, its own shared files aren't
+        self.assertIn("usually comes with TimeSync by LD, which isn't in Downloads", part["detail"])
+        os.remove(os.path.join(dl, "two.package"))
+        self.assertTrue(any("Story Progression's shared files and TimeSync by LD, which aren't" in f["detail"] for f in self.scan()["findings"]))
+        os.remove(os.path.join(dl, "one.package"))
+        put("two.package", (T["BHAV"], 0x7F00B9E6, 0x2004, bhav("Enabled?"), False))
+        [part] = [f for f in self.scan()["findings"] if f["kind"] == "known_part"]
+        self.assertIn("Story Progression's shared files are here, but not Story Progression by LazyDuchess itself, so they do nothing.", part["detail"])
+
     def test_nothing_known_means_nothing_new(self):
         package(os.path.join(self.tmp, "Downloads", "hair.package"), [(T["BHAV"], VEHICLE, 0x203B, bhav("Functional - Main"), False)])
         rep = self.scan()

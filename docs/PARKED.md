@@ -12,6 +12,18 @@ Everything before these went out in 8.91 to 9.00 (28 Dec 2026).
 - Lot maker: doors shut behind Sims in the game. They opened for the first Sim through and stayed open. Make the lot again to cure one that's already in your lot bin or neighbourhood.
 - Studio's Scene: a sunken hot tub on sloping ground no longer shows a hole round its deck.
 
+- Photo Sims: hair from Downloads goes into the game with them, in its own colour too, and so does a new shape of hair you made.
+- Make for the game: wardrobes whose doors open and chests of drawers, to your own sizes.
+- Copying a video: a quick sit (0.8 seconds or longer; it was 1.2) is copied as sitting, not half standing.
+- Photo Sims: children's and teens' photos give faces that suit their age, without the small eyes and heavy noses they had.
+- Photo Sims: a second face-on photo that's dim or smiling is no longer used for the face, as it made the likeness worse. Its card says so.
+- Photo Sims: closer hairstyles, mostly for buns, braids and men's short hair. It needs the picture-matching model Find online uses (107 MB, fetched once on its button).
+- Make for the game: the writing in a picture of your own can be turned into Simlish. Signs, screens and plain lettering come out best.
+- Copying a video with the capture helper takes about half as long, follows up to six people at once and manages dark videos better.
+- Copying a video with the capture helper: when the camera turns to follow someone, the Sim still faces the way they did.
+- Game stability explains the game's object error logs: what went wrong, who it happened to, and which file in Downloads may be behind it.
+- Downloads check: Story Progression by LazyDuchess and Visit Other Sims by CJH are recognised by their contents, whatever the files are called.
+
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
 A new copy put in the game's own folder is refused, and says so, but the launcher has already made an empty `data` folder beside it by then. Harmless
@@ -22,9 +34,6 @@ and not mended: the launcher only changes when it has to.
 A chosen bottom, a made hair colour and accents in made items' names are on since the release after 8.66 (owner, 25 Dec; tested on the Legacy
 copy, below). Still to do:
 
-- **A made shape of hair on a photo Sim** wasn't looked at in the game, so `_new_colour` in `studio/server_parts/into_the_game.py` lets only new
-  colours through: with a new shape they wear the style it was made from, and the window says so. The same for hair from Downloads that only
-  photo Sims' list knows.
 - **One outfit a photo Sim** (1096): what's chosen goes in under its own kind of wear, and the game picks the rest. Choosing one for each kind isn't built. Only full outfits of the
   other kinds were tried on the Legacy copy (26 Dec 2026), as the game has no tops for them; a top and bottom from Downloads go in the same way, untried there.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
@@ -42,6 +51,10 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 ## Left from the plan's stage 9 (24 Dec 2026)
 
 - **Pictures in the Things list:** stairs built step by step show one of their parts.
+
+## A wardrobe and a chest of drawers from sizes, on since the Legacy sitting of 28 Dec 2026
+
+- **What the sitting saw** is in `studio/README.md` under "Furniture that opens". Not tried: a child using one, and Undo with one standing on a lot. Not made: clothes inside, or more than one drawer opening (always the second row, where the game puts a hand).
 
 ## Eyeshadow squares and one outfit in two colours on the Legacy copy, 28 Dec 2026 (after 8.94)
 
@@ -218,8 +231,8 @@ paintings, furniture, roofs, fences, ground paints: nothing on a photo to match.
   hair, custom tone) loaded; on a Sim with brown hair and tone 2 both stayed. So `overlay_layer` now picks the one for the Sim's own
   hair and tone, and Put in the game leaves off (and names) any that isn't theirs. With every file taken out of Downloads, the
   saved Sim loaded with a dark skin, brown eyes and no make-up, and no message.
-- **Custom hair colours** (`cc_check.CUSTOM_HAIR`): built and off: there's no hair in a colour of its own (its own hairtone) on this
-  PC to try it with.
+- **Custom hair colours** (`cc_check.CUSTOM_HAIR`): on since the Legacy sitting of 28 Dec 2026, with three hairstyles from Downloads in colours of
+  their own (caramel, blue and silver): the Sim Bin, moved in, saved and loaded.
 
 ## The end-of-work plan (owner, 12-13 Dec 2026; started after 7.86)
 
@@ -725,14 +738,11 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   choice) a copied head turns at 106 degrees a second against the game's 154. The rest comes from the matched game
   moves, which keep their own timing; speeding those up would play the game's moves faster than the game does, so
   it's left.
-- **Quick sits under 1.2 s** (README Known issues): no clip to measure a change on. The CDC chair-stand clip's sits
-  all last 27-32 frames (1.8-2.1 s, all copied seated); the only shorter seated run on the clips at hand is Hiplet's
-  misread (8 frames at 32.2 s, a dancer on her toes seen from behind). The hips' drop doesn't tell them apart (hip
-  height over leg length: Hiplet's misread 0.72, the real sits 0.80-0.89), so the 18-frame rule stays.
+- **Quick sits** (650): from 0.8 s since 28 Dec 2026, on made-up bodies. A real clip of one would settle it; shorter still reads dancers as sitting.
 - **Part 3A items not reached in plan A's turn** (each needs a full Vroom Vroom remake, a new song or new clips):
-  quick sits under 1.2 s (README Known issues), game moves stretched to land on the beat, dancers crossing in a
+  game moves stretched to land on the beat, dancers crossing in a
   shot, the people search's 1 in 6, the dark shot at 1:48, Sims drawn 3% short, the held-out song, and 1.02's
-  facing carry on a full remake (quick sits and peak speeds: above). Copy from video's hard cases (a limb pointing at the camera, people half out of
+  facing carry on a full remake (peak speeds: above). Copy from video's hard cases (a limb pointing at the camera, people half out of
   the picture, fast spins, walking away) need clips: a close-up dancer filmed from behind wasn't found on
   Wikimedia Commons in a first search.
 - **Tried, not adopted: the closest match for questions left unanswered** (music videos). A button gave each
@@ -789,8 +799,8 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   faces with small moles labelled would be needed; none was found to download. Into the game also waits for the owner's
   face overlay test on the Legacy copy (phase 1).
 - **Photos from other angles, still to try:** an extra face-on photo that is smiling or dim didn't help on real
-  photos (FEI, STAGE_LEDGER), while turned ones did. Such photos now get a note on their card; making them count for
-  less was built and never measured, and was taken out in 8.89 (E40; last in commit dc1a509).
+  photos (FEI, STAGE_LEDGER), while turned ones did. Since 28 Dec 2026 such a photo is left out of the face (`leftOut`), and
+  its card says so. Making them count for less was taken out in 8.89 (E40; last in commit dc1a509).
 - **Light colour from the photo (13 Dec 2026):** taking the light's colour from the skin's shine was measured on 367
   Monk photos and left off: it made well-lit photos less steady (STAGE_LEDGER; taken out in 8.89, E40). A warm-lit light face can still read
   a tone too dark. Since Phase 4b (15 Dec 2026) the best-lit of several photos leads the colours, and a clicked white
@@ -1106,14 +1116,12 @@ The design is in `docs/STABILITY_PROPOSAL.md` (mock-ups in `docs/stability-propo
 source is `stability-research.md` in the plan chat's shared notes folder.
 Object error logs, the Legacy Collection's crash dumps and memory in use while playing were built on 12 Dec 2026
 (not released yet; their What's new lines are above).
-- Object error logs: explain them once a real one has been seen (only their first lines are shown now).
+- Object error logs are explained since 28 Dec 2026 (`objecterrors.py`, from 11 real logs players had posted). Not done: naming the file a Lua
+  script came from, as the Downloads check doesn't read scripts (every player's Downloads would be read again once), and a custom object's own
+  steps, which are only matched by the object's name. No log from this PC has been seen: all 11 are from other players' 2008 discs.
 
 ## Parked by the owner
 
-- **Story Progression (LazyDuchess) and Visit Other Sims (Chris Hatch) by their contents** (parked 12 Dec 2026: the
-  owner has neither). Story Progression is only shared on LazyDuchess' Discord, and Visit Other Sims' home
-  (BackAlleySims) has gone, leaving only other people's uploads, which the download rule doesn't allow. With either
-  one's files, reading them once adds them to `knownmods.py` like Sim Shadow Fix.
 - **Import more spreadsheet kinds** (from the 7.56 audit; parked 12 Dec 2026: the owner uses neither): SimPE's
   exported Sims file and Pleasant Sims' Extended sheet. Each would need a sample file to test with.
 - **I-GF4: corruption fixes and the lot cleaner** (left out on 3 December 2026). If wanted later: install a file the

@@ -584,17 +584,21 @@ def pick_hair(planner, style, premade_key, sex, stage, colour, seed=1):
     return fits[0]["key"] if fits else None
 
 
+def part_tone(planner, key):
+    """A hair part's hairtone as the 3D index read it, in small letters ("" when it wasn't read)."""
+    v = (planner.install.idx.get("gzps") or {}).get(key) or ()
+    return str(v[8] if len(v) > 8 and v[8] else "").lower()
+
+
 def pick_own_hair(planner, style, sex, stage, family):
     """(8.44) The hair part (key) in a custom hair colour (its hairtone's GUID) for this age and sex, of the photo Sim's
     style if it comes in that colour, or None. Never for elders: the game keeps theirs grey (r82)."""
     if not family or stage == 4:
         return None
-    db, idx = planner._hair_db(), planner.install.idx.get("gzps") or {}
-    bit = face3d.AGE_BITS[stage]
-    tone = lambda p: str((idx.get(p["key"]) or [""] * 9)[8] if len(idx.get(p["key"]) or ()) > 8 else "").lower()   # noqa: E731
+    db, bit = planner._hair_db(), face3d.AGE_BITS[stage]
     p = db["by_key"].get(style or "")
     same = sorted((q for q in db["parts"] if p and q["group"] == p["group"] and q["ages"] & bit and q["sex"] in (sex, "u")
-                   and tone(q) == family), key=lambda q: (q["clone"], q["name"]))
+                   and part_tone(planner, q["key"]) == family), key=lambda q: (q["clone"], q["name"]))
     return same[0]["key"] if same else None
 
 
@@ -747,9 +751,14 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         raise Cannot("a premade's list of parts isn't laid out as the tracker expects")
     own_colour = own_hair
     own_hair = next(("%08x:%08x" % r[1:3] for k, r in wear if k == K_HAIR), None)
-    hair = pick_own_hair(planner, spec.get("style"), sex, stage, own_colour)
-    if not hair:   # (hair_part, 657: a hairstyle made in Studio, which pick_hair's list doesn't have; studio_server._made_hair)
-        own_colour, hair = None, hair_part or pick_hair(planner, spec.get("style"), own_hair, sex, stage, colour)
+    if hair_part:   # (657: a hairstyle made in Studio or from Downloads, which pick_hair's list doesn't have; studio_server._made_hair)
+        tone_of = part_tone(planner, hair_part)
+        own_colour = own_colour if tone_of == str(own_colour or "").lower() else None
+        if not own_colour and tone_of.strip("0-") and not re.fullmatch(r"0000000[1-5]-0000-0000-0000-000000000000", tone_of):
+            hair_part = None   # (in a colour of its own the Sim won't have: the game would take it off again)
+    hair = hair_part or pick_own_hair(planner, spec.get("style"), sex, stage, own_colour)
+    if not hair:
+        own_colour, hair = None, pick_hair(planner, spec.get("style"), own_hair, sex, stage, colour)
     if hair is None:
         raise Cannot("the game has no hairstyle for this age in that colour")
     clothes = pick_clothes(planner, spec.get("outfit"), sex, stage, spec.get("bottom"))

@@ -7,6 +7,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import shutil
 import tempfile
 import types
@@ -153,10 +154,10 @@ class Studio(unittest.TestCase):
         """942, through what the window asks when it opens."""
         made = mock.Mock(manifest=lambda: {"made": []})
         with mock.patch.object(ss, "_ingame_place", lambda h, sc, hood: ("game", "install", made)), mock.patch.object(ss, "_hair_kind", lambda made, style: "made"), \
-                mock.patch.object(ss, "_hair_ages", lambda h, made, style: ["Teen"]):
+                mock.patch.object(ss, "_hair_ages", lambda h, made, style: ["Teen"]), mock.patch.object(ss, "_hair_grey", lambda h, made, style, sex: False):
             self.assertEqual(ss.photo_sims_in_game(None, None, "x", "m:1").get("hair_ages"), ["Teen"])
             self.assertNotIn("hair_ages", ss.photo_sims_in_game(None, None, "x"))
-            for kind, grey, want in (("hair", True, True), ("hair", False, None), ("shape", True, None)):   # (935)
+            for kind, grey, want in (("hair", True, True), ("hair", False, None), ("shape", True, True), ("", True, None)):   # (935)
                 with mock.patch.object(ss, "_hair_kind", lambda made, style: kind), mock.patch.object(ss, "_hair_grey", lambda h, made, style, sex: grey):
                     self.assertEqual(ss.photo_sims_in_game(None, None, "x", "m:1").get("hair_grey"), want)
 
@@ -227,6 +228,15 @@ class Pieces(unittest.TestCase):
                         self.assertIn("_POOLS.add(%s)" % ast.unparse(line.targets[0]), " ".join(ast.unparse(x) for x in body[i + 1:i + 2]),
                                       f"{os.path.basename(path)}:{line.lineno}")
         self.assertEqual(found, said, "each is started on a line of its own, as x = ...ProcessPoolExecutor(...)")
+
+    def test_every_model_a_page_asks_for_is_served(self):
+        """(28 Dec 2026) Two changes merged without a clash left the Simlish tool asking for its model where nothing is served any more."""
+        asked = set()
+        for path in glob.glob(os.path.join(ss.WEB, "**", "*.js"), recursive=True):
+            with open(path, encoding="utf-8") as f:
+                asked.update((os.path.basename(path), *m) for m in re.findall(r"/studio/([a-z]+)/([\w.-]+\.(?:onnx|task|tflite|mjs|wasm|js))\b", f.read()))
+        self.assertGreater(len(asked), 10)
+        self.assertEqual([a for a in sorted(asked) if a[1] != "lib" or a[2] not in ss.MP_FILES], [])
 
 
 if __name__ == "__main__":

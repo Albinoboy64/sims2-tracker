@@ -52,7 +52,8 @@ def clickable(package):
     """(8.47) Whether a made table, decor or piece of furniture has the shape the game finds things under the pointer by: those made before
     8.47 have none, so they can be placed but never clicked on, moved or sold."""
     try:
-        return all(cc_check.read_rcol(package.data(e), e[0])["block"]["shape"] for e in package.of_type(cc_check.T["GMDC"]))
+        blocks = [cc_check.read_rcol(package.data(e), e[0])["block"] for e in package.of_type(cc_check.T["GMDC"])]
+        return all(b["shape"] or any(b["bone_shapes"]) for b in blocks)   # (one with parts that move has its bones' own)
     except (cc_check.Bad, ValueError):
         return False
 

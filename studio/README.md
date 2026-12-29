@@ -23,6 +23,43 @@ Create parts) fill the window.
   - **The page** (`scene/do_with.js`): uses what's there, then the lot's, then adds a piece; a table is put under a meal where the chair has none. All in one step of Undo. On furniture's list has the same pieces to add,
     and Hold has **See them move**. A piece like that is for using, so it isn't offered under Sit down on and a Sim dropped on it doesn't sit.
   - Things stay as they are while the Sim moves: the drum kit's cymbals, the treadmill's belt and the bike's pedals don't. In the page only; nothing goes into the game.
+- **Quick sits and weak extra photos** (28 Dec 2026, waiting for a release; 650, 640, 658). A sit is copied as one from 0.8 s (`S3.SIT_RUN`, 12 frames), not 1.2: no new mistakes on the sitting set, where 9 frames
+  read 279 more dancers as sitting. No real clip of a quick sit was found, so that's made-up bodies. Another face-on photo that is dim or smiling (`leftOut`) is left out of a photo Sim's face and says so on its
+  card; it still counts for hair, clothes and colours.
+- **The closest hairstyle by its look** (637, 28 Dec 2026, waiting for a release; `scene/hair_match.js`, `HAIR_BY_LOOK`). The outline can't tell a bun from a crop or braids from
+  long hair. Where Find online's picture model (SigLIP 2's picture half) is on the PC, the hair in the photo is compared with a drawing of every hairstyle on the plain head, in
+  brown, face on and part turned; without it the outline decides as before, and the Hairstyle box offers the model. What the drawings share is taken off them, and Find online's
+  usual photo off the photo. On 78 photos the right style (labelled by hand; adults only) came first for 33 and in the first five for 74, where the outline had 14 and 55; for buns,
+  braids and men's short hair 18 and 44 of 46, where it had 4 and 26. On portraits of 123 of the game's own elders, teens and children it's better or level for elders (26 and 45 of 69; 18 and 39) and
+  teens (16 and 27 of 36; 13 and 28) and a little worse for children (4 and 15 of 18; 6 and 18). No photos of real children, teens or elders, hats or downloaded hair have been tried. The
+  game's own 256 come worked out (`web/hair_looks.json`, made by `tools/hair_looks.py`; again if the model or the drawing changes: `test_studio` wants its model to be the one fetched).
+  A Downloads style takes about 3 s the first time, the twelve likeliest by outline a search, and is kept in `<data>/studio/hairlooks.json` under its file's size and time.
+  A photo Sim already made keeps the hairstyle it has.
+- **The writing in a picture into Simlish** (28 Dec 2026, waiting for a release; `web/simlish.js`, opened by maker.js under Your own picture). PaddleOCR's PP-OCRv4 text finder
+  (4.7 MB, Apache 2.0, `vendor/onnx/ppocr_v4_det.onnx`, pinned by hash, run in `ortworker.js`) says where writing is; it can't read it. The letters' strokes are painted out from what's round
+  them (coarse to fine, with the grain put back) and letters of our own alphabet go in, the same height, weight, colour and slope. Neither the game's lettering nor any font is used. It
+  isn't a translation, and nothing leaves the page. A picture takes under a second. On ten pictures (`Simlish photo samples (28 Dec)`): screens, angled signs, notice boards and plain shop letters
+  good; curved writing comes out as straight runs; outlined letters on a busy background, carved letters and a crowded street of shop signs rough. The window says so, and each piece can
+  be put back. Lines close together are held apart (`apart`). Only a picture put on something in Make for the game has it: not Scene's backdrops, a table's finishes or decor from a photo.
+- **The capture helper: twice as quick, several people, dark videos and a camera that turns** (28 Dec 2026, waiting for a release; `capture_helper/studio_body.py`, run by
+  `studio_export.py`). GVHMR's own models put together another way: people found in batches, each person's pictures cut out once for both big models, those two in bf16 with
+  PyTorch's own attention (never fp16: a graphics card error in 6 of 9 runs), and no preview films. 8 s of video: 37 s, where GVHMR's demo took 104 to 120 s. Someone in clear view is within
+  2 to 14 mm of the demo's body; in a crowd the boxes round them differ a little and so does the body, neither one better. If it stops, it's run again in ordinary precision and says so,
+  then by GVHMR's demo (`--old-way` goes straight to it, one person only).
+  - **Several people:** those clicked, or as many of the clearest as there are Sims. Five took 97 s with hands, 8 s of video. Each model is loaded once and works through them one at a time, so
+    it needs no more of the card's memory. Two who pass in front of each other can swap; the copy box's Swap puts it right, with their places and hands. Someone out of the picture for half a
+    second or more has nothing in those frames, as in the window. The answer's version 2 is {"people"}; one person is still version 1, and Studio reads both.
+  - **A dark video** (its light parts under 60 of 255) is brightened up to 6 times, only for finding people. A clip darkened to 6% came within 34 mm of the bright one's body, 53 before.
+  - **A camera that turns:** the body comes as the camera sees it, so the Sim turned with the camera. The background round the people is matched with the shot's first picture, and a turn over 4
+    degrees is taken back out, shot by shot. A 30 degree turn put into a clip was found within 1 to 2 degrees, and the dancer's place within 4 cm; five clips with a still camera
+    weren't touched. GVHMR's own follower, tried first, adds up its slips: it had two of those turning. A camera that travels is left alone.
+  - **The Smooth and fix recheck** (28 Dec 2026), ten clips the new way and GVHMR's demo's: the way they face 0.2 to 2 degrees apart on average (jumpstyle 7), no one the wrong way round
+    before or after Smooth and fix, the lindy's real turns kept, sitting read the same in 99% of frames, planted feet after it 1.2 to 8.0 cm a second (demo 1.2 to 8.4). 40 to 74 s where the demo took 89 to 179.
+  - **The extra fitting step** (`--fit`, off): waiting for the owner.
+- **Children's and teens' photos** (646, 28 Dec 2026, waiting for a release). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
+  small eyes and heavy noses. Now `youngAverage` (online.js) puts the average grown-up on the teen's or child's own head, made a child for a child (`photo_young.json`, `tools/young_faces.py`, from the 3D Facial
+  Norms), and the face is carried across to the Sims as an adult's is. On four children's and five teens' photos none now sits at its end. How like the person they are wasn't measured, only looked at. Young photo
+  Sims already made keep their faces.
 - **Smooth and fix turned a dancer the wrong way** (1588, 28 Dec 2026). `undoFlips` (smooth.js) took a half-turn off everyone after any jump, even one that never came back. All three bad runs measured (a lindy hop, a club clip twice) had exactly one jump; the lindy hop's joints were 0.229 torso lengths
   from a second body finder's before Smooth and fix and 0.337 after. A jump is now undone only with its return within a second, the nearest two first: on another run two jumps
   3.2 s apart were two real turns, and pairing them turned the stretch between, where the video shows his back, to face the front.
@@ -265,7 +302,7 @@ Create parts) fill the window.
   - Where the capture helper isn't set up, More about this in the copy box says what it takes, and the guide's page `capture-helper` how.
 - **The capture helper reads the hands too** (670; 25 Dec 2026, for the release after 8.70). Where WiLoR is set up beside GVHMR in the helper's folder,
   `studio/capture_helper/studio_hands.py` runs it on the part cut out, after the body: 15 looks a second, each round the body, the find nearest the end of
-  each forearm and of its side. `detailPass` takes a hand found there (`track.hands`, from `helperTrack`) and looks for the rest itself, as it always did for
+  each forearm and of its side. `detailPass` takes a hand found there (`track.hands`, from `helperTracks`) and looks for the rest itself, as it always did for
   helper copies; so without WiLoR, or if it stops, nothing changes. On 8 s of Hiplet: hands found 83 and 90% of frames to 90 and 98%, the fingers' frame-to-frame
   wobble 21 and 30 degrees to 17 and 19, her fists fists; about 10 s more. You da One gains less: 87 and 87% to 93 and 94%, wobble 22 and 30 to 24 and 24. The models can't be passed on: only a copy set up by hand is used.
   With Their hands unticked when the helper starts, it's told not to read them (985, `--no-hands`); ticked afterwards, the window's own reader looks for them.
@@ -302,7 +339,11 @@ Create parts) fill the window.
 - **A photo Sim's chosen bottom and made hair colour in the game, and accents in made names** (O2, 657, 661 and the text part of 724; 25 Dec 2026,
   for the release after 8.66). All three were seen on the Legacy copy first (docs/PARKED.md).
   - `BOTTOM_IN_GAME` and `MADE_HAIR_IN_GAME` are on. `_new_colour` lets only a new colour of a game style through, by the records kept with made items
-    (`_made_chain`); a new shape of hair wasn't looked at there, so those Sims still wear the style it was made from.
+    (`_made_chain`); a new shape of hair wasn't looked at there, so those Sims still wore the style it was made from.
+  - **Since 28 Dec 2026** (that day's Legacy sitting) new shapes and hair from Downloads go in too: `_hair_switch` names the switch a style goes in by
+    (`MADE_SHAPES_IN_GAME`, `DOWNLOADS_HAIR_IN_GAME`, kept in the file's `uses`), and `cc_check.CUSTOM_HAIR` lets hair in a colour of its own through, the
+    Sim's hair colour then being that one. `_made_hair` only takes a part made for their age: the game took a made style with no teen version off a
+    teen as it loaded her. A made hat on a photo Sim works in the game as well, but the photo window doesn't list hats, so nothing asks for one.
   - `plaintext.game_text` keeps what the game's text can show (`GAME_LETTERS`: the letters its own text has in the languages drawn with the same two
     fonts as English, counted in its files, and Turkish) for the names and descriptions of furniture, decor, walls, floors, roofs, fences and
     ground paints. Text lists are written as UTF-8. File names, OBJD names, GUID seeds and resource names stay in plain letters; a file whose name has none is
@@ -454,6 +495,14 @@ Create parts) fill the window.
   (a size's change keeps the plan if it fits: `shiftFor`, `shiftPlan`, then `thingsFit` against the new size's things) and `answers.js` (Check's answer,
   the names the game can't show). `picker.js` lies over the plan and takes things too; their pictures come from `/api/studio/lots/thingpic.json`
   (`server_parts/thing_pics.py`: the game's mesh with its small texture level, drawn on the server in about 0.05 s and kept in memory).
+- **Furniture that opens** (28 Dec 2026, `madeshapes.MOVING`, `MOVING_FURNITURE_IN_GAME`, on since its Legacy sitting that day): a wardrobe (the
+  game's Armoire - Art Nouveau) and a chest of drawers (Dresser - Colonial). The game's animations turn the wardrobe's bones `l_door_rot` and `r_door_rot`
+  90 degrees and slide the dresser's `drawerup_trans` 56 cm, always from the same place, so the hinges (x -0.147 and 1.148), the drawer's height and the
+  handles stay the game's and the size changes round them. Every corner moves with one bone. The mesh carries the game mesh's own bones, and the shape it's
+  clicked by goes on each bone in that bone's space, with none for the whole, as all the game's have it (`dbpf_write.bone_shapes`, held to the game's own two
+  in `tests/test_gamebytes.py`). `madeshapes.check_moving` reads one by its own numbers: each part shut within its room, something to hold where the hand
+  goes, nothing still in the way. Seen in the sitting: Sims changed clothes at each, the doors and drawer opened and shut with the hand on the handle, and
+  both were there after saving and reopening the lot. Not tried: a child using one, and Undo with one standing on a lot.
 - **Furniture from sizes in 3D** (8.61, plan 277): `web/makersizes.js` draws the server's own boxes (`tables/shape`) with the chosen finishes on a 2D canvas.
 - **The Lot maker: foundations and porch steps** (8.45; `studio/lotfoundation.py`, `studio/lotsteps.py`,
   `web/lotmaker/foundation.js`): the plan's `foundation` is "brick" or a wall covering's GUID for its sides, and `steps` rows are
@@ -1819,7 +1868,7 @@ Create parts) fill the window.
   the points aren't anchored again, being a body fit already.
   - **On the walking clip** (8 s): about a minute; error across the picture 2.4 cm (4.0 with the page's own look),
     the shoulders' tip 3 degrees, and the Sim walks 2.3 m towards the camera with a natural stride.
-  - **Limits:** one person, the one the helper finds most; no camera copy (that needs the page's own frames); the
+  - **Limits:** one person, the one the helper finds most (several since 28 Dec 2026); no camera copy (that needs the page's own frames); the
     helper is never bundled (its models can't be passed on) and only runs on the player's button.
   - **Safe to leave running:** one run at a time; a watchdog stops a run after 20 minutes even if it goes quiet; a
     stopped run takes GVHMR and ffmpeg with it (`taskkill /T`), as does the tracker closing; closing the dialog stops
@@ -2714,7 +2763,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   of that shot. A shot's line-up is one place per Sim (0.86), so dancers who cross each other within a shot keep
   their own copied travel but not the crossing itself. A Sim is drawn about 3% shorter than their performer (the copy's height reading runs a little low). People the people search misses (small, far away or turned away) can't be picked, about 1 in 6
   appearances on the songs measured.
-- Copying (0.89): a sit shorter than 1.2 s (quick sit-to-stand repeats) is still copied as a half stand. The beat
+- Copying (0.89): a sit shorter than 0.8 s (1.2 s until 28 Dec 2026) is still copied as a half stand. The beat
   (music videos, and from 1.05 Scene's own copies in the Sims' style) is found only where one stands out; a live
   recording with a crowd gets none, and its poses stay where the person paused.
 - Dancing as a couple (1.00): the two Sims keep their own places and facing from the video, not the game's partner

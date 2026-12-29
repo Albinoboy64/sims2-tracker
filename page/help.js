@@ -16,13 +16,15 @@ const CREDITS = [
   ["ONNX Runtime Web 1.31.1", "Microsoft", "Running the picture models in the page (Studio)", "MIT"],
   ["SFace face recogniser", "OpenCV Zoo", "Comparing a photo Sim's face with the photo (Studio)", "Apache 2.0"],
   ["OSNet", "Kaiyang Zhou (Torchreid); weights from LibreYOLO and Qualcomm AI Hub", "Telling dancers apart in a music video, and a photo Sim's skin tone and hair colour (Studio)", "MIT"],
+  ["PP-OCRv4 text finder", "PaddlePaddle authors (PaddleOCR), converted by RapidOCR", "Finding the writing in a picture to turn into Simlish (Studio)", "Apache 2.0"],
   ["mp4box.js 2.6.0", "GPAC, Télécom Paris", "Reading MP4 videos (Studio)", "BSD 3-clause"],
   ["Speex 1.2.1", "Xiph.Org Foundation and others", "Playing the game's voices (Studio)", "BSD"],
-  ["SigLIP 2 picture model, fetched once on Get the model", "Google", "Matching Find online's pictures to a photo (Studio)", "Apache 2.0; other materials CC BY 4.0"],
+  ["SigLIP 2 picture model, fetched once on Get the model", "Google", "Matching hairstyles, and Find online's pictures, to a photo (Studio)", "Apache 2.0; other materials CC BY 4.0"],
   ["TripoSR, with the DINO picture reader, fetched once on its button", "Stability AI and Tripo AI; DINO by Meta", "Decor from a photo (Studio)", "MIT; DINO Apache 2.0"],
   ["TS2 Extender, downloaded from its author's GitHub when you install it", "Its author", "The Live link and the game fixes it brings", "No stated licence, so never bundled or shared by the tracker"],
   ["OpenStreetMap data, through the Overpass API", "© OpenStreetMap contributors", "Building outlines in the Lot maker", "ODbL"],
   ["FairFace", "Kimmo Kärkkäinen and Jungseock Joo (2021)", "Its photos fitted a photo Sim's guess of sex, skin tone and hair colour (Studio)", "CC BY 4.0"],
+  ["3D Facial Norms", "Seth Weinberg and others (2016)", "Its published averages by age shape a photo Sim's child and teen faces (Studio)", "Published figures; no data included"],
   ["Items found online", "Their creators on Mod The Sims, LeeFish, the Internet Archive and Around the Sims 2", "Find online lists them, each linked to its own page", "Each creator's own terms"],
 ];
 /* ---------- help: the player's guide (Phase 7) ----------
@@ -36,7 +38,7 @@ const HELP = [
     {id: "crash", t: "Why did my game crash?", b: `
       <p>Open <b>Game stability</b>: it shows straight away, with <b>The last crash</b> at the top. It says when the game stopped, how much memory it was using, and why, read from the game's own logs, with how sure it is. It names a file that arrived in Downloads just before, if there was one.</p>
       <p>It also lists the files that arrived the day before (with <b>Set aside</b>, and <b>Find which one…</b>, which sets half aside at a time until a few games find the file), the tracker's own changes then, and offers <b>Open the Save check</b>, a check of the lot the game was on and <b>Restore the backup from before the crash</b>. <b>Other crashes in the last 30 days</b> is folded below it.</p>
-      <p>Game stability also shows the game's memory limit, pink soup and graphics memory for your copy of the game; <b>Check Downloads</b> goes on to the full Downloads check. When the game starts with new files in Downloads, a message says so; if it then crashes, Game stability can find which file. <b>Report this crash</b> shows a report of it with names hidden, ready to copy for whoever is helping you.</p>`},
+      <p>Game stability also shows the game's memory limit, pink soup and graphics memory for your copy of the game; <b>Check Downloads</b> goes on to the full Downloads check. If you play with cheats on, it also explains the object errors the game wrote down, and names a file in Downloads that may be behind one. When the game starts with new files in Downloads, a message says so; if it then crashes, Game stability can find which file. <b>Report this crash</b> shows a report of it with names hidden, ready to copy for whoever is helping you.</p>`},
     {id: "missingcc", t: "How do I find a Sim's missing custom content?", b: `
       <p>Near the end of the Downloads check, <b>Sims' missing custom content</b> lists Sims in this neighbourhood whose hair, clothes or accessories aren't in Downloads. A Sim's page links to it from its <b>⋯</b> menu.</p>`},
     {id: "restore", t: "How do I restore a backup?", b: `

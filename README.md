@@ -1237,7 +1237,8 @@ Closing with something unsaved offers **Save and close**. Hair made with **Hair 
 colour made with **Eyes in the photo's colour**, is worn by their Sim as soon as
 it's made (eye colours are genes, so their children can inherit it). A hair colour you made goes into the game with them. It
 isn't a gene, so children they have get one of the game's own hair colours. As an elder they keep the style, in grey,
-if the game has a grey one (for a colour made before 8.79, Undo it and make it again). A new shape of hair stays here for now: in the game they wear the style it was made from. Their glasses and
+if the game has a grey one (for a colour made before 8.79, Undo it and make it again). A new shape of hair goes in with them too, and so does
+hair from Downloads, in a colour of its own as well (an elder's is always grey). Their glasses and
 jewellery go in with them, the jewellery with everyday clothes and any other kind you chose for them, no others. Some glasses don't go with every outfit, as in the
 game. Anything not made for their age is left off, as is blush under face details, and the window says so. Brows start
 as Combed, and can be changed under Brows; **Brows in the photo's colour** makes
@@ -1511,14 +1512,18 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   whole tiles at the room size chosen; a room left open by a doorway with no door gets no floor until
   you close it.
 
-- **Furniture from sizes in Make for the game:** tables, desks, chairs, sofas and
-  bookcases, each a copy of one of the game's, so its seat and top stay at the
+- **Furniture from sizes in Make for the game:** tables, desks, chairs, sofas,
+  bookcases, wardrobes and chests of drawers, each a copy of one of the game's, so its seat and top stay at the
   heights Sims use. Finishes are the game's own floor textures or a part of your
   own photo. Sizes read off a photo are only as good as the marks: an edge seen at
   an angle reads short, so check them. A Sim has sat on a made sofa and used a made
   bookcase; one eating at a made table hasn't been watched yet. The small dining
   table can't go on a Lot maker lot, as none of the game's own lots has one.
-  Shelves, counters, beds and wardrobes aren't there.
+  Sims have changed clothes at a made wardrobe and a made chest of drawers; a child
+  using one hasn't been watched yet. The wardrobe's two doors are always 1.3 m
+  across together and the drawer that opens keeps its height, where the game puts
+  a Sim's hand; a wider wardrobe gets wider sides. Neither has clothes inside.
+  Shelves, counters and beds aren't there.
 - **Tables and decor made before 8.47** can be placed but not clicked, moved or sold
   in the game. They're marked under You've made: undo each and make it again.
 - **Decor from a photo in Make for the game** is a copy of the game's Vase
@@ -1655,12 +1660,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   in, only the household the game was playing counts as played; without it, each
   unit's own lot file is used.
 - **Gameplay mods by name:** the custom content check names Apartments and
-  Shopping on the Same Lot and Visible Hood FX (its program file and
-  its shaders), but not Story Progression or Visit Other Sims. Story Progression
-  is only shared on its author's Discord, and Visit Other Sims' own site has
-  gone (only copies other people uploaded are left), so neither can be read from
-  its author's own page. Fix Subhood Selection only changes the game's menus,
-  which the check doesn't look at.
+  Shopping on the Same Lot, Visible Hood FX (its program file and its shaders),
+  Story Progression (known from its January 2023 version) and Visit Other Sims
+  (known from a copy someone else uploaded, as its own site has gone). A much
+  older or newer version may not be recognised. Story Progression's small extras,
+  such as the one that hides the new baby message, show as ordinary files. Fix
+  Subhood Selection only changes the game's menus, which the check doesn't look at.
 - **Recommended fixes, known exactly:** each fix is known by the exact files its
   author's page gave on 12 December 2026. A copy re-saved by another tool, an
   older or newer version, or a merged file isn't recognised: a program file with
@@ -1703,8 +1708,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   backups with Restore's usual confirm.
   On this PC the Legacy Collection's crash dumps showed the same place nine times, each time when a test session
   ended, so the game may be crashing as it closes. That can't be told for sure from the dump, so the tracker
-  doesn't say it. Object error logs are only written with cheats on. None have been seen yet, so the tracker
-  shows their first lines without trying to explain them. Memory in use while playing is asked of Windows every
+  doesn't say it. Object error logs are only written with cheats on. The tracker says what each one means and names a file
+  in Downloads that changes the steps the game was running, as far as the last Downloads check read it. That's a pointer, not proof,
+  and it can't tell which file a Lua script came from. Memory in use while playing is asked of Windows every
   30 seconds while the game runs (for the session's highest figure), and at most every 30 seconds while the
   Downloads check is open or Read again is pressed. "Arrived in the day before" uses each file's creation date on this PC: a file moved from
   another folder on the same drive keeps its old date, so it isn't listed. No guide confirms whether the

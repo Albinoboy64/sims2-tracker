@@ -31,15 +31,18 @@
     g.clearRect(0, 0, cv.width, cv.height);
     if (pic) g.drawImage(pic, 0, 0, cv.width, cv.height);
   }
-  // furthest first: of two boxes with a gap between them on some side, the one on the viewer's side of the gap is drawn later
+  // furthest first: of two boxes with a gap between them on some side, the one on the viewer's side of the gap is drawn later; where two
+  // gaps say opposite things, neither can hide the other, and saying either would only tie the rest in a knot (28 Dec 2026)
   function ordered(boxes, see) {
     const behind = (a, b) => {
+      let said = null;
       for (const k of [2, 0, 1]) {
         if (Math.abs(see[k]) < 1e-6) continue;
-        if (a[1 + k + 3] <= b[1 + k] + 1e-6) return see[k] > 0;
-        if (b[1 + k + 3] <= a[1 + k] + 1e-6) return see[k] < 0;
+        const now = a[1 + k + 3] <= b[1 + k] + 1e-6 ? see[k] > 0 : b[1 + k + 3] <= a[1 + k] + 1e-6 ? see[k] < 0 : null;
+        if (now !== null && said !== null && now !== said) return null;
+        said ??= now;
       }
-      return null;
+      return said;
     };
     const left = [...boxes], out = [];
     while (left.length) {

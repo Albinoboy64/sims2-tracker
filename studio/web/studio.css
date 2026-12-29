@@ -568,6 +568,12 @@ body.studio-scene-open { overflow: hidden; }
 .mk-more { margin: 8px 0 2px; }
 .mk-more summary { cursor: pointer; color: var(--muted); }
 .mk-file { position: relative; cursor: pointer; }
+.sl-pic { position: relative; margin: 0 auto 8px; overflow: hidden; border-radius: var(--radius); }   /* (simlish.js: each piece of writing a button over the picture) */
+.sl-pic canvas { display: block; width: 100%; height: 100%; }
+.sl-pic [data-sl] { position: absolute; padding: 0; background: none; border: 1px solid transparent; border-radius: 3px; transform-origin: 0 0; cursor: pointer; }
+.sl-pic [data-sl]:hover, .sl-pic [data-sl]:focus-visible { border-color: #fff; outline: 2px solid var(--accent); outline-offset: 0; }
+.sl-pic [data-sl][aria-pressed="false"] { border: 1px dashed #fff; outline: 1px dashed #000; }
+dialog#ask:has(.sl-pic) { width: min(820px, 94vw); max-width: none; }
 .mk-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #1d2128; display: flex; align-items: center; justify-content: center; }
 .mk-stage canvas { display: block; }
 .mk-stage canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-strong); }

@@ -31,7 +31,7 @@ affecting performance or stability, tied into the mod checker."
 |---|---|---|---|
 | `<PC name>-config-log.txt` | `Documents\EA Games\<game>\Logs` | Written by the game each time it starts: graphics card, the graphics memory it decided on, Graphics Rules Maker's settings if used | Graphics memory |
 | `Sims2Exception <date> <time>.txt` (+ `.mdmp`) | same `Logs` folder | Written when the game crashes: the time, error code, memory in use, neighbourhood and lot, every program part loaded, where it stopped | The last crash |
-| `ObjectError_<lot>_t<n>.txt` | same `Logs` folder | Written when an object hits an error with testing cheats on | Later (see the end) |
+| `ObjectError_<lot>_t<n>.txt` | same `Logs` folder | Written when an object hits an error with testing cheats on | What went wrong and which file may be behind it (built 28 Dec 2026) |
 | `CustomContentObjects.txt` | same `Logs` folder | The game's own list of packages that change its behaviour | A cross-check of global mods |
 | `Sims2EP9.exe` (first 4 KB) | the game folder | Whether it may use 4 GB of memory (the "large address" flag) | Memory limit, pink soup |
 | File names next to the game | the game folder's `TSBin` (and `TSBin\mods`) | TS2 Extender (version, as now), TS2MemCapRemover, DXVK | Pink soup |
@@ -110,8 +110,6 @@ research (Reddit, the EA forums, PCGamingWiki, SimsNetwork) are only cited where
 
 ## Left for later (each needs your yes first)
 
-- **Reading object error logs** (`ObjectError_…txt`) and naming the custom object that caused them. The file names
-  are confirmed in the Legacy program, but their layout needs checking on the Legacy test copy first.
 - **Legacy crash dumps.** The Legacy Collection also ships Google's crash reporter (crashpad). Where it keeps its
   dumps wasn't found on this PC; only the plain text report is used.
 - **Fixing things for you:** setting graphics memory or the 4 GB flag in the game's files. That writes to game files,

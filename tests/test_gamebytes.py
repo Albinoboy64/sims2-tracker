@@ -123,6 +123,36 @@ class MadeItemsFiles(unittest.TestCase):
             n += 1
         self.assertGreater(n, 800)
 
+    def test_furniture_that_opens(self):
+        """(28 Dec 2026) The game's wardrobes and dressers keep the shape they're clicked by on each bone that moves, in that bone's space, and none
+        for the whole: worked out from their own corners as the tracker writes a made one's, each comes out where the game has it."""
+        import face3d
+        n = 0
+        for _, d in self.read("Sims3D", "Objects03.package", kinds=(cc_check.T["GMDC"],)):
+            if not any(x in d.lower() for x in (b"armoireartnouveau_tslocator", b"dressercolonial_tslocator")):
+                continue
+            b, m = cc_check.read_rcol(d, cc_check.T["GMDC"])["block"], face3d.Mesh(d)
+            self.assertFalse(b["shape"])
+            at, seen = 0, {}
+            which = face3d.element(m._g, cc_check.E_BONES, "<4B")
+            for g, size in zip(b["groups"], m.group_sizes):
+                tris, at = m.t[at:at + size], at + size
+                if g["bones"] and g["opacity"] == 0xFFFFFFFF:
+                    start = len(m.v) - len(which)   # (the still parts' corners come first and have no bones)
+                    for tri in tris:
+                        bones = {g["bones"][which[j - start][0]] for j in tri}
+                        self.assertEqual(len(bones), 1)
+                        seen.setdefault(bones.pop(), []).extend(m.v[j] for j in tri)
+            for bone, pts in seen.items():
+                back = b["bones_at"][bone][4:]
+                want = [(min(p[c] for p in pts) + back[c], max(p[c] for p in pts) + back[c]) for c in range(3)]
+                shape = [p for tri in b["bone_shapes"][bone] for p in tri]
+                for c in range(3):
+                    self.assertAlmostEqual(min(p[c] for p in shape), want[c][0], places=3)
+                    self.assertAlmostEqual(max(p[c] for p in shape), want[c][1], places=3)
+            n += 1
+        self.assertEqual(n, 2)
+
     def test_face_models_and_mesh_nodes(self):
         """The plain models and mesh nodes the tracker writes itself are the game's own for its faces, byte for byte."""
         n = {"CRES": 0, "GMND": 0}

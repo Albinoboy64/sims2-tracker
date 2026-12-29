@@ -26,10 +26,6 @@ LAA = 0x0020                  # IMAGE_FILE_LARGE_ADDRESS_AWARE
 
 CRASH_RE = re.compile(r"Sims2Exception (\d{4})\.(\d\d)\.(\d\d) (\d\d)\.(\d\d)\.(\d\d)\.txt", re.I)
 CONFIG_RE = re.compile(r".+-config-log\.txt", re.I)
-# Object error logs: the game writes one when an object's script stops with an error, but only while testingcheats is
-# on (Sims2EP9.exe holds "ObjectError_%s_t%d.txt"; none were on this PC to read, so only their first lines are shown).
-OBJECT_ERROR_RE = re.compile(r"ObjectError_.{1,200}\.txt", re.I)
-OBJECT_ERROR_LINES = 6
 
 
 def _text(path, limit=TEXT_LIMIT):
@@ -184,27 +180,6 @@ def crash_reports(user_dir):
     except (OSError, TypeError):
         return []
     return sorted(out, key=lambda x: x[1], reverse=True)
-
-
-def object_errors(user_dir, since=0, limit=10):
-    """The newest object error logs (written since `since`), newest first: [{"file", "t", "lines"}], where "lines"
-    are the first few lines that aren't empty, as written (the page shows them as text). Reads 4 KB of each."""
-    folder = logs_folder(user_dir)
-    found = []
-    try:
-        for e in os.scandir(folder):
-            if OBJECT_ERROR_RE.fullmatch(e.name) and e.is_file():
-                t = e.stat().st_mtime
-                if t >= since:
-                    found.append((t, e.path, e.name))
-    except (OSError, TypeError):
-        return []
-    out = []
-    for t, path, name in sorted(found, reverse=True)[:limit]:
-        text = _text(path, 4096) or ""
-        lines = [x.strip()[:200] for x in text.split("\n") if x.strip()][:OBJECT_ERROR_LINES]
-        out.append({"file": name, "t": t, "lines": lines})
-    return out
 
 
 # Program parts that aren't the game's or Windows', by file name: what to call them.

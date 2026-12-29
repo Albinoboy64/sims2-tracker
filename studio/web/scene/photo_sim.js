@@ -70,6 +70,9 @@
     const sp = segP; segP = null; segM = null; sp?.then(m => { try { m.close(); } catch {} }, () => {});   // (0.48: the hair segmenter too)
     const fp = PH.fmP; PH.fmP = null; fp?.then(m => { try { m.close(); } catch {} }, () => {});   // (0.72c: and the photo's face shapes model)
   }
+  // (640, 658, 28 Dec 2026) another face-on photo that is dim or smiling is left out of the face: on FEI's 36 people the right one was picked
+  // 24 times from one photo, 16 with such a second one, 30 with turned ones (STAGE_LEDGER). It still counts for hair, clothes and colours.
+  const leftOut = m => m.kind === "front" && !!m.L && !!m.q?.why?.some(w => w === "dim" || w === "smiling or talking");
   // (0.67) MediaPipe's lip points and the chin and jaw points below them: what a smile or an open mouth moves
   const MOUTH_POINTS = [0, 13, 14, 17, 37, 39, 40, 61, 78, 80, 81, 82, 84, 87, 88, 91, 95, 146, 178, 181, 185, 191, 267, 269, 270, 291, 308, 310,
                         311, 312, 314, 317, 318, 321, 324, 375, 402, 405, 409, 415, 18, 83, 313, 200, 199, 175, 152, 148, 176, 149, 377, 400, 378,
@@ -700,11 +703,11 @@
       }
     }
     const out = [], groups = new Map();
-    for (const [key, name, file, b, colour] of all) {
+    for (const [key, name, file, b, colour, stamp] of all) {
       if (!b) continue;
       const same = groups.get(b + "|" + file);
-      if (same) { same.push([key, name, file, colour || ""]); continue; }
-      const colours = [[key, name, file, colour || ""]]; groups.set(b + "|" + file, colours);
+      if (same) { same.push([key, name, file, colour || "", stamp || ""]); continue; }
+      const colours = [[key, name, file, colour || "", stamp || ""]]; groups.set(b + "|" + file, colours);
       const bits = Uint8Array.from(atob(b), ch => ch.charCodeAt(0));
       let both = 0, any = 0;
       const hs = new Uint8Array(G * G);
@@ -733,6 +736,11 @@
       out.push([key, name, file, score, colours]);
     }
     // (1283) a recolour of the same style scores the same: the game's own first, whose colour is what its name says
+    PH.hairByLook = false;
+    if (PH.hairLook ?? HAIR_BY_LOOK) {   // (637: by their look, where the picture-matching model is here: hair_match.js)
+      const look = await hairByLook(ph, map, out, say).catch(e => { console.warn("hairstyles by their look:", e); return null; });
+      if (look) { PH.hairByLook = true; out.forEach((x, i) => { x[3] = look[i] > -1 ? look[i] : x[3] - 10; }); }   // (one not worked out yet comes after, by its outline)
+    }
     return out.sort((a, b) => b[3] - a[3] || !!a[2] - !!b[2]).map(x => { const [k, nm, f] = hairIn(x[4], ph.spec.hair); return [k, nm, f, x[3], x[4]]; });
   }
   // (13 Dec 2026) the closest hairstyles to every photo of them that shows their face (the first, and others at their

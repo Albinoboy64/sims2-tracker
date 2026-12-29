@@ -2,13 +2,14 @@
 
     python studio_export.py <video> <start seconds> <length seconds> <still 0|1> <out.json> [<picks.json>]
 
-(0.53) picks.json, when the player picked who to follow: {"picks": [{"t": seconds into the part, "x", "y": 0 to 1}],
+(0.53) picks.json, when the player picked who to follow: {"picks": [{"t": seconds into the part, "x", "y": 0 to 1, "who": 0 to 5}],
 "cuts": [seconds into the part]}. Then the person is found shot by shot before GVHMR runs (YOLOv8, the same model
 GVHMR uses, at a lower confidence, with its own tracker), the one under each click kept, and their boxes written as
 GVHMR's preprocess/bbx.pt, which its demo then uses instead of its own choice (the one seen most).
 
 1. Cuts the part out of the video (ffmpeg, from tools\\ffmpeg).
-2. Runs GVHMR's own demo on it, unchanged (tools/demo/demo.py, -s when the camera stood still).
+2. Fits the body with GVHMR's models by studio_body.py, or if that stops, by GVHMR's own demo, unchanged
+   (tools/demo/demo.py, -s when the camera stood still): --old-way goes straight to it.
 3. Rebuilds the body in the camera's frame (SMPL-X, as GVHMR builds it: "supermotion", neutral, 12 hand PCA values,
    flat_hand_mean False; smplx 0.1.28 joints: 0-21 body, 25-54 hands, 55 nose, 56/57 eyes, 58/59 ears, 60-65 toes and
    heels, 66-75 fingertips) and writes, for each frame, MediaPipe Pose's 33 points from it (the same numbering Studio
@@ -22,7 +23,9 @@ Prints "progress <percent> <what>" lines for Studio to show. Exit code 0 on succ
 with "error <message>" printed last. Everything stays on this PC.
 """
 import json
+import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -174,9 +177,11 @@ def choose_boxes(tracks, W, H, picks, cuts, fps=30.0):
 
 def main():
     hands = "--no-hands" not in sys.argv   # (985: "Their hands" is unticked)
-    sys.argv = [a for a in sys.argv if a != "--no-hands"]
+    old_way, fit = "--old-way" in sys.argv, "--fit" in sys.argv   # (GVHMR's own demo; the extra fitting step)
+    most = max([1] + [int(a[7:]) for a in sys.argv if re.fullmatch(r"--most=[1-6]", a)])   # (how many people to follow when none was picked)
+    sys.argv = [a for a in sys.argv if a not in ("--no-hands", "--old-way", "--fit") and not a.startswith("--most=")]
     if len(sys.argv) not in (6, 7):
-        print("error usage: studio_export.py <video> <start> <length> <still 0|1> <out.json> [<picks.json>] [--no-hands]", flush=True)
+        print("error usage: studio_export.py <video> <start> <length> <still 0|1> <out.json> [<picks.json>] [--no-hands] [--old-way] [--fit] [--most=N]", flush=True)
         return 2
     video, start, length, still, out = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4] == "1", sys.argv[5]
     picks = None
@@ -188,7 +193,7 @@ def main():
         return 2
     work = tempfile.mkdtemp(prefix="studio-gvhmr-")
     try:
-        return run(video, start, length, still, out, work, picks, hands)
+        return run(video, start, length, still, out, work, picks, hands, old_way, fit, most)
     finally:
         shutil.rmtree(work, ignore_errors=True)   # (the cut part and GVHMR's working files: hundreds of MB a run)
 
@@ -224,8 +229,38 @@ def demo(clip, outdir, still, pct=8):
     return tail
 
 
-def add_hands(clip, frames, work):
-    """(670) Each frame's hands from WiLoR, put on `frames` as "hands". Never stops the run: Studio looks for the hands itself without them."""
+def quick_fit(clip, outdir, work, job):
+    """The body by studio_body.py (GVHMR's own models, put together to run in half the time): ({"people", "turn", "bright"}, 0),
+    or (None, 5) for a click on no one, (None, 6) for nobody found, or (None, 1) when it stopped both ways, so GVHMR's demo has to do."""
+    script, given = os.path.join(HERE, "studio_body.py"), os.path.join(work, "job.json")
+    if not os.path.isfile(script):
+        return None, 1
+    with open(given, "w", encoding="utf-8") as fh:
+        json.dump(job, fh)
+    for more in ([], ["--plain"]):
+        if more:
+            say(8, "fitting a body again, in ordinary precision")
+        p = subprocess.Popen([os.path.join(ROOT, "venv", "Scripts", "python.exe"), script, clip, given, outdir] + more, cwd=GVHMR, env=env(),
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        tail = []
+        for line in p.stdout:
+            if line.startswith(("progress ", "note ")):
+                print(line.rstrip(), flush=True)
+            else:
+                tail = (tail + [line.rstrip()])[-40:]
+        p.wait()
+        if p.returncode in (5, 6):
+            return None, p.returncode
+        res = os.path.join(outdir, "body.pt")
+        if p.returncode == 0 and os.path.isfile(res):
+            import torch
+            return torch.load(res, map_location="cpu"), 0
+        print("note the quicker way stopped: " + " | ".join(tail[-2:])[-300:], flush=True)
+    return None, 1
+
+
+def add_hands(clip, sets, work):
+    """(670) Each frame's hands from WiLoR, put on each person's frames as "hands". Never stops the run: Studio looks for the hands itself without them."""
     script = os.path.join(HERE, "studio_hands.py")
     need = [script] + [os.path.join(WILOR, *p) for p in (("pretrained_models", "wilor_final.ckpt"), ("pretrained_models", "detector.pt"), ("mano_data", "MANO_RIGHT.pkl"))]
     if not all(os.path.isfile(p) for p in need):
@@ -234,21 +269,22 @@ def add_hands(clip, frames, work):
     given, got = os.path.join(work, "body.json"), os.path.join(work, "hands.json")
     try:
         with open(given, "w", encoding="utf-8") as fh:
-            json.dump([f["img"] for f in frames], fh)
+            json.dump([[f and f["img"] for f in frames] for frames in sets], fh)
         with open(os.path.join(work, "hands.txt"), "w", encoding="utf-8") as words:
-            subprocess.run([os.path.join(ROOT, "venv", "Scripts", "python.exe"), script, clip, given, got], cwd=WILOR, env=env(), stdout=words, stderr=words, timeout=60 + len(frames) / 2, check=True)
+            subprocess.run([os.path.join(ROOT, "venv", "Scripts", "python.exe"), script, clip, given, got], cwd=WILOR, env=env(), stdout=words, stderr=words, timeout=60 + len(sets[0]) * (1 + len(sets)) / 4, check=True)
         with open(got, encoding="utf-8") as fh:
             rows = json.load(fh)
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         print(f"the hands couldn't be read: {e.__class__.__name__}", flush=True)
         return False
-    for f, row in zip(frames, rows):
-        if row:
-            f["hands"] = row
+    for frames, theirs in zip(sets, rows):
+        for f, row in zip(frames, theirs):
+            if f and row:
+                f["hands"] = row
     return True
 
 
-def run(video, start, length, still, out, work, picks=None, hands=True):
+def run(video, start, length, still, out, work, picks=None, hands=True, old_way=False, fit=False, most=1):
     clip = os.path.join(work, "part.mp4")
     say(2, "cutting the part out")
     r = subprocess.run([FFMPEG, "-y", "-v", "error", "-ss", f"{start:.3f}", "-i", video, "-t", f"{length:.3f}", "-an",
@@ -258,11 +294,39 @@ def run(video, start, length, still, out, work, picks=None, hands=True):
         print("error the part couldn't be cut out of the video: " + (r.stderr or "").strip()[-200:], flush=True)
         return 3
     outdir = os.path.join(work, "out")
+    os.makedirs(outdir, exist_ok=True)
+    clicks = (picks or {}).get("picks") or []
+    who = sorted({p.get("who", 0) for p in clicks})
+    say(8, "finding who you picked" if clicks else "finding the people")
+    job = {"picks": [[p for p in clicks if p.get("who", 0) == k] for k in who] or None, "cuts": (picks or {}).get("cuts") or [], "most": most, "fit": fit}
+    quick, why = (None, 1) if old_way else quick_fit(clip, outdir, work, job)
+    if why == 5:
+        print(NOT_ON_ANYONE, flush=True)
+        return 5
+    if why == 6:
+        print("error no one was found", flush=True)
+        return 6
+    if quick:
+        people = quick["people"]
+        for p in people:
+            p["who"] = who[p["who"]] if p["who"] is not None else None
+        return hand_over(people, clip, start, length, still, out, work, hands, quick["turn"], job["cuts"])
+    if len(who) > 1 or most > 1:
+        print("note one person only: the quicker way stopped", flush=True)
+        picks = dict(picks, picks=[p for p in clicks if p.get("who", 0) == who[0]]) if clicks else picks
+    return demo_way(clip, start, length, still, out, work, picks, hands, outdir)
+
+
+NOT_ON_ANYONE = "error none of your clicks was on someone the helper could find: click the person again, nearer their middle"
+
+
+def demo_way(clip, start, length, still, out, work, picks, hands, outdir):
+    """The body by GVHMR's own demo, as until 8.97: for when the quicker way stops, or --old-way."""
     if picks and picks.get("picks"):   # (0.53: the person picked, written where GVHMR's demo looks first)
         say(8, "finding the person you picked")
         boxes = picked_boxes(clip, picks["picks"], picks.get("cuts") or [])
         if boxes is None:
-            print("error none of your clicks was on someone the helper could find: click the person again, nearer their middle", flush=True)
+            print(NOT_ON_ANYONE, flush=True)
             return 5
         sys.path.insert(0, GVHMR)
         import torch
@@ -287,14 +351,76 @@ def run(video, start, length, still, out, work, picks=None, hands=True):
             return 6
         print("error GVHMR stopped: " + " | ".join(tail[-3:])[-300:], flush=True)
         return 4
+    import torch
+    return hand_over([torch.load(res, map_location="cpu")], clip, start, length, still, out, work, hands)
+
+
+TURNED = 4.0   # degrees the camera must turn, first to last or anywhere between, before its turn is taken out
+
+
+def camera_back(turn, cuts):
+    """What takes the camera's turn since the shot began back out, a frame each (3 rows of 3: `back @ point`), or None when it hardly
+    turned in any shot: following a still camera gives a degree or two of its own. A shot where it seems to whirl round
+    (over 150 degrees a second) was followed wrongly, and is left alone."""
+    if turn is None:
+        return None
+    far = lambda A, B: math.degrees(math.acos(max(-1, min(1, (sum(A[r][c] * B[r][c] for r in range(3) for c in range(3)) - 1) / 2))))   # (between two turns)
+    none = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    back, some = [none] * len(turn), False
+    ends = [0] + [c for c in cuts if 0 < c < len(turn)] + [len(turn)]
+    for a, b in zip(ends, ends[1:]):
+        shot = turn[a:b]
+        if max(far(R, none) for R in shot) >= TURNED and all(far(A, B) * 30 < 150 for A, B in zip(shot, shot[1:])):
+            back[a:b] = [[[R[c][r] for c in range(3)] for r in range(3)] for R in shot]
+            some = True
+    return back if some else None
+
+
+def hand_over(people, clip, start, length, still, out, work, hands, turn=None, cuts=()):
+    """The fitted bodies as Studio reads them, written to `out`: one person as {"frames"}, as ever; several as {"people":
+    [{"who", "frames"}]}, a frame None where they aren't there. A camera that turned (turn: its turn a frame) has that taken
+    back out, so a Sim faces the way the person did, not the way they looked to it."""
     say(90, "building the body's joints")
     import numpy as np
     import torch
     import smplx
-    pred = torch.load(res, map_location="cpu")
-    prm = pred["smpl_params_incam"]
     model = smplx.create(os.path.join(GVHMR, "inputs", "checkpoints", "body_models"), model_type="smplx", gender="neutral",
                          num_pca_comps=12, flat_hand_mean=False)
+    import cv2
+    cap = cv2.VideoCapture(clip)
+    W, H = cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1, cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 1
+    fps = 30.0   # (the part was cut at an even 30 frames a second; GVHMR keeps every frame: one row each)
+    cap.release()
+    back = camera_back(None if turn is None else np.asarray(turn).tolist(), [math.ceil(c * 30 - 1e-6) for c in cuts])
+    if back is not None:
+        back = np.array(back)
+        print("note the camera turned, and its turn was taken back out", flush=True)
+    sets = []
+    for pred in people:
+        frames = body_frames(pred, model, W, H, back, np, torch)
+        there = pred.get("there") if len(people) > 1 else None
+        sets.append([f if not there or there[k] else None for k, f in enumerate(frames)])
+    if hands:
+        add_hands(clip, sets, work)
+        if back is not None:   # (the hands are read as the camera sees them too)
+            for frames in sets:
+                for f, fr in enumerate(frames):
+                    if fr and "hands" in fr:
+                        fr["hands"] = {k: (np.array(h) @ back[f].T).round(4).tolist() for k, h in fr["hands"].items()}
+    doc = {"v": 1, "fps": round(float(fps), 3), "start": start, "length": length, "still": still and back is None}
+    if len(sets) == 1:
+        doc["frames"] = sets[0]
+    else:
+        doc.update(v=2, people=[{"who": p.get("who"), "frames": s} for p, s in zip(people, sets)])
+    with open(out, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh)
+    say(100, "done")
+    return 0
+
+
+def body_frames(pred, model, W, H, back, np, torch):
+    """One person's frames: [{"w", "img", "root"}], the camera's turn taken out of all but "img"."""
+    prm = pred["smpl_params_incam"]
     F = prm["body_pose"].shape[0]
     with torch.no_grad():
         o = model(global_orient=prm["global_orient"].float(), body_pose=prm["body_pose"].float(), betas=prm["betas"].float(),
@@ -303,14 +429,12 @@ def run(video, start, length, still, out, work, picks=None, hands=True):
     J = o.joints.numpy()[:, MP_FROM_SMPLX, :]                       # (F, 33, 3), camera frame, metres
     hips = (J[:, 23] + J[:, 24]) / 2
     K = pred["K_fullimg"].numpy() if "K_fullimg" in pred else None
-    import cv2
-    cap = cv2.VideoCapture(clip)
-    W, H = cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1, cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 1
-    fps = 30.0   # (the part was cut at an even 30 frames a second; GVHMR keeps every frame: one row each)
-    cap.release()
     frames = []
     for f in range(F):
-        pts = (J[f] - hips[f]).round(4).tolist()
+        pts, hip = J[f] - hips[f], hips[f]
+        if back is not None:
+            pts, hip = pts @ back[min(f, len(back) - 1)].T, back[min(f, len(back) - 1)] @ hip
+        pts = pts.round(4).tolist()
         if K is not None:
             k = K[min(f, len(K) - 1)]
             z = np.maximum(J[f, :, 2], 1e-3)
@@ -318,13 +442,8 @@ def run(video, start, length, still, out, work, picks=None, hands=True):
         else:   # (no camera from GVHMR: a plain one, about 55 degrees up and down)
             fl = H / 1.04
             img = np.clip(np.stack([(fl * J[f, :, 0] / np.maximum(J[f, :, 2], 1e-3) + W / 2) / W, (fl * J[f, :, 1] / np.maximum(J[f, :, 2], 1e-3) + H / 2) / H], 1), -19, 19).round(4).tolist()
-        frames.append({"w": [p + [1.0] for p in pts], "img": img, "root": [round(float(hips[f, 0]), 4), round(float(hips[f, 2]), 4)]})
-    if hands:
-        add_hands(clip, frames, work)
-    with open(out, "w", encoding="utf-8") as fh:
-        json.dump({"v": 1, "fps": round(float(fps), 3), "start": start, "length": length, "still": still, "frames": frames}, fh)
-    say(100, "done")
-    return 0
+        frames.append({"w": [p + [1.0] for p in pts], "img": img, "root": [round(float(hip[0]), 4), round(float(hip[2]), 4)]})
+    return frames
 
 
 if __name__ == "__main__":

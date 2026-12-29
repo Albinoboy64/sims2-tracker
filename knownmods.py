@@ -13,6 +13,14 @@ Decoded on 3 Dec 2026 from the mods themselves (Mod The Sims and the creators' o
 - LD's TimeSync with CJ's Smarter EP Check and the season-sync and anti-late tokens.
 Other mods (Part 3's game fixes) add entries here instead of keeping a list of their own. No mod code is ever run.
 
+Read on 28 Dec 2026 (names and IDs only; never kept with the tracker or put in a game):
+- Story Progression by LazyDuchess (the author's own link, the 29 Jan 2023 beta): 26 packages, known by its modules'
+  own objects; its shared files by theirs and by the behaviours in their own group 0x7F00B9E6. TimeSync and Smarter EP
+  Check come with it and were known already. Its small extras (no pop-ups, visitor and apartment fixes) only change
+  behaviours of the game's, so they show as ordinary files;
+- Visit Other Sims by CJH (Chris Hatch; a copy someone else uploaded, as its own site has gone): its token object
+  0x0055FD72 and the address behaviour only it has.
+
 Read on 12 Dec 2026 (owner's yes, file by file; each read once in memory and never kept, so only the hashes below are):
 - Sim Shadow Fix by Nopke (Mod The Sims d/569585, 2 Jan 2025 upload): one material shader in each of its four shades;
 - Abduction Reaction Fix by kestrellyn (Mod The Sims d/634378, 25 Oct 2019): a tree table and two behaviours, in two
@@ -75,6 +83,36 @@ KNOWN = [
                                              (0x7F67FE05, 0x2026), (0x7F67FE05, 0x2035), (0x7F2C2FB1, 0x100D))},
      "what": "Lets shop objects such as cash registers and clothes racks work on apartment lots, with their staff.",
      "tracker": "Nothing to do: the lot stays an apartment lot in the save, and the tracker shows it that way."},
+    {"id": "ld_story", "name": "Story Progression by LazyDuchess", "kind": "gameplay mod",
+     "guids": {0xE68A85BC, 0xB5A19FED, 0x0F33667C, 0xC3BB5F82,       # ageing, pregnancies in progress and holidays
+               0x7686F286, 0x58F49664, 0x4A92FE87, 0xCD4F5FFD,       # newborn calls, alien pregnancies
+               0xBB8B9347, 0xE7F1C134, 0xF8EE81FB, 0xF0826F9F,       # aspiration, gender preference, motives
+               0xE535A5B6, 0x651E1138, 0x8E1E5742, 0xC7F5A2E8, 0x6E10416A,   # jobs, pet adoption
+               0x48515AB3, 0x5736D17F, 0xDBAAA723, 0xCA12F1CF,       # pregnancies
+               0xB2598E3C, 0x48EFAAD0, 0x02BCEC43, 0x3209F3B1, 0x6EF3E455,   # relationships
+               0x3424F37E, 0xA8AB8E27,                               # university
+               0xA193075A, 0x0A6384D7, 0xAA1C126A, 0xFB69698A, 0xAAEB0D88, 0xA272BB7E},   # travel
+     "needs": ["ld_story_common", "ld_timesync"],
+     "what": "Sims you aren't playing carry on with their lives. Each of its files adds a part: ageing, jobs, relationships, "
+             "pregnancies, pets, university, or visits to other Sims.",
+     "tracker": "The Timeline marks what changed while nobody was playing a household, and the Save check has a switch for "
+                "leaving births there out of challenge scores."},
+    {"id": "ld_story_common", "name": "Story Progression's shared files", "kind": "gameplay mod part", "part_of": "ld_story",
+     "guids": {0x0A55DFC3, 0xD2F4C88F, 0x22339B7C, 0xF949432F, 0xE90D9275, 0x3AA5C6EB, 0x3E617A44, 0xC593ADB2,
+               0xA7C8E9B7, 0x7E9A9CD0, 0xBBCF94A4, 0xA3DA0BB2, 0xB0AB55C9, 0xEAF94E6D, 0xA8C6A2CD, 0x1C9D3A55},
+     "keys": {(BHAV, 0x7F00B9E6, 0x2000), (BHAV, 0x7F00B9E6, 0x2004)}, "plural": True,
+     "what": "What Story Progression's parts share, and its settings menu.", "tracker": "Nothing to do."},
+    {"id": "cjh_visit", "name": "Visit Other Sims by CJH", "kind": "gameplay mod",
+     "guids": {0x0055FD72}, "keys": {(BHAV, 0x7F4EA230, 0x230D)},
+     "changes": {**{(BHAV, 0x7F4EA230, i): "" for i in (
+                     0x202B, 0x2046, 0x205A, 0x206A, 0x206D, 0x2072, 0x207A, 0x207C, 0x207D, 0x2091, 0x2099, 0x209A, 0x209F,
+                     0x20A0, 0x20A9, 0x20AB, 0x20AF, 0x20B0, 0x20DC, 0x20DD, 0x20DE, 0x20F8, 0x2103, 0x210C, 0x210E, 0x214B,
+                     0x214D, 0x2175, 0x21BD, 0x21D2, 0x21D4)},
+                 **{(BHAV, 0x7F0136DC, i): "" for i in (0x2014, 0x2016, 0x2025, 0x2028)},
+                 (BHAV, 0x7F805A61, 0x1000): "", (BHAV, 0x7F8F4EB6, 0x2009): ""},
+     "what": "Lets a household drive to another household's home and visit. Its maker's site has gone, so only copies other "
+             "people uploaded are left.",
+     "tracker": "With the Live link in, the household you were playing counts as played, not the one whose home it was."},
     # Recommended fixes (gamemods.RECOMMENDED) in Downloads, known by their exact parts (I-GF2), and the editions each
     # suits (I-CC9: the masterlist says to skip Sim Shadow Fix "if playing with DXVK or Legacy Edition").
     {"id": "nopke_shadow", "name": "Sim Shadow Fix by Nopke", "kind": "game fix", "recommended": "shadow",
@@ -225,11 +263,11 @@ def findings(known, order):
     for e in known:
         m = BY_ID[e["id"]]
         if e["alone"]:
-            out.append(("known_part", "note", e["files"], f"{e['name']} is here, but not {BY_ID[m['part_of']]['name']} itself, so it does nothing.",
-                        f"Add {BY_ID[m['part_of']]['name']}, or remove this file.", {}))
+            out.append(("known_part", "note", e["files"], f"{e['name']} {'are' if m.get('plural') else 'is'} here, but not {BY_ID[m['part_of']]['name']} itself, so {'they do' if m.get('plural') else 'it does'} nothing.",
+                        f"Add {BY_ID[m['part_of']]['name']}, or remove {'these files' if len(e['files']) > 1 else 'this file'}.", {}))
             continue
         if e["lacking"]:
-            out.append(("known_part", "note", e["files"], f"{e['name']} usually comes with {', '.join(e['lacking'])}, which isn't in Downloads.",
+            out.append(("known_part", "note", e["files"], f"{e['name']} usually comes with {' and '.join(e['lacking'])}, which {'aren' if len(e['lacking']) > 1 else 'isn'}'t in Downloads.",
                         "It may still work, but it was made to be used with it: add it back from the same download if things go wrong.", {}))
         if e.get("other_edition"):
             out.append(("other_edition", "note", e["files"],

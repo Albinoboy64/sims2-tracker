@@ -28,7 +28,7 @@ window.sittingSet = (M, real) => {
     return {P: out.map(v => [dot(M.sub(v, o), X), dot(M.sub(v, o), F), v[2] - o[2]]), img};
   };
   const wrong = {}, count = (group, name, P, legs, sure, want) => {
-    const w = M.seatFix(P, 18, legs, sure); let bad = 0, n = 0;
+    const w = M.seatFix(P, M.SIT_RUN, legs, sure); let bad = 0, n = 0;
     want.forEach((v, f) => { if (v === null || want[Math.max(0, f - 6)] !== want[Math.min(want.length - 1, f + 6)] && group !== "real") return; n++; if ((w[f] > 0.5) !== v) bad++; });
     const g = wrong[group] ||= {of: 0, wrong: [], share: {}}; g.of++; if (bad > 0.3 * n) g.wrong.push(name); if (group === "real") g.share[name] = Math.round(100 * bad / n);
   };

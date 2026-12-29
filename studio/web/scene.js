@@ -127,6 +127,7 @@
 // include scene/moves.js
 // include scene/photo_sim.js
 // include scene/photo_marks.js
+// include scene/hair_match.js
 // include scene/online.js
 // include scene/copy_video.js
 // include scene/game_style.js

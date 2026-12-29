@@ -837,18 +837,33 @@ function stabPeakHtml(p, since) {
       + (g ? `Since then, ${since.count} file${since.count === 1 ? " was" : "s were"} added to Downloads. ${g.line}` : "Make for the game and mod installs add what they'd bring to this figure, to show how close the game would come to its limit."),
     advice: near ? (p.warn || "").replace(/^.*?crash\. /, "") || "Take out large custom textures, or set Material Detail to Medium in the game's Options." : ""});
 }
-/* Object error logs (written only with testingcheats on): how many, and each one's first lines as text. */
+/* Object error logs (written only with testingcheats on), explained by the server (objecterrors.py): the same error
+   told once, what it means, which of the player's files change what it was running, and the game's own words behind
+   Details. An answer kept by an older version has no "logs", so it isn't drawn. */
 function stabObjHtml(list) {
-  if (!list?.length) return "";
-  const n = list.length;
-  const items = list.map(o => `<li><b>${esc(stabDay(o.t))} at ${esc(clock(o.t))}</b> <code>${esc(o.file)}</code>`
-    + (o.lines.length ? `<pre class="stab-log">${esc(o.lines.join("\n"))}</pre>` : "") + `</li>`).join("");
+  list = (list || []).filter(o => o.logs);
+  if (!list.length) return "";
+  const n = list.reduce((sum, o) => sum + o.count, 0), files = list.some(o => o.files.length);
+  const and = names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
+  const who = o => and(o.people > o.who.length ? [...o.who, `${o.people - o.who.length} more`] : o.who);
+  const items = list.map(o => `<li><b>${esc(o.why || o.error || "An error the tracker can't read")}</b>`
+    + `<small class="hint">${[who(o) && esc(who(o)), o.hood && esc(o.hood), o.count > 1 ? `${o.count} times, last seen ${esc(stabDay(o.t))} at ${esc(clock(o.t))}` : `${esc(stabDay(o.t))} at ${esc(clock(o.t))}`].filter(Boolean).join(" · ")}</small>`
+    + `<p>${esc(o.verdict)}</p>`
+    + `<details><summary>Details</summary><dl class="stab-dl">`
+    + (o.error ? `<dt>The game's words</dt><dd>${esc([o.error, ...(o.more || [])].join(" "))}</dd>` : "")
+    + (o.files.length ? `<dt>Files</dt><dd>${o.files.map(f => `${esc(f.file)}${f.mod ? `, part of ${esc(f.mod)}` : ""}: ${STAB_HOW[f.how]}${f.newer ? ", added or changed since" : ""}`).join("<br>")}</dd>` : "")
+    + (o.frames.length ? `<dt>Steps, newest first</dt><dd>${o.frames.map(f => esc(f.name || "?") + (f.from ? ` <span class="hint">from ${esc(f.from)}</span>` : "") + (f.files.length ? " (changed by a file above)" : f.own === false ? " (not the game's own)" : "")).join("<br>")}${o.steps > o.frames.length ? `<br>and ${o.steps - o.frames.length} more` : ""}</dd>` : "")
+    + `<dt>${o.logs.length === 1 ? "Log" : "Logs"}</dt><dd>${o.logs.map(l => `<code>${esc(l.file)}</code>`).join(", ")}</dd></dl>`
+    + (!o.frames.length && o.lines.length ? `<pre class="stab-log">${esc(o.lines.join("\n"))}</pre>` : "") + `</details></li>`).join("");
   return `<div class="stab-row" data-stab-row="object_errors"><span class="lvl info">${STAB_LVL.info}</span><div>`
-    + `<b>${n === 1 ? "An object error" : `${n >= 10 ? "10 or more" : n} object errors`} in the last 30 days</b>`
-    + `<p>An object ran into an error and the game wrote it down (it only does this with cheats on). The game usually carries on. The same object coming up again and again is worth a look.</p>`
-    + `<details><summary>The logs</summary><ul class="stab-logs">${items}</ul></details>`
-    + `</div><small class="stab-sure" title="How sure the tracker is">${STAB_SURE.sure}</small></div>`;
+    + `<b>${n === 1 ? "An object error" : `${n >= 50 ? "50 or more" : n} object errors`} in the last 30 days</b>`
+    + `<p>An object or a Sim ran into an error and the game wrote it down (it only does this with cheats on). The game usually carries on.</p>`
+    + `<ul class="stab-errs">${items}</ul>`
+    + `<details><summary>What to do</summary><p>One that came up once needs nothing. If the same one keeps coming back${files ? ", look for a newer version of the file named, or put it aside with the game closed and see whether it stops" : ", think back to what you added to Downloads just before it started"}.</p>`
+    + `<p>If the game shows an error box, don't choose Delete for a Sim: it takes them off the lot.</p></details>`
+    + `</div><small class="stab-sure" title="How sure the tracker is">${files ? STAB_SURE.likely : STAB_SURE.sure}</small></div>`;
 }
+const STAB_HOW = {stopped: "changes the step it stopped at", before: "changes a step on the way there", object: "has an object of this name"};
 function stabRowHtml(r) {
   const src = (r.sources || []).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a>`).join(", ");
   return `<div class="stab-row" data-stab-row="${esc(r.id)}"><span class="lvl ${r.level}">${STAB_LVL[r.level] || ""}</span><div>`
