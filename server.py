@@ -3871,6 +3871,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cc_records(self, inst_id, folder):
         """(2252) _cc_cache's records, or None where there are none to use: an empty Downloads has {}."""
+        saved = self._cc_saved_records(inst_id, folder)
+        return saved and saved["files"]
+
+    def _cc_saved_records(self, inst_id, folder):
+        """The kept file itself, {"files", "left"}, or None where there's none to use."""
         try:
             with open(self._cc_cache_file(inst_id), encoding="utf-8") as f:
                 saved = json.load(f)
@@ -3879,7 +3884,7 @@ class Handler(BaseHTTPRequestHandler):
         if (not isinstance(saved, dict) or saved.get("v") != ccscan.CACHE_VERSION
                 or saved.get("folder") != self._cc_cache_sign(folder) or not isinstance(saved.get("files"), dict)):
             return None
-        return saved["files"]
+        return saved
 
     def _cc_deep_file(self, inst_id):
         return os.path.join(self.watcher.data_dir, f"ccdeep_cache-{int(inst_id)}.json")
@@ -3908,13 +3913,26 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cc_cache_saver(self, inst_id, folder):
         path, sign = self._cc_cache_file(inst_id), self._cc_cache_sign(folder)
+        was = self._cc_saved_records(inst_id, folder) or {}
 
         def save(files):
             try:
-                safefile.write_json(path, {"v": ccscan.CACHE_VERSION, "folder": sign, "files": files}, separators=(",", ":"))
+                safefile.write_json(path, {"v": ccscan.CACHE_VERSION, "folder": sign, "files": files, "left": self._cc_left(was, files, folder)}, separators=(",", ":"))
             except (OSError, TypeError, ValueError) as e:   # only a cache: the check itself still stands
                 log.warning("Couldn't keep the custom content check's cache: %s", e)
         return save
+
+    @staticmethod
+    def _cc_left(was, files, folder, now=None):
+        """(2267) What the files that have left Downloads since the last check (was, its kept file) changed in the game: {file: {"rec":
+        {"beh"}, "t": when it was seen to be gone}}, so an object error from before then can still name one. The newest 50, for 60 days."""
+        now, out = int(now or time.time()), dict(was["left"]) if isinstance(was.get("left"), dict) else {}
+        for rel, e in (was.get("files") or {}).items():
+            beh = [b for b in (e["rec"].get("beh") or ()) if b and b[0] == objecterrors.BHAV] if isinstance(e, dict) and isinstance(e.get("rec"), dict) else ()
+            if beh and rel not in files and not os.path.lexists(os.path.join(folder, rel)):
+                out[rel] = {"rec": {"beh": beh}, "t": now}
+        fresh = [(e["t"], rel) for rel, e in out.items() if rel not in files and isinstance(e, dict) and isinstance(e.get("t"), int) and now - e["t"] < 60 * 86400]
+        return {rel: out[rel] for _, rel in sorted(fresh)[-50:]}
 
     def _cc_kept(self, inst_id):
         """(audit of 8.47, item 27) The few small things other parts of the page want from the kept Downloads report:
@@ -4525,9 +4543,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not objecterrors.any_since(inst["path"], since):   # (nearly always: nothing more is read)
                 return []
-            records = self._cc_records(inst["id"], folder)
+            saved = self._cc_saved_records(inst["id"], folder)
+            records = saved and saved["files"]
             got = objecterrors.explain(inst["path"], since, records, folder, kept["known"],
-                                       kept["finished"] is not None and records is not None, self._game_has)
+                                       kept["finished"] is not None and records is not None, self._game_has,
+                                       saved and saved.get("left"))
             return [dict(g, hood=names.get(g["folder"] or "")) for g in got]
         except Exception:  # noqa: BLE001
             log_once("object errors", "Couldn't explain the object error logs")

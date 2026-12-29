@@ -774,10 +774,10 @@ class Route(unittest.TestCase):
         app = server.Handler
         seen, me = [], types.SimpleNamespace(_cc_kept=lambda i: {"known": [], "finished": 5}, _cc_cache_file=lambda i: os.path.join(self.case.tmp, "records.json"),
                                              _cc_cache_sign=app._cc_cache_sign, _game_has=None)
-        me._cc_records = lambda i, folder: app._cc_records(me, i, folder)
+        me._cc_saved_records = lambda i, folder: app._cc_saved_records(me, i, folder)
         inst = {"id": 1, "path": self.case.game}
         with mock.patch.object(server.objecterrors, "any_since", lambda *a: True), \
-                mock.patch.object(server.objecterrors, "explain", lambda p, since, cache, folder, known, checked, has: seen.append(checked) or []):
+                mock.patch.object(server.objecterrors, "explain", lambda p, since, cache, folder, known, checked, has, left: seen.append(checked) or []):
             sign = app._cc_cache_sign(server.discovery.downloads_of(self.case.game))
             for kept in (None, {"v": -1, "folder": sign, "files": {}}, {"v": ccscan.CACHE_VERSION, "folder": sign, "files": {}}):
                 if kept:

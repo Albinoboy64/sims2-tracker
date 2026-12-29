@@ -176,19 +176,36 @@ class Matching(Folder):
         self.put("ObjectError_N001_t1.txt", log())
         gone = {"gone.package": beh((0x7FD46CD0, 280)), "other.package": beh((1, 1))}
         [g] = self.explain(gone, checked=True)
-        self.assertEqual((g["files"], g["verdict"]), ([], "gone.package changed the very step it stopped at, and it has left Downloads since the last check, so it may already be put right."))
+        self.assertEqual((g["files"], g["verdict"]), ([], "gone.package changed the very step it stopped at, and it has left Downloads since, so it may already be put right."))
         self.package("a_old.package")   # (only the one the game was using has gone)
         [g] = self.explain({"a_old.package": beh((0x7FD46CD0, 280)), "later.package": beh((0x7FD46CD0, 280))}, checked=True)
         self.assertIn("a_old.package changes the very step it stopped at, so look there first. The one the game was using, later.package, has left Downloads since.", g["verdict"])
         os.remove(os.path.join(self.dl, "a_old.package"))
         [g] = self.explain({"other.package": beh((1, 1))}, checked=True)   # (and checked again after)
         self.assertTrue(g["verdict"].endswith("the fault may be the game's own, or a file's that had left by then."), g["verdict"])
+        # (2267) that check kept what the file it missed had changed
+        left = {"gone.package": {**beh((0x7FD46CD0, 280)), "t": NOW + 60}, "odd.package": 3}
+        [g] = self.explain({"other.package": beh((1, 1))}, checked=True, left=left)
+        self.assertEqual(g["verdict"], "gone.package changed the very step it stopped at, and it has left Downloads since, so it may already be put right.")
+        [g] = self.explain({"other.package": beh((1, 1))}, checked=True, left={"gone.package": {**left["gone.package"], "t": NOW - 60}})
+        self.assertIn("nothing in Downloads changed", g["verdict"], "an error from after it left")
         for kept in ({"a.package": {"rec": None}}, {"a.package": {"rec": {"beh": [[1]]}}, "b.package": beh((1, 1))}):
             [g] = self.explain(kept, checked=True)
             self.assertTrue(g["verdict"].startswith("Check Downloads"), "notes that can't be used")
         self.put("ObjectError_N001_t1.txt", log().split("    Node:")[0].encode())
         [g] = self.explain({"b.package": beh((1, 1))}, checked=True)
         self.assertIn("stops before it says which steps", g["verdict"])
+
+    def test_the_check_keeps_what_left(self):
+        """(2267) {file: what it changed}: only once it's off the disk, not one still to be read, gone again when it's back."""
+        import server
+        left = server.Handler._cc_left
+        self.package("later.package")
+        b = beh((0x7FD46CD0, 280))
+        was = {"files": {"gone.package": b, "later.package": b, "hair.package": beh()}, "left": {"old.package": {**b, "t": NOW - 61 * 86400}, "back.package": {**b, "t": NOW - 9}}}
+        self.assertEqual(left(was, {"back.package": b}, self.dl, NOW), {"gone.package": {"rec": {"beh": b["rec"]["beh"]}, "t": NOW}})
+        self.assertEqual(len(left({"files": {f"{n}.package": b for n in range(60)}}, {}, self.dl, NOW)), 50)
+        self.assertEqual(left({}, {}, self.dl, NOW), {})
 
     def test_an_object_by_its_name(self):
         self.package("ottoman.package")

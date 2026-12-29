@@ -208,7 +208,7 @@ def read(user_dir, since=0):
     return list(groups.values())
 
 
-def match(groups, cache, folder, known=None, checked=None, has=None):
+def match(groups, cache, folder, known=None, checked=None, has=None, left=None):
     """Adds to each error the Downloads files that change what it was running: "files": [{"file", "mod", "how", "newer"}],
     where how is "stopped" (it changes the step the error stopped at), "before" (a step on the way there) or "object" (it holds
     an object of the same name), the surest first; "newer" is a file that reached Downloads, or was changed, after the
@@ -216,7 +216,9 @@ def match(groups, cache, folder, known=None, checked=None, has=None):
     known mods (knownmods.find), `checked` whether there was a check at all (an empty Downloads has no records), `has` a
     function giving {(group, instance): is it one of the game's own behaviours} for a set of them, or None when it can't tell.
     Each step gets "files" (the one the game uses first: it reads that one last) and "own" (True, False, or None: not known).
-    "gone" is a file that changed a step at that check and has left Downloads since."""
+    "gone" is a file that changed a step at that check and has left Downloads since. left (2267): files that had left by that
+    check, as an earlier one read them, {file: {"rec", "t": when it was seen to be gone}}: only for errors from before that."""
+    left = {r: e for r, e in (left or {}).items() if r not in (cache or {}) and isinstance(e, dict) and isinstance(e.get("t"), (int, float))}
     wanted, names = {}, {}
     for g in groups:
         for f in g["frames"]:
@@ -227,11 +229,11 @@ def match(groups, cache, folder, known=None, checked=None, has=None):
             names[n] = []
     usable = damaged = 0
     if wanted or names:
-        for rel, kept in (cache or {}).items():
+        for rel, kept in [*(cache or {}).items(), *left.items()]:
             rec = kept.get("rec") if isinstance(kept, dict) else None
             if not isinstance(rec, dict):
                 continue
-            usable += 1
+            usable += rel not in left
             try:
                 for t, grp, i, *_ in rec.get("beh") or ():
                     if t == BHAV and (grp, i) in wanted:
@@ -240,7 +242,7 @@ def match(groups, cache, folder, known=None, checked=None, has=None):
                     if str(n).strip().lower() in names:
                         names[str(n).strip().lower()].append(rel)
             except (TypeError, ValueError):   # a damaged record: the next check writes it again
-                damaged += 1
+                damaged += rel not in left
                 continue
     own = (has(set(wanted)) if has and wanted else None) or {}
     mods = {f: e.get("name") for e in known or () if isinstance(e, dict) for f in e.get("files") or ()}
@@ -249,7 +251,7 @@ def match(groups, cache, folder, known=None, checked=None, has=None):
         g["gone"] = None
         found = {}
         for n, f in enumerate(g["frames"]):
-            f["files"] = sorted(set(wanted.get(tree_key(f), ())), key=loadorder.key, reverse=True)
+            f["files"] = sorted({r for r in wanted.get(tree_key(f), ()) if r not in left or g["t"] <= left[r]["t"]}, key=loadorder.key, reverse=True)
             f["own"] = own.get(tree_key(f))
             for rel in f["files"]:
                 found.setdefault(rel, "before" if n else "stopped")
@@ -294,7 +296,7 @@ def verdict(g):
         return "This log stops before it says which steps were running, so the tracker can't tell what was behind it."
     if not g["files"] and g["gone"]:
         return (f"{os.path.basename(g['gone']['file'].replace(chr(92), '/'))} changed {'the very step it stopped at' if g['gone']['how'] == 'stopped' else 'a step it ran on the way there'}, "
-                "and it has left Downloads since the last check, so it may already be put right.")
+                "and it has left Downloads since, so it may already be put right.")
     if not g["files"] and not g["checked"]:
         return "Check Downloads, and the tracker can say whether one of your files is involved."
     if not g["files"]:
@@ -327,10 +329,10 @@ def verdict(g):
     return out
 
 
-def explain(user_dir, since, cache, folder, known=None, checked=None, has=None):
+def explain(user_dir, since, cache, folder, known=None, checked=None, has=None, left=None):
     """read() and match() together, ready for the page: each step with its files, and no more of them than are worth
     showing."""
-    out = match(read(user_dir, since), cache, folder, known, checked, has)
+    out = match(read(user_dir, since), cache, folder, known, checked, has, left)
     for g in out:
         g["steps"] = len(g["frames"])
         g["frames"] = [{k: f[k] for k in ("name", "from", "object", "files", "own")} for f in g["frames"][:20]]
