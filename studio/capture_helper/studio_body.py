@@ -13,7 +13,7 @@ A dark video is brightened before anything is looked for in it (only here: the f
 
 Writes body.pt: {"people": [{"smpl_params_incam", "K_fullimg", "there": whether they're in the picture, a frame each, "who": which
 person picked, or None}, ...], "turn": the camera's turn since the shot began, a frame each, "bright":
-how much it was brightened}, largest person first, or in the order they were picked. Exit code 5: a click was on no one; 6: no one was found.
+how much it was brightened, "cuts": the frame each new shot begins on}, largest person first, or in the order they were picked. Exit code 5: a click was on no one; 6: no one was found.
 """
 import json
 import os
@@ -37,34 +37,45 @@ def brighten_by(light):
     return 1.0 if light >= DARK else round(min(MOST_BRIGHT, 1.6 * DARK / max(light, 1.0)), 2)
 
 
-def biggest(tracks, most, share=0.25):
-    """The people to follow when none was picked, largest in the picture first, as GVHMR chooses its one: the sum of a
-    track's boxes. Anyone after the first must be there for a quarter of the part."""
+def biggest(tracks, starts=(), share=0.25, least=0.1):
+    """The people to follow when none was picked, largest in the picture first, as GVHMR chooses its one: the sum of a track's boxes. Anyone after
+    the first must be there for a quarter of a shot (starts: the frame each new one begins on), and a tenth of the part."""
+    ends = [0, *starts, len(tracks)]
     area, n = {}, {}
-    for f in tracks:
-        for i, b in f.items():
+    for f, t in enumerate(tracks):
+        s = sum(1 for x in starts if x <= f)
+        for i, b in t.items():
             area[i] = area.get(i, 0) + (b[2] - b[0]) * (b[3] - b[1])
-            n[i] = n.get(i, 0) + 1
+            n.setdefault(i, {}).setdefault(s, 0)
+            n[i][s] += 1
     order = sorted(area, key=area.get, reverse=True)
-    return [i for k, i in enumerate(order) if not k or n[i] > len(tracks) * share][:most]
+    return [i for k, i in enumerate(order) if not k or sum(n[i].values()) > least * len(tracks) and any(v > share * (ends[s + 1] - ends[s]) for s, v in n[i].items())]
 
 
-def several(tracks, most, choose):
+def several(tracks, most, choose, starts=()):
     """(None was picked) Up to `most` people, largest first, each followed as if clicked in the middle of their time in the picture, so
-    someone lost for a moment and found under a new number stays one person: [their boxes, a frame each]. choose: choose_boxes, given
-    a click's frame and place."""
-    out = []
-    for i in biggest(tracks, 4 * most):
+    someone lost for a moment and found under a new number stays one person, and into every shot (2204: they were followed only from the shot
+    they're largest in): [their boxes, a frame each]. choose: studio_export's choose_people, given each one's click (its frame and place)."""
+    clicks, out = [], []
+    for i in biggest(tracks, starts)[:4 * most * (1 + len(starts))]:
         at = [f for f, t in enumerate(tracks) if i in t]
+        if any(sum(o[f] == tracks[f][i] for f in at) >= 0.3 * len(at) for o in out):   # (someone followed already)
+            continue
         f = at[len(at) // 2]
         b = tracks[f][i]
-        boxes = choose(f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
-        theirs = {k for k, t in enumerate(tracks) if boxes and any(x == boxes[k] for x in t.values())}
-        if boxes and all(sum(boxes[k] == o[k] for k in theirs) < 0.3 * len(theirs) for o in out):   # (not someone followed already)
-            out.append(boxes)
+        got = choose([*clicks, (f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)])
+        if all(got):
+            clicks.append((f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2))
+            out = got
         if len(out) == most:
             break
     return out
+
+
+def sharpest(small, starts, np, reach=1):
+    """(2206) The cuts put on the very frame the picture changes most, one either side of where they were worked out to be."""
+    change = lambda f: float(np.abs(small[f].astype(np.int16) - small[f - 1].astype(np.int16)).mean())   # noqa: E731
+    return sorted({max((f for f in range(s - reach, s + reach + 1) if 0 < f < len(small)), key=lambda f: (change(f), -abs(f - s))) for s in starts})
 
 
 def camera_turns(small, people, cuts, K, np, cv2):
@@ -246,10 +257,11 @@ def main():
     from hmr4d.utils.net_utils import moving_average_smooth
     tracks, small = find_people(clip, scale, table, 0.25 if job.get("picks") else 0.5, np, cv2)
     L = len(tracks)
-    from studio_export import choose_boxes
-    follow, most = (lambda clicks: choose_boxes(tracks, W, H, clicks, job.get("cuts") or [])), int(job.get("most") or 1)
+    from studio_export import camera_back, choose_people, cut_frames
+    starts, most = sharpest(small, cut_frames(job.get("cuts") or [], L), np), int(job.get("most") or 1)   # (the frame each new shot begins on)
+    follow = lambda clicks, back=False: choose_people(tracks, W, H, clicks, [c / 30 for c in starts], back=back)   # noqa: E731
     if job.get("picks") or most > 1:   # (who the player picked, by studio_export's own choice from the tracks; or the clearest few)
-        got = [follow(one) for one in job["picks"]] if job.get("picks") else several(tracks, most, lambda f, x, y: follow([{"t": f / 30, "x": x / W, "y": y / H}]))
+        got = follow(job["picks"]) if job.get("picks") else several(tracks, most, lambda clicks: follow([[{"t": f / 30, "x": x / W, "y": y / H}] for f, x, y in clicks], back=True), starts)
         if job.get("picks") and all(b is None for b in got):
             return 5
         who = [k for k, b in enumerate(got) if b is not None]
@@ -258,7 +270,7 @@ def main():
         who = who if job.get("picks") else [None] * len(who)
     else:   # (one person, the largest, as GVHMR chooses)
         who, there, xyxy = [None], [None], []
-        for i in biggest(tracks, 1):
+        for i in biggest(tracks)[:1]:
             at = [f for f in range(L) if i in tracks[f]]
             b = np.array([tracks[f][i] for f in at])
             x = torch.tensor(np.stack([np.interp(np.arange(L), at, b[:, k]) for k in range(4)], 1)).float()
@@ -326,10 +338,9 @@ def main():
     f = float((SMALL ** 2 + small[0].shape[0] ** 2) ** 0.5)   # (the lens the body is fitted with)
     lens = np.array([[f, 0, SMALL / 2], [0, f, small[0].shape[0] / 2], [0, 0, 1.0]])
     them = [[(b[0] / W, b[1] / H, b[2] / W, b[3] / H) for b in t.values()] for t in tracks]
-    cuts = [int(np.ceil(c * 30 - 1e-6)) for c in job.get("cuts") or []]
     turn = torch.eye(3).repeat(L, 1, 1)   # (1594: as with a still camera, where it can't be followed)
     try:
-        turn = torch.from_numpy(camera_turns(small, them, cuts, lens, np, cv2)).float()
+        turn = torch.from_numpy(camera_turns(small, them, starts, lens, np, cv2)).float()
     except (cv2.error, np.linalg.LinAlgError) as e:   # (the body is fitted all the same)
         print(f"note the camera couldn't be followed: {e.__class__.__name__}", flush=True)
     import hydra
@@ -353,11 +364,10 @@ def main():
     if job.get("fit"):
         say(84, "bringing the body onto the picture" if P == 1 else "bringing the bodies onto the picture")
         try:
-            from studio_export import camera_back   # (beside this file)
-            nudge(people, pts, places, K[0], torch, back=camera_back(turn.tolist(), cuts))
+            nudge(people, pts, places, K[0], torch, back=camera_back(turn.tolist(), starts))
         except Exception as e:  # noqa: BLE001 - an extra: GVHMR's own body does without it (nudge changes it only at its end)
             print(f"note the body couldn't be brought onto the picture: {e.__class__.__name__}: {e}"[:300], flush=True)
-    torch.save({"people": people, "turn": turn, "bright": bright}, os.path.join(outdir, "body.pt"))
+    torch.save({"people": people, "turn": turn, "bright": bright, "cuts": starts}, os.path.join(outdir, "body.pt"))
     return 0
 
 

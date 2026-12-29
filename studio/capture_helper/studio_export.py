@@ -103,17 +103,33 @@ def picked_boxes(clip, picks, cuts, fps=30.0):
     return choose_boxes(tracks, W, H, picks, cuts, fps)
 
 
+def cut_frames(cuts, L, fps=30.0):
+    """(2206) The frame each new shot begins on, once the part is cut out at `fps`: ffmpeg gives a picture to the nearest frame, a half upwards. A
+    frame out, and the shot's last picture was the next shot's, so its camera's turn was lost."""
+    return sorted({f for c in cuts if 0 < (f := math.floor(c * fps + 0.52)) < L})
+
+
 def choose_boxes(tracks, W, H, picks, cuts, fps=30.0):
-    """picked_boxes' choice, from the person-finder's tracks ([{id: [x0, y0, x1, y1]}] a frame)."""
+    """picked_boxes' choice for one person, from the person-finder's tracks ([{id: [x0, y0, x1, y1]}] a frame)."""
+    return choose_people(tracks, W, H, [picks], cuts, fps)[0]
+
+
+def choose_people(tracks, W, H, people, cuts, fps=30.0, back=False):
+    """[a box a frame, or None for a click on no one, ...]: each of `people` (their own clicks) followed through the shots. In a shot where someone
+    wasn't clicked, they're whoever is nearest to where they were, but never someone another of them is (2205: two Sims copied one person). back
+    (2204): also into the shots before their first click."""
     L = len(tracks)
     if not L:
-        return None
-    cs = sorted(c for c in cuts if 0 < c * fps < L)
-    bounds = sorted({0, L} | {int(round(c * fps)) for c in cs})
-    shots = list(zip(bounds, bounds[1:]))
-    shot_of_t = lambda t: sum(1 for c in cs if c <= t)   # (by time: a click on a shot's last frame stays in it)
-    bound_shot = {a: sum(1 for c in cs if int(round(c * fps)) <= a) for a, _ in shots}
-    centre = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+        return [None] * len(people)
+    centre = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)   # noqa: E731
+    apart = lambda x, y: (centre(x)[0] - centre(y)[0]) ** 2 + (centre(x)[1] - centre(y)[1]) ** 2   # noqa: E731
+    starts = cut_frames(cuts, L, fps)
+    times = sorted(c for c in cuts if math.floor(c * fps + 0.52) in starts)
+    shots = list(zip([0] + starts, starts + [L]))
+    shot_of_t = lambda t: sum(1 for c in times if c <= t)   # noqa: E731   (by time: a click on a shot's last frame stays in it)
+    first_of = [sum(1 for c in times if math.floor(c * fps + 0.52) <= a) for a, _ in shots]
+    outs = [[None] * L for _ in people]
+    used = [{} for _ in shots]   # (in each shot, {a track's number: whose it is})
 
     def under(f, x, y):
         best, bd = None, 1e9
@@ -123,10 +139,12 @@ def choose_boxes(tracks, W, H, picks, cuts, fps=30.0):
                 if d < bd:
                     bd, best = d, tid
         return best
-    out, any_pick, last = [None] * L, False, None
-    for a, b in shots:
-        here = sorted((min(b - 1, max(a, int(round(p["t"] * fps)))), p) for p in picks if shot_of_t(p["t"]) == bound_shot[a])
-        plan = []   # ([from, to), track id)
+
+    def clicked(s, picks):
+        """[([from, to), track number)] from the clicks in this shot."""
+        a, b = shots[s]
+        here = sorted(((min(b - 1, max(a, int(round(p["t"] * fps)))), p) for p in picks if shot_of_t(p["t"]) == first_of[s]), key=lambda x: x[0])
+        plan = []
         for j, (f, p) in enumerate(here):
             tid = None
             for g in [f] + [f + d for d in (1, -1, 2, -2, 3, -3)]:   # (the click's own frame, else one either side)
@@ -134,16 +152,12 @@ def choose_boxes(tracks, W, H, picks, cuts, fps=30.0):
                     tid = under(g, p["x"] * W, p["y"] * H)
                     if tid is not None:
                         break
-            if tid is None:
-                continue
-            any_pick = True
-            plan.append((a if not plan else f, here[j + 1][0] if j + 1 < len(here) else b, tid))
-        if not plan and last is not None:   # (no click here: whoever is nearest where they were)
-            for f in range(a, b):
-                if tracks[f]:
-                    tid = min(tracks[f], key=lambda t: (centre(tracks[f][t])[0] - centre(last)[0]) ** 2 + (centre(tracks[f][t])[1] - centre(last)[1]) ** 2)
-                    plan.append((a, b, tid))
-                    break
+            if tid is not None:
+                plan.append((a if not plan else f, here[j + 1][0] if j + 1 < len(here) else b, tid))
+        return plan
+
+    def follow(s, k, plan):
+        (a, b), out, mine = shots[s], outs[k], used[s]
         for f0, f1, tid in plan:
             lastbox, lost = None, 0
             for f in range(f0, f1):
@@ -151,28 +165,72 @@ def choose_boxes(tracks, W, H, picks, cuts, fps=30.0):
                     lost += 1
                     if lost >= 5 and tracks[f]:   # (gone a while: a new number near where they were is them, found again)
                         w = max(1.0, lastbox[2] - lastbox[0])
-                        near = [t for t, bx in tracks[f].items() if abs(centre(bx)[0] - centre(lastbox)[0]) < 0.6 * w and not any(t in tracks[g] for g in range(max(f0, f - lost), f))]
+                        near = [t for t, bx in tracks[f].items() if mine.get(t, k) == k and abs(centre(bx)[0] - centre(lastbox)[0]) < 0.6 * w and not any(t in tracks[g] for g in range(max(f0, f - lost), f))]
                         if near:
                             tid = min(near, key=lambda t: abs(centre(tracks[f][t])[0] - centre(lastbox)[0]))
+                            mine[tid] = k
                 if tid in tracks[f]:
                     out[f] = tracks[f][tid]; lastbox = out[f]; lost = 0
         seen = [f for f in range(a, b) if out[f] is not None]
-        for i in range(len(seen) - 1):   # (gaps inside the shot: straight between)
-            f0, f1 = seen[i], seen[i + 1]
+        for f0, f1 in zip(seen, seen[1:]):   # (gaps inside the shot: straight between)
             for f in range(f0 + 1, f1):
                 w = (f - f0) / (f1 - f0)
-                out[f] = [out[f0][k] * (1 - w) + out[f1][k] * w for k in range(4)]
-        if seen:
-            last = out[seen[-1]]
-    if not any_pick:
-        return None
-    have = [f for f in range(L) if out[f] is not None]
-    if not have:
-        return None
-    for f in range(L):   # (a shot with no one: the nearest box, so GVHMR has one every frame)
-        if out[f] is None:
-            out[f] = out[min(have, key=lambda g: abs(g - f))]
-    return out
+                out[f] = [out[f0][i] * (1 - w) + out[f1][i] * w for i in range(4)]
+
+    def nearest(s, whose):
+        """Those not clicked in this shot ({person: where they were}): the closest pairs first, each track once. Only who's there for a third of
+        the shot, when anyone is (a chair taken for a person for a moment was one); and with nobody clicked, only its largest people."""
+        a, b = shots[s]
+        size, there = {}, {}
+        for f in range(a, b):
+            for t, x in tracks[f].items():
+                there[t] = there.get(t, 0) + 1
+                size[t] = size.get(t, 0) + (x[2] - x[0]) * (x[3] - x[1])
+        them = {t for t in there if t not in used[s]}
+        them = {t for t in them if there[t] * 3 >= b - a} or them
+        if back:
+            them = set(sorted(them, key=size.get, reverse=True)[:len(whose)])
+        begin = next((f for f in range(a, b) if them & tracks[f].keys()), b)
+        for f in range(begin, min(b, begin + 16)):   # (someone may be found a moment later than the rest)
+            free = [t for t in tracks[f] if t in them and t not in used[s]]
+            got = []
+            for _, k, tid in sorted((apart(tracks[f][t], box), k, t) for k, box in whose.items() for t in free):
+                if k in whose and tid not in used[s]:
+                    used[s][tid] = k
+                    del whose[k]
+                    got.append((k, tid))
+            for k, tid in got:
+                follow(s, k, [(a, b, tid)])
+            if not whose:
+                return
+    plans = [[clicked(s, picks) for picks in people] for s in range(len(shots))]
+    for s, theirs in enumerate(plans):
+        for k, plan in enumerate(theirs):
+            used[s].update({tid: k for _, _, tid in plan})
+    where = {}   # (each person's last box so far)
+    for s, (a, b) in enumerate(shots):
+        for k, plan in enumerate(plans[s]):
+            follow(s, k, plan)
+        nearest(s, {k: box for k, box in where.items() if not plans[s][k]})
+        for k, out in enumerate(outs):
+            where.update({k: out[f] for f in range(a, b) if out[f] is not None})
+    if back:
+        where = {}
+        for s, (a, b) in reversed(list(enumerate(shots))):
+            nearest(s, {k: box for k, box in where.items() if all(outs[k][f] is None for f in range(a, b))})
+            for k, out in enumerate(outs):
+                where.update({k: out[f] for f in range(b - 1, a - 1, -1) if out[f] is not None})
+    for k, out in enumerate(outs):
+        have = [f for f in range(L) if out[f] is not None]
+        if not have:
+            outs[k] = None
+            continue
+        filled = list(out)
+        for f in range(L):   # (a shot with no one: the nearest box, so GVHMR has one every frame)
+            if out[f] is None:
+                filled[f] = out[min(have, key=lambda g: abs(g - f))]
+        outs[k] = filled
+    return outs
 
 
 def main():
@@ -288,8 +346,8 @@ def run(video, start, length, still, out, work, picks=None, hands=True, old_way=
     clip = os.path.join(work, "part.mp4")
     say(2, "cutting the part out")
     r = subprocess.run([FFMPEG, "-y", "-v", "error", "-ss", f"{start:.3f}", "-i", video, "-t", f"{length:.3f}", "-an",
-                        # (30 frames a second, evenly: a phone's varying rate would drift)
-                        "-vf", "fps=30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", clip], capture_output=True, text=True, env=env())
+                        # (30 frames a second, evenly, from the very start: a phone's varying rate would drift)
+                        "-vf", "fps=fps=30:start_time=0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", clip], capture_output=True, text=True, env=env())
     if r.returncode or not os.path.isfile(clip):
         print("error the part couldn't be cut out of the video: " + (r.stderr or "").strip()[-200:], flush=True)
         return 3
@@ -310,18 +368,20 @@ def run(video, start, length, still, out, work, picks=None, hands=True, old_way=
         people = quick["people"]
         for p in people:
             p["who"] = who[p["who"]] if p["who"] is not None else None
-        return hand_over(people, clip, start, length, still, out, work, hands, quick["turn"], job["cuts"])
+        return hand_over(people, clip, start, length, still, out, work, hands, quick["turn"], quick["cuts"])
+    alone = False   # (2219: told, so the page doesn't say the others couldn't be found)
     if len(who) > 1 or most > 1:
         print("note one person only: the quicker way stopped", flush=True)
+        alone = True
         picks = dict(picks, picks=[p for p in clicks if p.get("who", 0) == who[0]]) if clicks else picks
-    return demo_way(clip, start, length, still, out, work, picks, hands, outdir)
+    return demo_way(clip, start, length, still, out, work, picks, hands, outdir, alone)
 
 
 NOT_ON_ANYONE = "error none of your clicks was on someone the helper could find: click the person again, nearer their middle"
 
 
-def demo_way(clip, start, length, still, out, work, picks, hands, outdir):
-    """The body by GVHMR's own demo, as until 8.97: for when the quicker way stops, or --old-way."""
+def demo_way(clip, start, length, still, out, work, picks, hands, outdir, alone=False):
+    """The body by GVHMR's own demo, as until 8.97: for when the quicker way stops, or --old-way. alone: more people were asked for."""
     if picks and picks.get("picks"):   # (0.53: the person picked, written where GVHMR's demo looks first)
         say(8, "finding the person you picked")
         boxes = picked_boxes(clip, picks["picks"], picks.get("cuts") or [])
@@ -352,14 +412,14 @@ def demo_way(clip, start, length, still, out, work, picks, hands, outdir):
         print("error GVHMR stopped: " + " | ".join(tail[-3:])[-300:], flush=True)
         return 4
     import torch
-    return hand_over([torch.load(res, map_location="cpu")], clip, start, length, still, out, work, hands)
+    return hand_over([torch.load(res, map_location="cpu")], clip, start, length, still, out, work, hands, alone=alone)
 
 
 TURNED = 4.0   # degrees the camera must turn, first to last or anywhere between, before its turn is taken out
 
 
 def camera_back(turn, cuts):
-    """What takes the camera's turn since the shot began back out, a frame each (3 rows of 3: `back @ point`), or None when it hardly
+    """(cuts: the frame each new shot begins on.) What takes the camera's turn since the shot began back out, a frame each (3 rows of 3: `back @ point`), or None when it hardly
     turned in any shot: following a still camera gives a degree or two of its own. A shot where it seems to whirl round
     (over 150 degrees a second) was followed wrongly, and is left alone."""
     if turn is None:
@@ -376,10 +436,10 @@ def camera_back(turn, cuts):
     return back if some else None
 
 
-def hand_over(people, clip, start, length, still, out, work, hands, turn=None, cuts=()):
+def hand_over(people, clip, start, length, still, out, work, hands, turn=None, cuts=(), alone=False):
     """The fitted bodies as Studio reads them, written to `out`: one person as {"frames"}, as ever; several as {"people":
     [{"who", "frames"}]}, a frame None where they aren't there. A camera that turned (turn: its turn a frame) has that taken
-    back out, so a Sim faces the way the person did, not the way they looked to it."""
+    back out, so a Sim faces the way the person did, not the way they looked to it. cuts: the frame each new shot begins on."""
     say(90, "building the body's joints")
     import numpy as np
     import torch
@@ -391,7 +451,7 @@ def hand_over(people, clip, start, length, still, out, work, hands, turn=None, c
     W, H = cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1, cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 1
     fps = 30.0   # (the part was cut at an even 30 frames a second; GVHMR keeps every frame: one row each)
     cap.release()
-    back = camera_back(None if turn is None else np.asarray(turn).tolist(), [math.ceil(c * 30 - 1e-6) for c in cuts])
+    back = camera_back(None if turn is None else np.asarray(turn).tolist(), cuts)
     if back is not None:
         back = np.array(back)
         print("note the camera turned, and its turn was taken back out", flush=True)
@@ -408,6 +468,10 @@ def hand_over(people, clip, start, length, still, out, work, hands, turn=None, c
                     if fr and "hands" in fr:
                         fr["hands"] = {k: (np.array(h) @ back[f].T).round(4).tolist() for k, h in fr["hands"].items()}
     doc = {"v": 1, "fps": round(float(fps), 3), "start": start, "length": length, "still": still and back is None}
+    if alone:
+        doc["alone"] = True
+    if back is not None:   # (2207: "Turn them round" is about the way the camera looked, so Studio has to know it)
+        doc["back"] = back.round(5).tolist()
     if len(sets) == 1:
         doc["frames"] = sets[0]
     else:

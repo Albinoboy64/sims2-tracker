@@ -113,6 +113,7 @@
         if (MV.job && !MV.job.bg) { MV.job.off = true; MV.job = null; }   // (0.30: a search still running on the last one stops)
         if (MV.cutJob) MV.cutJob.off = true;   // (0.29: the last video's cuts, and its search for them, go with it)
         endPreview(); endStrip(); box.onkeydown = null;   // (the last video's I, O and C keys)
+        document.querySelectorAll('#toast [data-one="cutshort"]').forEach(el => el.remove());   // (2232: said of the last one)
         MV.url = ""; MV.used = false; MV.cutJob = null; name = nm; tracks = null; trim = null; cuts = []; cutsDone = false; frames = null; cutSpans = []; cutsFound = false; pins = []; pickMode = null;
         foundAs = ""; looked = new Map(); raws = new Map(); picks = []; fixAll = fixStart(); smoothWas = null; fixOf.clear(); busyWith(false); said("");
         $b("#scMvPickBar").hidden = $b("#scMvBg").hidden = true; $b("#scMvPickBar").dataset.key = ""; $b("#scMvName").innerHTML = `<b>${esc(nm)}</b>`; $b("#scMvWho").innerHTML = $b("#scMvChoose").innerHTML = "";
@@ -156,7 +157,7 @@
           if (!v.videoWidth) return cant("its picture couldn't be read, only its sound (often an HEVC video)");
           $b("#scMvFind").disabled = false; settings(v, back);
           // (2132) one cut short opens as if whole, and the Sim stood still from where its pictures end
-          if (srcFile && !back) cutShort(srcFile).then(x => { if (x && mine() && vid() === v) toast("This video is cut short, so its last pictures are missing. Try copying or saving it again.", true); }, () => {});
+          if (srcFile && !back) cutShort(srcFile).then(x => { if (x && mine() && vid() === v) toast("This video is cut short, so its last pictures are missing. Try copying or saving it again.", true, 0, {one: "cutshort", of: nm}); }, () => {});
         };
         let prevT = 0;
         v.ontimeupdate = () => {   // (it loops between the ends of the part when playing crosses the end, not when it's moved past it)
@@ -461,10 +462,11 @@
           step = speed / MOTION_FPS; from = f0;
           const n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor((to - f0) / step + 1e-6) + 1));
           const inPart = new Set(cuts.filter(c => c > f0 && c < f0 + (n - 1) * step).map(c => Math.ceil((c - f0) / step - 1e-6)).filter(k => k > 0 && k < n));   // (0.51: the cuts in its part, as frames)
-          const them = helperTracks(res, n, step, still).map(t => ({...t, aspect: v.videoWidth / v.videoHeight, cuts: inPart})), lost = new Set(hp.map(p => p.who)).size - them.length;
+          const them = helperTracks(res, n, step, still).map(t => ({...t, aspect: v.videoWidth / v.videoHeight, cuts: inPart})), lost = res.alone ? 0 : new Set(hp.map(p => p.who)).size - them.length;
           done(them.length ? "" : NO_ONE); looked = new Map();
           if (!them.length || !showPeople(null, n, them)) return;
           foundAs = key;
+          if (res.alone) toast("The capture helper could follow only one person this time. For the others, look again, or choose In this window.", true, 0, {noDetails: true});
           if (hp.length && lost > 0) toast(`${lost === 1 ? "One of the people" : lost + " of the people"} you picked couldn't be found. To add them, go back and click them again, nearer their middle.`);
         } catch (e) {
           done(`Couldn't use the capture helper: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again, or choose In this window.`);
@@ -505,6 +507,7 @@
       // (1535, 1576) who sits or stands, and who copies whom, as the player last chose for this clip: they were forgotten when the people were found again
       const simTag = j => { const r = simRec(j); return r ? `${r.guid}@${r.age || ""}` : ""; };
       const keepChoices = () => {
+        box.querySelectorAll("[data-mv-who]").forEach(s2 => { const r = $b(`[data-round-photo="${s2.dataset.mvWho}"]`); if (r) r.closest("label").hidden = s2.value === ""; });   // (2226: a photo's "Turn person 2 round", for those used)
         if (isPhoto || !tracks?.length) return;
         const who = new Map([...box.querySelectorAll("[data-mv-who]")].map(s2 => [+s2.dataset.mvWho, s2.value === "" ? "" : simTag(+s2.value)]));
         MV.chosen = {clip: clipKey(), by: simTag(i), at: whereabouts(tracks, f => from + f * step), sits: tracks.map(t => sits.get(t) || ""), round: tracks.map(t => round.get(t) || null), who: tracks.map((_, k) => who.get(k))};
@@ -562,7 +565,7 @@
           + `<h4>Look closely at</h4><label class="sc-check"><input type="checkbox" id="scMvHands"${C.hands ? " checked" : ""}> Their hands</label><label class="sc-check"><input type="checkbox" id="scMvFace"${C.face ? " checked" : ""}> Their face</label>`
           + (isPhoto ? `<label class="sc-check"><input type="checkbox" id="scMvFeet"${fixAll.carry ? " checked" : ""}> Keep feet on the floor</label>` + (frames?.light?.some(Boolean) ? `<label class="sc-check"><input type="checkbox" id="scMvLight"${C.light ? " checked" : ""}> Copy the lighting</label>` : "")
             // (2131) a photo has no preview, so it's asked here
-            + tracks.map((t, k) => `<label class="sc-check" title="For someone facing the wrong way, or whose knees bend backwards"><input type="checkbox" data-round-photo="${k}"${round.has(t) ? " checked" : ""}> Turn ${tracks.length > 1 ? `person ${k + 1}` : "them"} round</label>`).join("") : `<p class="hint" id="scMvTakes"></p>`);
+            + tracks.map((t, k) => `<label class="sc-check"${give[k] < 0 ? " hidden" : ""} title="For someone facing the wrong way, or whose knees bend backwards"><input type="checkbox" data-round-photo="${k}"${round.has(t) ? " checked" : ""}> Turn ${tracks.length > 1 ? `person ${k + 1}` : "them"} round</label>`).join("") : `<p class="hint" id="scMvTakes"></p>`);
         box.querySelectorAll("[data-round-photo]").forEach(c => { c.onchange = () => { if (c.checked) round.set(tracks[+c.dataset.roundPhoto], {all: true}); else round.delete(tracks[+c.dataset.roundPhoto]); }; });
         $b("#scMvClick").textContent = tracks.length > 1 ? `Click someone on the ${isPhoto ? "photo" : "video"} to give them to ${act(i)?.sim?.first || "this Sim"}.` : "";
         for (const [id, k] of [["#scMvHands", "hands"], ["#scMvFace", "face"], ["#scMvLight", "light"]]) { const el = $b(id); if (el) el.onchange = () => { C[k] = el.checked; takes(); }; }
