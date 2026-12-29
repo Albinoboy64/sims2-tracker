@@ -31,7 +31,7 @@ def _lot_made_things(install, made, offered):
     from studio import dbpf_write, lotmade, lotthings
     try:
         rows = [r for r in made.manifest()["made"] if r.get("kind") in ("table", "decor") and not r.get("undone") and r.get("state") == "saved"
-                and r.get("place", "downloads") == "downloads"]
+                and r.get("place", "downloads") == "downloads" and "BEDS_IN_GAME" not in (r.get("uses") or ())]   # (a bed on a made lot is untried)
         sources = _lot_made_sources(install) if rows else []
     except (dbpf_write.Refused, OSError, dbpf.Damaged):
         return {}

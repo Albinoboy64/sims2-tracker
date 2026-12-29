@@ -10,7 +10,7 @@ the game's own has where Sims touch it (measured on their models, 22 Dec 2026):
   90 degrees or slide 56 cm: so the hinges, the drawer's height, and the handles where the game puts a Sim's hand stay the game's, and the size
   changes round them.
 
-Not made: counters (six models that swap for corners and ends) and beds (bedding that moves as a Sim gets in).
+Not made: counters (six models that swap for corners and ends). Beds, whose bedding moves as a Sim gets in, are in madebeds.py.
 
 KINDS adds to measured.KINDS; groups() gives the mesh for dbpf_write.mesh, and check() is the checker's own look at one."""
 from studio import cc_check

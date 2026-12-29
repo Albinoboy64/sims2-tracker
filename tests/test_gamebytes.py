@@ -4,6 +4,7 @@ Here every such record in the game's own shipped lots, and a good many in its ob
 read and written back, and must come out as the game wrote it: the one judge that isn't the tracker's own code. Read
 only; skipped without the Legacy copy."""
 import os
+import re
 import struct
 import unittest
 
@@ -152,6 +153,34 @@ class MadeItemsFiles(unittest.TestCase):
                     self.assertAlmostEqual(max(p[c] for p in shape), want[c][1], places=3)
             n += 1
         self.assertEqual(n, 2)
+
+    def test_beds(self):
+        """(29 Dec 2026) Every base game bed's meshes come apart and go back together to the byte, and its still frame's clickable shape is its own
+        triangles in that bone's space, as the tracker makes one for a frame of its own."""
+        from studio import madebeds
+        n = 0
+        for _, d in self.beds("Objects03.package"):
+            m = madebeds._spans(d)
+            self.assertEqual(madebeds.put_together(m), d)
+            if not any(g[2].lower() == "frame" for g in m["groups"]):
+                continue
+            at, li, bones = madebeds._frame_of(m)
+            e = {m["els"][k][0]: m["els"][k][2] for k in m["links"][li][0]}
+            rows = lambda ident, k: [struct.unpack_from("<%df" % k, e[ident], o) for o in range(0, len(e[ident]), 4 * k)]
+            own = {"pos": rows(madebeds.POS, 3), "norm": rows(madebeds.NORM, 3), "uv": rows(madebeds.UV, 2), "faces": m["groups"][at][3]}
+            made = madebeds._spans(madebeds.reframed(d, [("frame", own)]))
+            box = lambda s: [(min(c), max(c)) for c in zip(*[p for tri in cc_check.hull(cc_check.R(s["shapes"][bones[0]], "shape"), "shape") for p in tri])]
+            for (a, b), (c, e_) in zip(box(m), box(made)):
+                self.assertAlmostEqual(a, c, places=3)
+                self.assertAlmostEqual(b, e_, places=3)
+            made["shapes"], made["groups"][at] = m["shapes"], m["groups"][at]
+            self.assertEqual(madebeds.put_together(made), d, "everything but that shape and its list of bones is the game's")
+            n += 1
+        self.assertGreaterEqual(n, 10)
+
+    def beds(self, package):
+        path = os.path.join(GAME, "Base", "TSData", "Res", "Sims3D", package)
+        return [x for x in (self.read("Sims3D", package, kinds=(cc_check.T["GMDC"],)) if os.path.isfile(path) else []) if re.search(rb"bed(single|double)[a-z]+_(tslocator|root_rot)_gmdc", x[1][:200].lower())]
 
     def test_face_models_and_mesh_nodes(self):
         """The plain models and mesh nodes the tracker writes itself are the game's own for its faces, byte for byte."""

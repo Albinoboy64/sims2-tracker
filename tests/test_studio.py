@@ -5409,6 +5409,20 @@ class StudioRoutes(TempCase):
                 with mock.patch.object(Src, "heights", lambda s: {k: 1.0 for k in measured.KINDS}):
                     told = {k["key"]: (k.get("tested"), k.get("opens")) for k in self.req("GET", "/api/studio/tables.json?hood=x")[1]["kinds"]}
                 self.assertEqual((told["sofa"], told["wardrobe"], told["drawers"]), ((True, None), (True, True), (True, True)))
+            # (29 Dec 2026) a bed: its frame with the game's own bedding drawn in it, and held until its sitting
+            from studio import madebeds
+            with mock.patch.dict(measured.KINDS, madebeds.KINDS):
+                bed = dict(ask, kind="doublebed", width=110, depth=65, top=5, leg=7, base="slats", legs="four", bedding="blue")
+                got = self.req("POST", "/api/studio/tables/shape", bed)[1]
+                self.assertEqual((got["tiles"], got["deep"], {b[0] for b in got["boxes"]}), (2, 3, {"top", "frame", "bedding"}))
+                self.assertIn("headboard height must be from 60 to 180 cm", self.req("POST", "/api/studio/tables/shape", dict(bed, width=20))[1]["error"])
+                for bad in ({"legs": "wheels"}, {"legs": None}, {"bedding": "silk"}, {"bedding": 3}, {"base": "arms"}):
+                    self.assertEqual(self.req("POST", "/api/studio/tables/shape", dict(bed, **bad))[0], 400, bad)
+                self.assertFalse(studio.BEDS_IN_GAME, "until Sims have slept in both in the Legacy game")
+                self.assertIn("a made bed waits for its test", self.req("POST", "/api/studio/tables/put", bed)[1]["error"])
+                with mock.patch.object(Src, "heights", lambda s: {k: 1.0 for k in measured.KINDS}), mock.patch.object(Src, "bedding", lambda s: {"blue": "Blue"}, create=True):
+                    told = next(k for k in self.req("GET", "/api/studio/tables.json?hood=x")[1]["kinds"] if k["key"] == "doublebed")
+                self.assertEqual((told["tested"], told["bedding"], list(told["legs"])), (False, {"blue": "Blue"}, ["four", "solid"]))
             self.assertEqual(len(self.req("POST", "/api/studio/tables/shape", ask)[1]["boxes"]), 3, "a pedestal end table")
             # (plan 277) with the picture each finish wears, for the page's 3D view; none for a photo or a finish not in the list
             with mock.patch.object(studio, "_material_tex", lambda planner, name: "tex " + name):

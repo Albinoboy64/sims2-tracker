@@ -5117,15 +5117,19 @@
                             {key: "sofa", label: "Sofa", height: 100, tested: false, bases: {arms: "With arms", plain: "Without arms"}, finishes: ["Cushions", "Frame"],
                              fields: {width: ["Width", 235, 296, 260], depth: ["Depth", 70, 90, 80], top: ["Back height", 75, 110, 90], leg: ["Arm width", 8, 25, 14]}},
                             {key: "drawers", label: "Chest of drawers", height: 100, tested: false, opens: true, bases: {bars: "Long handles", knobs: "Knobs"}, finishes: ["Drawers", "Case"],
-                             fields: {width: ["Width", 125, 198, 160], depth: ["Depth", 70, 90, 84], top: ["Height", 122, 150, 130], leg: ["Rows of drawers", 3, 6, 4]}}],
+                             fields: {width: ["Width", 125, 198, 160], depth: ["Depth", 70, 90, 84], top: ["Height", 122, 150, 130], leg: ["Rows of drawers", 3, 6, 4]}},
+                            {key: "singlebed", label: "Single bed", height: 93, bases: {plain: "Plain boards", slats: "Slatted boards"}, finishes: ["Boards", "Base and legs"], tested: false, deep: 3,
+                             legs: {four: "Four legs", solid: "Solid base"}, bedding: {blue: "Blue", leopard: "Leopard print"},
+                             fields: {width: ["Headboard height", 60, 180, 110], depth: ["Footboard height", 40, 110, 65], top: ["Board thickness", 3, 9, 5], leg: ["Leg width", 4, 14, 7]}}],
                     finishes: [["floor_ash", "Oakley Street"], ["floor_oakdark", "KwikGro"]], bases: ["four", "pedestal", "solid"],   // (1020: named as the catalogue does, which says nothing of what they're made of)
                     sizes: {width: [30, 98], depth: [30, 98], top: [2, 8], leg: [3, 12]}, price: [10, 5000], tested: false};
-      const realFetch = window.fetch, asked = [];
+      const realFetch = window.fetch, asked = [], shapes = [];
       const reply = v => Promise.resolve(new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}}));
       window.fetch = (u, o, ...a) => {
         if (String(u).startsWith("/api/studio/tables.json")) return reply(info);
         if (String(u) === "/api/studio/tables/shape") {
           const b = JSON.parse(o.body), w = b.width / 200, d = b.depth / 200, n = b.kind === "sofa" ? 3 : 1, c = (n - 1) / 2;
+          if (b.kind === "singlebed") { shapes.push(b); return reply({tiles: 1, deep: 3, looks: {}, boxes: [["top", -0.45, -0.33, 0.2, 0.45, -0.28, w * 2], ["frame", -0.44, -0.28, 0.2, 0.44, 2.01, 0.4], ["bedding", -0.44, -0.27, 0.4, 0.44, 2, 0.7]]}); }
           return reply({tiles: n, boxes: [["frame", c - 0.05, -0.05, 0, c + 0.05, 0.05, 0.76], ["top", c - w, -d, 0.76, c + w, d, 0.8]]});
         }
         if (String(u) === "/api/studio/tables/check") { asked.push(JSON.parse(o.body)); return reply({ok: true, problems: [], size: 30720, resources: 21, height: 80, cost: 1000, tested: false}); }
@@ -5213,6 +5217,19 @@
         ok(/what opens stays where a Sim's hand goes/.test(q(".mk-tb-form .hint").textContent), "and what doesn't change with its size");
         const drawerRows = q('[data-tb="leg"]'); drawerRows.value = "9"; drawerRows.dispatchEvent(new Event("change", {bubbles: true}));
         eq(q("#mkTbFit").textContent, "Rows of drawers takes 3 to 6, so it's 6.", "no unit there either");
+        // (29 Dec 2026) a bed: its legs and bedding to choose too, its mattress said to stay the game's, and no width to mark on a photo
+        ok(!q('[data-tb="bedding"]') && !("bedding" in asked[1]), "bedding only for a bed");
+        const bedKind = q('[data-tb="kind"]'); bedKind.value = "singlebed"; bedKind.dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => q('[data-tb="bedding"]'), "the bed's own choices");
+        eq([q('[data-tb="width"]').previousElementSibling.textContent, q('[data-tb="legs"]').value, q('[data-tb="bedding"]').value].join(), "Headboard height (cm),four,blue", "its sizes, legs and bedding");
+        ok(/mattress, its size and its bedding stay the game's/.test(q(".mk-tb-form .hint").textContent), "and what doesn't change");
+        ok(!q('[data-tb-mark="width"]') && !q('[data-tb-mark="scale"]') && q('[data-tb-mark="frame_picture"]').textContent === "Base and legs", "a photo gives only its finishes");
+        const covers = q('[data-tb="bedding"]'); covers.value = "leopard"; covers.dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => shapes.some(b => b.bedding === "leopard" && b.legs === "four"), "sent with its shape");
+        await until(() => /90 by 234 cm on 3 tiles.*110 cm high.*sketch of the game's own/.test(q("#mkTbSay").textContent), "how much floor it takes");
+        ok(q("#mkTbPut").disabled, "Put waits for the beds' own game test");
+        await carryOn("tables");
+        await until(() => q('[data-tb="bedding"]')?.value === "leopard", "a draft keeps its bedding");
         // two boxes that can't hide each other (above it but behind it) say nothing, so what covers the drawers' inside comes after it
         const drawn = (...b) => StudioSizes.ordered(b, [0.5, 0.7, 0.5]).map(x => x[0]).join("");
         eq([drawn(["a", 0, 0, 0, 1, 1, 1], ["b", 0, 0, 1, 1, 1, 2]), drawn(["b", 0, 1, 0, 1, 2, 1], ["a", 0, 0, 0, 1, 1, 1]), drawn(["c", 0, 1, 0, 1, 2, 1], ["d", 0, 0, 1, 1, 1, 2])].join(), "ab,ab,cd", "furthest first");

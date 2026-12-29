@@ -496,6 +496,13 @@ Create parts) fill the window.
   (a size's change keeps the plan if it fits: `shiftFor`, `shiftPlan`, then `thingsFit` against the new size's things) and `answers.js` (Check's answer,
   the names the game can't show). `picker.js` lies over the plan and takes things too; their pictures come from `/api/studio/lots/thingpic.json`
   (`server_parts/thing_pics.py`: the game's mesh with its small texture level, drawn on the server in about 0.05 s and kept in memory).
+- **Beds** (29 Dec 2026, `madebeds.py`, `BEDS_IN_GAME`, off until its Legacy sitting): the game's cheap single and moderate double with a frame of the player's
+  sizes. A bed's mesh is mostly bedding that moves on some fifty bones, so it isn't built from nothing like the other pieces: `_spans` takes the game's mesh
+  apart, `put_together` puts it back to the byte (every base game bed, `test_gamebytes`), and `reframed` swaps only its still "frame" group for two of ours,
+  boards and base, with that bone's clickable shape. The bedding, its bones, slots and the see-through piece Sims fade under stay byte for byte. The wall shadow
+  is stretched to the headboard's height. The checker makes the whole mesh again from the frame it reads and wants the same bytes, then judges the frame by itself:
+  inside its tiles, nothing beside the bedding above the base where Sims get in, something under the mattress, and a headboard. The bedding is one of the
+  game's own 17 materials. If a made name has the number of something of the game's (about one in 300), the next is tried.
 - **Furniture that opens** (28 Dec 2026, `madeshapes.MOVING`, `MOVING_FURNITURE_IN_GAME`, on since its Legacy sitting that day): a wardrobe (the
   game's Armoire - Art Nouveau) and a chest of drawers (Dresser - Colonial). The game's animations turn the wardrobe's bones `l_door_rot` and `r_door_rot`
   90 degrees and slide the dresser's `drawerup_trans` 56 cm, always from the same place, so the hinges (x -0.147 and 1.148), the drawer's height and the

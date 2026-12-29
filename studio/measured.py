@@ -62,7 +62,11 @@ KINDS = {
 from studio import madeshapes  # noqa: E402  (8.47: dining tables, a desk, chairs, sofas and a bookcase)
 
 KINDS.update(madeshapes.KINDS)
+from studio import madebeds  # noqa: E402  (29 Dec 2026: a single and a double bed)
+
+KINDS.update(madebeds.KINDS)
 BODY = "body"
+NAMED = tuple(T[t] for t in ("CRES", "SHPE", "GMND", "GMDC", "TXMT", "TXTR"))   # (what's numbered by its name)
 DECOR_HEIGHT = 2.0   # (m: the tallest made decor; the game's Venus is 2.28)
 BASES = ("four", "pedestal", "solid")
 SIZE = {"width": (30, 98), "depth": (30, 98), "top": (2, 8), "leg": (3, 12)}
@@ -337,7 +341,7 @@ def sizes_of(body, kind=None):
         v = body.get(k)
         lo, hi = limits[k]
         if type(v) not in (int, float) or isinstance(v, bool) or not math.isfinite(v) or not lo <= v <= hi:
-            word = KINDS[kind]["sizes"][k][0].lower() if kind in madeshapes.KINDS else k
+            word = KINDS[kind]["sizes"][k][0].lower() if KINDS.get(kind, {}).get("sizes") else k
             raise MeasuredError("its %s must be from %d to %d%s" % (word, lo, hi, "" if word.capitalize() in madeshapes.COUNTS else " cm"))
         out.append(round(float(v), 1) / 100)
     return tuple(out)
@@ -362,6 +366,12 @@ def free_group(seed, taken):
         if cand not in taken:
             return cand
     raise MeasuredError("no free group could be found for it")
+
+
+def _again(body):
+    """What the names of a second try or later are also worked out from (body's "again"): its first ones were the game's or Downloads' already."""
+    n = body.get("again", 1)
+    return (n,) if n > 1 else ()
 
 
 def make(objects, scene, kind, body, label, description, taken_guids, taken_groups):
@@ -394,6 +404,8 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     if not 1 <= len(label) <= 40 or game_text(label) != label:
         raise MeasuredError("give it a name of up to 40 letters")
     description = game_text(description or "").strip()[:200]
+    if k.get("family") == "bed":
+        return _make_bed(objects, scene, kind, k, (width, depth, top, leg), body, finishes, label, description, price, taken_guids, taken_groups)
     obj = object_files(objects, k["source"], k.get("objds", 1), madeshapes.dropped(k))
     model = k["model"]
     cres, shpe = scene("cres", model + "_cres"), None
@@ -421,13 +433,36 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
         raise MeasuredError("the game table's materials aren't in the game's 3D files")
 
     stem = "s2t_%s_%s_%s" % (recolour.slug(label, "table"), kind,
-                             "%08x" % (zlib.crc32(repr((kind, width, depth, top, leg, base, [_finish_tag(f) for f in finishes])).encode()) & 0xFFFFFFFF))
+                             "%08x" % (zlib.crc32(repr((kind, width, depth, top, leg, base, [_finish_tag(f) for f in finishes]) + _again(body)).encode()) & 0xFFFFFFFF))
     mtop, mframe = stem + "_" + TOP, stem + "_" + FRAME
     return _copied(obj, model, (cres, shpe, shapes[0], gmnd, gmnd_name, gmdc_name), mat, stem, kind, label, description, price,
                    [(SHADOW, shadow), (TOP, w.PREFIX + mtop), (FRAME, w.PREFIX + mframe)],
                    madeshapes.groups(k, (width, depth, top, leg), base, height, nodes[k["hang"]] if k.get("hang") else 0.0) if "shape" in k
                    else shape_groups(height, width, depth, top, base, leg), [(mtop, finishes[0]), (mframe, finishes[1])],
                    height, taken_guids, taken_groups, joints)
+
+
+def _make_bed(objects, scene, kind, k, sizes, body, finishes, label, description, price, taken_guids, taken_groups):
+    """make() for a bed (studio/madebeds.py): body's "base" (its boards' style), "legs" and "bedding" (the game's own, by madebeds.BEDDING's key)."""
+    legs, cover = body.get("legs"), madebeds.named(body.get("bedding"))
+    if legs not in madebeds.LEGS:
+        raise MeasuredError("choose its legs from those listed")
+    if cover is None:
+        raise MeasuredError("choose its bedding from those listed")
+    obj = object_files(objects, k["source"], k["objds"])
+    chain = madebeds.game_model(scene, k["model"])
+    mat = scene("txmt", madebeds.frame_material(chain).lower() + "_txmt")
+    if mat is None or scene("txmt", madebeds.BEDDING_NAME % cover + "_txmt") is None:
+        raise MeasuredError("the game bed's materials aren't in the game's 3D files")
+    stem = "s2t_%s_%s_%s" % (recolour.slug(label, "bed"), kind,
+                             "%08x" % (zlib.crc32(repr((kind, sizes, body["base"], legs, cover, [_finish_tag(f) for f in finishes]) + _again(body)).encode()) & 0xFFFFFFFF))
+    guid, group = free_guid(stem, taken_guids), free_group(stem, taken_groups)
+    solids = madebeds.solid_groups(k, sizes, body["base"], legs)
+    res = madebeds.model_files(k, chain, stem, cover, solids, sizes[0])
+    res += _materials(mat, [(stem + "_" + TOP, finishes[0]), (stem + "_" + FRAME, finishes[1])])
+    res += _object_copy(obj, k["model"], stem, label, description, price, guid, group, taken_guids)
+    return {"resources": res, "name": stem, "guid": guid, "group": group, "kind": kind, "height": sizes[0],
+            "copied": [chain["cres"], *[chain[p][n] for p in ("body", "shadow") for n in (3, 5)]], "source": obj["group"]}
 
 
 def _bones(gmdc):
@@ -465,7 +500,15 @@ def _copied(obj, model, chain, mat, stem, kind, label, description, price, parts
     res.append(_keyed(T["SHPE"], sd))
     mesh_base = (new_model + gmdc_name[len(model):])[:-len("_gmdc")]
     res.append(w.mesh(mesh_base, groups, joints, click=True))
-    m = cc_check.read_rcol(mat, T["TXMT"])["block"]
+    res += _materials(mat, finishes)
+    res += _object_copy(obj, model, new_model, label, description, price, guid, group, taken_guids)
+    return {"resources": res, "name": new_model, "guid": guid, "group": group, "kind": kind, "height": height,
+            "copied": [cres, gmnd], "source": obj["group"]}
+
+
+def _materials(mat, finishes):
+    """A copy of the game's material `mat` for each (name, finish), and the player's picture for a finish that is one."""
+    res, m = [], cc_check.read_rcol(mat, T["TXMT"])["block"]
     base_tex = m["props"].get("stdMatBaseTextureName")
     if not base_tex:
         raise MeasuredError("the game table's material has no texture to swap")
@@ -475,12 +518,18 @@ def _copied(obj, model, chain, mat, stem, kind, label, description, price, parts
             finish = w.PREFIX + mname
         props = [(pk, finish if pk.startswith("stdMatBase") and pk.endswith("TextureName") else pv) for pk, pv in m["props"].items()]
         res.append(w.material(mname, m["kind"], props, _textures(m["textures"], base_tex, finish), description=w.PREFIX + mname))
+    return res
+
+
+def _object_copy(obj, model, new_model, label, description, price, guid, group, taken_guids):
+    """The game's object files (object_files') as a made piece's own, in the group `group` with the GUID `guid`."""
+    res = []
     # the object files, in their own group (8.47: one object record a tile and one for the whole, each a GUID of its own)
     old_guid = guid_of(obj["objd"][4])
     guids, taken = {obj["objd"][2]: guid}, set(taken_guids) | {guid}
     for t, g_, i, i2, d in sorted(obj["files"], key=lambda p: p[:4]):
         if t == T_OBJD and i not in guids:
-            guids[i] = free_guid("%s#%x" % (stem, i), taken)
+            guids[i] = free_guid("%s#%x" % (new_model, i), taken)
             taken.add(guids[i])
     for t, g_, i, i2, d in obj["files"]:
         if t == T_OBJD:
@@ -496,8 +545,7 @@ def _copied(obj, model, chain, mat, stem, kind, label, description, price, parts
         res.append((t, group, i, i2, d))
     if old_guid == guid:
         raise MeasuredError("no free GUID could be found for it")
-    return {"resources": res, "name": new_model, "guid": guid, "group": group, "kind": kind, "height": height,
-            "copied": [cres, gmnd], "source": obj["group"]}
+    return res
 
 
 def _textures(textures, base, new):
@@ -666,36 +714,10 @@ def _game_model(scene, model):
     return {"cres": cres, "shpe": shpe, "shape": shapes[0], "gmnd": gmnd, "gmnd_name": gm.split("!")[-1].lower()}
 
 
-def check(raw, world, objects, scene):
-    """None if `raw` is a made table as make() makes one from the game's own files (objects, scene as for make), else
-    MeasuredError naming what's wrong. Its kind is read from its model's name (s2t_<name>_<kind>_<8 hex>). Read on its own terms: the copied files are the game's with only
-    the changes make() allows; the mesh stays in its tile with its top at the slot; the materials are the game
-    table's with a game texture; the GUID and group are no one else's."""
-    entries = cc_check.read_header(bytes(raw))
-    got = {}
-    for t, g, i, i2, off, size in entries:
-        if (t, g, i, i2) in got:
-            raise MeasuredError("a file is in it twice")
-        got[(t, g, i, i2)] = bytes(raw[off:off + size])
-    # the model chain: one of each, named after one made model
-    of = lambda t: [key for key in got if key[0] == t]
-    if any(len(of(t)) != 1 for t in (T["CRES"], T["SHPE"], T["GMND"], T["GMDC"])) or len(of(T["TXMT"])) not in (1, 2):
-        raise MeasuredError("it doesn't hold one model, shape, mesh node and mesh and its materials")
-    cname = _own_name(got[of(T["CRES"])[0]])
-    m = re.fullmatch(re.escape(w.PREFIX) + r"(s2t_[a-z0-9_]{1,60})_cres", cname)
-    if not m:
-        raise MeasuredError("its model isn't named as the tracker names its own")
-    new_model = m.group(1)
-    kind = re.fullmatch(r"s2t_[a-z0-9]{0,24}_([a-z]+)_[0-9a-f]{8}", new_model)
-    k = KINDS.get(kind.group(1)) if kind else None
-    if k is None:
-        raise MeasuredError("its model isn't named after a kind of table the tracker makes")
-    decor = k.get("family") == "decor"
-    if len(of(T["TXMT"])) != 2:   # (a table's top and frame; decor's body and its own shadow)
-        raise MeasuredError("it doesn't hold one model, shape, mesh node and mesh and its materials")
-    model = k["model"]
-    more = kind.group(1) in madeshapes.LIMITS
-    obj = object_files(objects, k["source"], k.get("objds", 1), madeshapes.dropped(k))
+def _check_model(kind, k, got, of, scene, new_model):
+    """MeasuredError unless a made piece's model, shape, mesh node and mesh are the game's, renamed, with a mesh of the tracker's making. Gives (the
+    game's material its own are copies of, the game's shadow material)."""
+    decor, model, more = k.get("family") == "decor", k["model"], kind in madeshapes.LIMITS
     gm = _game_model(scene, model)
     keys = {}
     gmdc_name = gm["gmnd_name"][:-5] + "_gmdc"
@@ -745,13 +767,13 @@ def check(raw, world, objects, scene):
         by_bone = _by_bone(mesh, len(names) - 1, bones)
         if b["shape"] or any(not _same_triangles([[tuple(c + d for c, d in zip(p, q[4:])) for p in tri] for tri in by_bone.get(n, [])], b["bone_shapes"][n]) for n, q in enumerate(b["bones_at"])):
             raise MeasuredError("its shape for clicking on isn't the mesh's own")
-        why = madeshapes.check_moving(kind.group(1), by_bone)
+        why = madeshapes.check_moving(kind, by_bone)
         if why:
             raise MeasuredError(why)
     elif sorted(solid) != sorted(b["shape"]):
         raise MeasuredError("its shape for clicking on isn't the mesh's own")
     if more:   # (8.47: read by madeshapes.check's own numbers)
-        why = madeshapes.check(kind.group(1), madeshapes.triangles(mesh), nodes.get(k["hang"], 0.0) if k.get("hang") else 0.0)
+        why = madeshapes.check(kind, madeshapes.triangles(mesh), nodes.get(k["hang"], 0.0) if k.get("hang") else 0.0)
         if why:
             raise MeasuredError(why)
     at, tops = 0, []
@@ -767,6 +789,45 @@ def check(raw, world, objects, scene):
         at += n
     if not decor and not more and (not tops or abs(max(tops) - height) > 1e-4):
         raise MeasuredError("its top isn't at the height things are put on it")
+    return main, shadow
+
+
+def check(raw, world, objects, scene):
+    """None if `raw` is a made table as make() makes one from the game's own files (objects, scene as for make), else
+    MeasuredError naming what's wrong. Its kind is read from its model's name (s2t_<name>_<kind>_<8 hex>). Read on its own terms: the copied files are the game's with only
+    the changes make() allows; the mesh stays in its tile with its top at the slot; the materials are the game
+    table's with a game texture; the GUID and group are no one else's."""
+    entries = cc_check.read_header(bytes(raw))
+    got = {}
+    for t, g, i, i2, off, size in entries:
+        if (t, g, i, i2) in got:
+            raise MeasuredError("a file is in it twice")
+        got[(t, g, i, i2)] = bytes(raw[off:off + size])
+    # the model chain: one of each, named after one made model
+    of = lambda t: [key for key in got if key[0] == t]
+    if len(of(T["CRES"])) != 1:
+        raise MeasuredError("it doesn't hold one model, shape, mesh node and mesh and its materials")
+    cname = _own_name(got[of(T["CRES"])[0]])
+    m = re.fullmatch(re.escape(w.PREFIX) + r"(s2t_[a-z0-9_]{1,60})_cres", cname)
+    if not m:
+        raise MeasuredError("its model isn't named as the tracker names its own")
+    new_model = m.group(1)
+    kind = re.fullmatch(r"s2t_[a-z0-9]{0,24}_([a-z]+)_[0-9a-f]{8}", new_model)
+    k = KINDS.get(kind.group(1)) if kind else None
+    if k is None:
+        raise MeasuredError("its model isn't named after a kind of table the tracker makes")
+    decor, bed = k.get("family") == "decor", k.get("family") == "bed"
+    chain = (T["CRES"], T["SHPE"], T["GMND"], T["GMDC"])
+    if any(len(of(t)) != (2 if bed else 1) for t in chain[1:]) or len(of(T["TXMT"])) != 2:   # (a table's top and frame; decor's body and its own shadow)
+        raise MeasuredError("it doesn't hold one model, shape, mesh node and mesh and its materials")
+    model = k["model"]
+    obj = object_files(objects, k["source"], k.get("objds", 1), madeshapes.dropped(k))
+    if bed:   # (its shadows have a shape and a mesh of their own)
+        main, shadow = madebeds.check_model(kind.group(1), k, [(key, got[key]) for t in chain for key in of(t)], scene, new_model), None
+    else:
+        main, shadow = _check_model(kind.group(1), k, got, of, scene, new_model)
+    mshadow = new_model + "_" + SHADOW
+    own_parts = [(p, w.PREFIX + new_model + "_" + p) for p in ((BODY,) if decor else (TOP, FRAME))]
     # the materials: the game table's, each with one of the game's textures
     if decor:
         main = k["material"]
@@ -816,7 +877,7 @@ def check(raw, world, objects, scene):
     # the object files: the game table's, in a group of its own
     files = {key: d for key, d in got.items() if key[0] in OBJECT_TYPES}
     groups = {key[1] for key in files}
-    if len(groups) != 1 or len(files) + 4 + len(of(T["TXMT"])) + len(pictures) != len(got) or len(of(T["TXTR"])) != len(pictures):
+    if len(groups) != 1 or len(files) + sum(len(of(t)) for t in chain) + len(of(T["TXMT"])) + len(pictures) != len(got) or len(of(T["TXTR"])) != len(pictures):
         raise MeasuredError("it holds files the tracker doesn't make")
     group = groups.pop()
     if group & 0xFF000000 != 0x7F000000 or group in world.game_groups or world.group_in_downloads(group):
@@ -881,15 +942,25 @@ class GameSource:
         return self._parts
 
     def scene(self, kind, name):
+        if kind == "names_txmt":   # (only whether it's there, without reading it)
+            return name.lower() in self.planner._objects()["txmt"]
         if kind == "names":
             return sorted(n for n in self.planner._objects()["shpe"] if n.startswith(name.lower()))
         return self.planner._obj_res(kind, name.lower())
+
+    def bedding(self):
+        """{key: what the page calls it} of the game's bedding a made bed can wear, those this game has."""
+        return {b: word for b, word in madebeds.BEDDING.items() if self.scene("names_txmt", madebeds.BEDDING_NAME % b + "_txmt")}
 
     def heights(self):
         """{kind: its top's height in metres} for the kinds whose game table and model are here."""
         out = {}
         for key, k in KINDS.items():
             d = self.scene("cres", k["model"] + "_cres")
+            if k.get("family") == "bed":
+                if d and self.bedding():
+                    out[key] = k["high"]
+                continue
             h = _node_heights(d).get(k["slot"]) if d and k.get("slot") else madeshapes.SEAT if d and k.get("seats") else 1.0 if d and k.get("shape") in ("bookcase", "wardrobe", "drawers") else None
             if h:
                 out[key] = h

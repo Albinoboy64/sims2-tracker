@@ -9,6 +9,9 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 8.91 to 9.01 (29 Dec 2026).
 
+- Make for the game: single and double beds, from your own headboard, footboard, boards and legs. The mattress and bedding stay the game's.
+  *(Only once `BEDS_IN_GAME` is on, after their sitting.)*
+
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
 A new copy put in the game's own folder is refused, and says so, but the launcher has already made an empty `data` folder beside it by then. Harmless
@@ -36,6 +39,15 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 ## Left from the plan's stage 9 (24 Dec 2026)
 
 - **Pictures in the Things list:** stairs built step by step show one of their parts.
+
+## A single and a double bed from sizes, waiting for their Legacy sitting (29 Dec 2026)
+
+Built and checked, but Put in the game is off (`BEDS_IN_GAME`): no made bed has been in the game.
+
+- **To see in the sitting:** a Sim sleeping and relaxing, the bed made afterwards, two Sims in the double, getting in on both sides, a child, waking, the bed from far off,
+  burnt, a second colour, Undo and Put it back, a share remade, and the headboard's shadow on the wall behind.
+- **Not on Lot maker lots:** a lot's things are copied from the game's shipped lots by their object, and a bed is several objects there. Left out until the bed itself has passed.
+- **Not made:** other mattress sizes (Sims get in, lie and turn where the game's animations put them), bunk or four-poster beds, and cots.
 
 ## A wardrobe and a chest of drawers from sizes, on since the Legacy sitting of 28 Dec 2026
 

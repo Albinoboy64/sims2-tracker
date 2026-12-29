@@ -25,7 +25,7 @@ could be started now).
 
 | No. | What | Needs |
 |---|---|---|
-| 18 | **More furniture from sizes:** shelves, counters and beds aren't built. Tables, desks, chairs, sofas, bookcases, wardrobes and chests of drawers are done | Work on the rest |
+| 18 | **More furniture from sizes:** shelves and counters aren't built. Tables, desks, chairs, sofas, bookcases, wardrobes and chests of drawers are done; a single and a double bed are built and wait for their Legacy sitting | Work on the rest |
 | 24 | **Poses and dances the game itself can play** | You: it needs game code, which your safety rules forbid |
 
 ## 4. Not built: photo Sims

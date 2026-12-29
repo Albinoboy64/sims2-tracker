@@ -283,10 +283,14 @@ FURNITURE_SIZES_IN_GAME = True   # (8.47: dining tables, a desk, chairs, sofas a
 MOVING_FURNITURE_IN_GAME = True   # (28 Dec 2026: a wardrobe whose doors open and a chest of drawers whose drawer slides: on since that day's
                                   # Legacy sitting: Sims changed clothes at both, and both came back after saving and reopening the lot)
 
+BEDS_IN_GAME = False   # (29 Dec 2026: a single and a double bed, studio/madebeds.py: off until Sims have slept in both in the Legacy game)
+
 
 def _sizes_uses(kind):
     """The switches a kind of furniture from sizes goes into the game by (none for the two end tables)."""
-    from studio import madeshapes
+    from studio import madebeds, madeshapes
+    if kind in madebeds.KINDS:
+        return ("FURNITURE_SIZES_IN_GAME", "BEDS_IN_GAME")
     return () if kind not in madeshapes.KINDS else ("FURNITURE_SIZES_IN_GAME",) + (("MOVING_FURNITURE_IN_GAME",) if kind in madeshapes.MOVING else ())
 
 
@@ -294,7 +298,9 @@ def _table_asked(body):
     """A made table's request checked before anything is read: Bad (a 400) for anything its page never sends."""
     from studio import measured
     if not isinstance(body, dict) or body.get("kind") not in measured.KINDS or body.get("base") not in measured.KINDS[body["kind"]].get("bases", measured.BASES) \
-            or measured.KINDS[body["kind"]].get("family"):
+            or measured.KINDS[body["kind"]].get("family") == "decor":
+        raise Bad("bad request")
+    if measured.KINDS[body["kind"]].get("family") == "bed" and (body.get("legs") not in measured.madebeds.LEGS or not measured.madebeds.named(body.get("bedding"))):
         raise Bad("bad request")
     if not isinstance(body.get("hood", ""), str) or any(not isinstance(body.get(k), str) for k in ("top_finish", "frame_finish")):
         raise Bad("bad request")
@@ -328,7 +334,7 @@ def _table_body(planner, body):
     from studio import measured
     if body.get("kind") not in measured.KINDS or body.get("base") not in measured.KINDS[body["kind"]].get("bases", measured.BASES):
         raise Bad("bad request")
-    out = {k: body.get(k) for k in ("width", "depth", "top", "leg", "base", "price")}
+    out = {k: body.get(k) for k in ("width", "depth", "top", "leg", "base", "price", "legs", "bedding")}
     floors = {n for n, _ in (room_materials(planner) or {}).get("floors", [])}
     for k in ("top_finish", "frame_finish"):
         f = body.get(k)
@@ -355,7 +361,8 @@ def tables_info(h, sc, qs):
     planner, install, _ = got
     heights = _table_source(planner, install).heights()
     mats = room_materials(planner) or {}
-    more = lambda k, v: {"fields": {f: list(x) for f, x in v["sizes"].items()}, "bases": v["bases"], "finishes": list(v["finishes"]), **({"opens": True} if v.get("bones") else {}), "tested": all(globals()[n] for n in _sizes_uses(k))} if v.get("sizes") else {}
+    beds = lambda v: {"deep": v["deep"], "legs": measured.madebeds.LEGS, "bedding": _table_source(planner, install).bedding()} if v.get("family") == "bed" else {}
+    more = lambda k, v: {**beds(v), "fields": {f: list(x) for f, x in v["sizes"].items()}, "bases": v["bases"], "finishes": list(v["finishes"]), **({"opens": True} if v.get("bones") else {}), "tested": all(globals()[n] for n in _sizes_uses(k))} if v.get("sizes") else {}
     return {"kinds": [{"key": k, "label": v["label"], "height": round(heights[k] * 100), **more(k, v)} for k, v in measured.KINDS.items() if k in heights],
             "finishes": mats.get("floors", []), "bases": list(measured.BASES), "sizes": measured.SIZE, "price": list(measured.PRICE),
             "tested": MEASURED_IN_GAME}
@@ -367,6 +374,8 @@ def tables_shape(body, planner=None):
     from studio import madeshapes, measured
     _table_asked(body)
     k = measured.KINDS[body["kind"]]
+    if k.get("family") == "bed":
+        return _bed_shape(planner, body, k)
     if "shape" not in k:   # (the two end tables: the same shapes, at their own heights)
         k = dict(madeshapes.KINDS["diningsmall"], height={"lowtable": 0.5}.get(body["kind"], 0.8))
     try:
@@ -375,6 +384,19 @@ def tables_shape(body, planner=None):
         return {"error": "Couldn't draw it: %s." % e}
     return {"boxes": [["top", *b] for b in tops] + [["frame", *b] for b in frame], "tiles": k.get("tiles", 1),
             "looks": _finish_looks(planner, body)}
+
+
+def _bed_shape(planner, body, k):
+    """tables_shape for a bed: its boxes with the game's own bedding's room ("bedding"), how many tiles deep it is, and its bedding's picture too."""
+    from studio import madebeds, measured
+    try:
+        tops, frame = madebeds.boxes(k, measured.sizes_of(body, body["kind"]), body["base"], body["legs"])
+    except measured.MeasuredError as e:
+        return {"error": "Couldn't draw it: %s." % e}
+    looks = _finish_looks(planner, body)
+    looks["bedding"] = _material_tex(planner, madebeds.BEDDING_NAME % body["bedding"]) if planner is not None else None
+    return {"boxes": [[part, *b] for part, bs in (("top", tops), ("frame", frame), ("bedding", madebeds.bedding(k))) for b in bs], "tiles": k["tiles"],
+            "deep": k["deep"], "looks": looks}
 
 
 def _finish_looks(planner, body):
@@ -395,8 +417,11 @@ def _table_made(h, sc, body, doing):
     try:
         choice = _table_body(planner, body)
         groups = set(world.game_groups) | {(k >> 64) & 0xFFFFFFFF for k in world._dl}
-        res = measured.make(src.objects(), src.scene, body["kind"], choice, _make_title(body, "tables"),
-                            body.get("description") or "", world.object_guids | world.covering_guids, groups)
+        for n in range(1, 9):   # (29 Dec 2026: about one name in 300 has the number of something of the game's, so the next is tried)
+            res = measured.make(src.objects(), src.scene, body["kind"], dict(choice, again=n), _make_title(body, "tables"),
+                                body.get("description") or "", world.object_guids | world.covering_guids, groups)
+            if not any(world.clash(t, i) for t, _, i, _, _ in res["resources"] if t in measured.NAMED):
+                break
     except measured.MeasuredError as e:
         return {"error": "Couldn't %s: %s." % (doing, e)}
     world.allow_objects(src.objects(), src.scene)
@@ -425,9 +450,9 @@ def tables_put(h, sc, body):
     _table_asked(body)
     if not MEASURED_IN_GAME:
         return {"error": "Couldn't put it in the game: made tables wait for their test in the game first."}
-    from studio import madeshapes
+    from studio import madebeds, madeshapes, measured
     if not all(globals()[n] for n in _sizes_uses(body["kind"])):
-        return {"error": "Couldn't put it in the game: %s for its test in the game first." % ("furniture that opens waits" if body["kind"] in madeshapes.MOVING else "furniture from sizes waits")}
+        return {"error": "Couldn't put it in the game: %s for its test in the game first." % ("furniture that opens waits" if body["kind"] in madeshapes.MOVING else "a made bed waits" if body["kind"] in madebeds.KINDS and FURNITURE_SIZES_IN_GAME else "furniture from sizes waits")}
     if _game_running():
         return {"error": "Couldn't put it in the game: The Sims 2 is open. Close the game, then try again."}
     got = _table_made(h, sc, body, "put it in the game")
@@ -436,7 +461,7 @@ def tables_put(h, sc, body):
     _, _, made, world, res = got
     raw = dbpf_write.package_bytes(res["resources"])
     title = _make_title(body, "tables")
-    word = madeshapes.KINDS[body["kind"]]["label"].lower() if body["kind"] in madeshapes.KINDS else "table"
+    word = measured.KINDS[body["kind"]]["label"].lower() if body["kind"] in madeshapes.KINDS or body["kind"] in madebeds.KINDS else "table"
     first = stem = _file_stem(title, word)
     n = 2
     while os.path.lexists(os.path.join(made.folder, stem + ".package")):
