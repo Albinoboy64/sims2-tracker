@@ -173,6 +173,41 @@ def free_name(src, db, sex, tone, groups, pictures, ages, label, tag, clash):
     return base
 
 
+GREY = (62.0, 1.3, -1.0)     # the game's own elders' hair, the middle of its 32 grown styles (L*a*b*, 29 Dec 2026): soft, and with next to no colour in it
+GREY_SPREAD, GREY_MOST = 8.5, 24.0   # how far its light and dark places are from that, usually and at most
+
+
+def gone_grey(pictures):
+    """The hair's pictures gone grey as the game's own does: a silver with gentle light and shade, whatever colour it was. Hair that's white or grey already is
+    left as it is. (Scaled up to grey as a recolour is, dark hair came out hard black and white, and red hair blue: seen in the game, 29 Dec 2026.)"""
+    counts = {}
+    for _w, _h, d in pictures:
+        for k in range(0, len(d), 4*7):                                       # (one dot in seven is plenty)
+            if d[k + 3] >= rc.SOLID:
+                c = d[k:k + 3]
+                counts[c] = counts.get(c, 0) + 1
+    many = sum(counts.values())
+    if not many:
+        return pictures
+    seen = [(rc.lab(c), n) for c, n in counts.items()]
+    mean = [sum(q[k]*n for q, n in seen)/many for k in range(3)]
+    if mean[0] > 52 and math.hypot(*mean[1:]) < 9:
+        return pictures
+    spread = math.sqrt(sum((q[0] - mean[0])**2*n for q, n in seen)/many)
+    middle, much = min(max(GREY[0], mean[0]), 74.0), min(2.2, GREY_SPREAD/max(spread, 1e-6))
+    out, memo = [], {}
+    for x, y, d in pictures:
+        new = bytearray(d)
+        for k in range(0, len(d), 4):
+            c = d[k:k + 3]
+            got = memo.get(c)
+            if got is None:
+                got = memo[c] = bytes(rc.rgb((middle + GREY_MOST*math.tanh((rc.lab(c)[0] - mean[0])*much/GREY_MOST), GREY[1], GREY[2])))
+            new[k:k + 3] = got
+        out.append((x, y, bytes(new)))
+    return out
+
+
 def _looks(src, ch, groups, pictures, base):
     """(materials and textures, [each group's material]) in one colour."""
     res, keys = [], []
@@ -224,7 +259,7 @@ def build(src, db, made, sex, label, tag, accept=None, clash=None):
             key, ch = base_for(src, db, sex, age, colour)
             more = []
             if colour not in looks:   # (one set of pictures a colour, for every age)
-                pictures = made["pictures"] if colour == tone else [(x, y, rc.recolour_pixels(x, y, d, rc.rgb(rc.HAIR_LAB["grey"]))[0]) for x, y, d in made["pictures"]]
+                pictures = made["pictures"] if colour == tone else gone_grey(made["pictures"])
                 more, keys = _looks(src, ch, groups, pictures, base if colour == tone else base + "_" + colour)
                 looks[colour] = keys
             mine = "%s_%s" % (base, LETTER[age])

@@ -88,7 +88,8 @@ def scalp(head):
     def rim(f):
         e, c = np.unique(np.sort(np.r_[f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]], 1), axis=0, return_counts=True)
         return e[c == 1]
-    u = rim(f)
+    u = every = rim(f)
+    face = f
     u = u[place[u].mean(1)[:, 2] > 1.67]
     t = np.linspace(0, 1, 40)[:, None]
     loop = np.concatenate([place[a]*(1 - t) + place[b]*t for a, b in u])
@@ -107,7 +108,9 @@ def scalp(head):
     under = (d < .006) & (cKDTree(loop).query(skin[j])[0] > .004) & (((tried - skin[j])*out[j//60]).sum(1) < -.0008)
     f = f[~under.reshape(len(f), -1).any(1)]                                  # (none in the root of an ear)
     n = hm.normals(v, f)
-    head["scalp"] = (v, f, n*np.sign((n*(v - v.mean(0))).sum()))
+    n *= np.sign((n*(v - v.mean(0))).sum())
+    a, b, c = hair_mend.tucked(head, place, face, every)                       # (it cuts the edge's corners, and the inside of the head showed at the nape)
+    head["scalp"] = (np.concatenate([v, a]), np.concatenate([f, b + len(v)]), np.concatenate([n, c]))
     return head["scalp"]
 
 
@@ -201,6 +204,7 @@ class Finish:
             close &= cKDTree(ear).query(grid.reshape(-1, 3), distance_upper_bound=.05)[0].reshape(hm.SIZE) > .012
         hairy = np.maximum(hairy, nd.gaussian_filter(close.astype(np.float32), 1.2))
         body = body | (field < .0065) & (hairy > .5) & (z > 1.745) | (field < .0065) & (gap > .004) & (z > 1.70)
+        body, hairy, self.eared = hair_mend.over_ears(body, hairy, head, fit["ears"])
         # the crown
         c = hm.project(np.array([[0, -.03, top]]), self.cam)[0]
         w = photo["hair"].shape[1]
@@ -501,6 +505,11 @@ class Finish:
         pn /= np.linalg.norm(pn, axis=1, keepdims=True) + 1e-9
         col, plain = self.colour(p), self.kind in ("straight", "wavy")
         line, ends = (self.fuzz(p), 0) if self.kind == "afro" else self.painted(p, v, f)
+        if self.kind != "afro":                                                # (a lock's edge as sharp as one dot of the picture shows as a row of teeth)
+            im = np.zeros((2, size, size), np.float32)
+            im[0, y, x], im[1, y, x] = line, 1
+            im = [cv2.GaussianBlur(q, (0, 0), .8) for q in im]
+            line = im[0][y, x]/im[1][y, x]
         a, shown, own = np.ones(len(p)), np.zeros(len(p)), 0
         if soft:
             if self.bare is not None:
@@ -553,6 +562,8 @@ class Finish:
         inner = (out < -.008) & (self.hairy > .75) & (over | (z > 1.70)) | (field < .0018) & (nd.gaussian_filter(self.hairy, 1.5) > .80) & (z > 1.70) & body
         cv, cf, cn = mesh(inner & ~((grid[..., 1] > .03) & (gap < .024) & (z > 1.74)), 440, head)
         top = scalp(head)
+        cv = hair_mend.sunk(cv, cf, sv, sf, sn, head, lambda v: clear(v, cf, head))
+        sv = hair_mend.lifted(sv, sf, sn, np.concatenate([cv, top[0]]), np.concatenate([cf, top[1] + len(cv)]), head, lambda v: clear(v, sf, head, crown=.0026))
         self.own_cap = (cv, cf)
         dark = 1 - (1 - DARK.get(self.kind, .94))*self.lit
         cap, cap_go = self.surface(np.concatenate([cv, top[0]]), np.concatenate([cf, top[1] + len(cv)]), np.concatenate([cn, top[2]]), 512, False, dark*(1 - .15*self.lit), hairy)

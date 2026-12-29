@@ -6,6 +6,7 @@ import base64
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import struct
@@ -19,6 +20,7 @@ import helpers
 
 try:
     from studio import hairkit, madehair, online
+    from studio import recolour as rc
     from studio import studio_server as ss
 except ImportError:
     ss = None
@@ -217,10 +219,11 @@ class OneHair(helpers.TempCase):
 class ItsSums(unittest.TestCase):
     @unittest.skipUnless(os.path.isfile(os.path.join(MAKER, "py", "python.exe")), "set S2T_HAIR_MAKER to the hair maker's folder")
     def test_no_loose_hair_and_what_the_photo_doesnt_show(self):
-        """tests/hair_checks.py in the hair maker's own Python: loose pieces cleared, hair cut off by the photo gone on with, the hidden side filled in."""
+        """tests/hair_checks.py in the hair maker's own Python: loose pieces cleared, hair cut off by the photo gone on with, the hidden side filled in,
+        no layer through the next, ears covered and the nape closed."""
         r = subprocess.run([os.path.join(MAKER, "py", "python.exe"), "-B", os.path.join(ROOT, "tests", "hair_checks.py"), os.path.join(ROOT, "studio", "hair_helper"), os.path.join(MAKER, "lib")],
                            capture_output=True, text=True, timeout=120)
-        self.assertEqual((r.returncode, r.stdout.count("ok ")), (0, 5), r.stderr[-2000:])
+        self.assertEqual((r.returncode, r.stdout.count("ok ")), (0, 9), r.stderr[-2000:])
 
 
 def made(change=None):
@@ -263,6 +266,22 @@ class WhatItLeaves(helpers.TempCase):
         with open(os.path.join(self.tmp, "hair.json"), "w") as f:
             f.write("[1")
         self.assertRaises(madehair.HairError, madehair.read_made, self.tmp)
+
+    def test_an_elders_grey_is_soft_whatever_the_colour(self):
+        """As the game's own elders' hair: light, with gentle shading and no colour. (It came out hard black and white, or blue from red hair.)"""
+        def shades(lab, by):
+            px = [bytes(rc.rgb((max(0, lab[0] + d), lab[1], lab[2]))) + b"\xff" for d in (-2 * by, -by, 0, by, 2 * by, 4 * by)]
+            return 64, 64, b"".join(px[k % 6] for k in range(64 * 64))
+        for lab, by in (((8, 3, 3), 3), ((12, 2, 3), 8), ((38, 34, 42), 9), ((60, 6, 28), 7)):
+            got = madehair.gone_grey([shades(lab, by), (64, 64, bytes(4 * 64 * 64))])
+            seen = [rc.lab(got[0][2][k:k + 3]) for k in range(0, 4 * 60, 4)]
+            light = [q[0] for q in seen]
+            self.assertTrue(58 < sum(light) / len(light) < 68, (lab, light[:6]))
+            self.assertTrue(12 < max(light) - min(light) < 45 and min(light) > 38, (lab, light[:6]))
+            self.assertTrue(all(math.hypot(*q[1:]) < 4 for q in seen), (lab, seen[:6]))
+            self.assertEqual(got[1][2][3::4], bytes(64 * 64))
+        white = [shades((78, 1, 6), 3)]
+        self.assertIs(madehair.gone_grey(white), white)
 
     def test_a_name_never_says_its_the_far_mesh(self):
         self.assertNotRegex(madehair.base_name("Lod15 hair", "0123456789abcdef"), r"lod\d")

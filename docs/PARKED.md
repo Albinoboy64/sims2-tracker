@@ -15,14 +15,15 @@ Everything waiting here went out in 8.91 to 9.03 (29 Dec 2026).
 - Scene: fabric, wood and tiles that repeat across a piece of furniture are drawn as in the game. On about one piece in five they were smeared.
 - (only once PHOTO_HAIR_IN_GAME is on and its download is published) Make for the game: hair from a photo. The tracker makes a new hairstyle from the hair in your photo, in its own colour, for every age. It needs a download of about 4 GB, once, and works best with a graphics card.
 
-## Hair from a photo, waiting for its Legacy sitting (29 Dec 2026)
+## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
-- `PHOTO_HAIR_IN_GAME` is off, and `studio/hair_kit.json` has no address, so its download isn't offered. Both wait for the owner: a sitting on the
-  Legacy copy, and publishing the hair maker's files as a GitHub release (24 files, 4.0 GB).
+- `PHOTO_HAIR_IN_GAME` is off, and `studio/hair_kit.json` has no address, so its download isn't offered. Both wait for the owner: a short
+  second look on the Legacy copy at what was mended after the first (greys, ears, patches, nape), and publishing the hair maker's files as a GitHub release (24 files, 4.0 GB).
+- Not tried in the game: swimming, sleeping and hats. A Sim whose ears are at the far end of the ears-out slider may still show them through close hair.
 - Tried on one graphics card only (an RTX 4070) and on the processor. How little memory a card can have isn't known.
 - It can't be shared as a recipe: it's made from the player's photo, which never leaves their PC. A Sims2Pack works.
 - Photo matching has it already: made hair is in photo Sims' Hairstyle list, and Look again compares it like any from Downloads.
-- Looked at on nine faces it was tuned on and seven it had not been tuned on at first (29 Dec, in the page's plain drawing, not the game yet): all sixteen look like their photos, and all
+- Looked at on nine faces it was tuned on and seven it had not been tuned on at first (29 Dec, in the page's plain drawing and then in the game): all sixteen look like their photos, and all
   sixteen packages pass the checker with all five ages. The seven have been looked at since too, so photos it has never seen are still to be tried.
   Smaller faults: partings and beads in braids aren't made, a big fringe comes out simpler, a bun sits further back than in the photo, and hair over one shoulder ends unevenly.
 

@@ -13,8 +13,8 @@ Create parts) fill the window.
 
 ## What's new
 
-- **Hair from a photo** (29 Dec 2026; `hair_helper/`, `hairkit.py`, `madehair.py`, `server_parts/photo_hair.py`, `web/makerhair.js`): off for the game until its Legacy
-  sitting (`PHOTO_HAIR_IN_GAME`), and its download has no address yet. Four steps:
+- **Hair from a photo** (29 Dec 2026; `hair_helper/`, `hairkit.py`, `madehair.py`, `server_parts/photo_hair.py`, `web/makerhair.js`): off for the game (`PHOTO_HAIR_IN_GAME`)
+  until the owner switches it on, and its download has no address yet. Four steps:
   1. The page finds the face (MediaPipe) and the hair (the selfie model, on a square 10.4 eye-widths across), guesses the kind of hair by SigLIP 2 against phrases
      (`hair_words.json`, `tools/hair_words.py`; only where that model is on the PC), and sends three 1,024 PNGs: the photo, how surely each point is hair, and what each
      point is (1 face, 2 hair, 3 the rest, 0 behind, 9 outside the photo).
@@ -35,7 +35,14 @@ Create parts) fill the window.
     round about, level and from above, and clears what stands apart. On sixteen heads the worst view of any showed under 0.2 square cm loose; the game's own styles show 0 to 0.9.
   - **What the photo doesn't show:** hair cut off by the photo's edge is carried on below it (`reach`); a lost side or back is filled in from the rest, to one even hem, with no hole
     or ledge (`curtain`); an afro is made round, both sides nearly alike (`ball`). The photo's own hairline, fringe and locks are kept where it shows them (`hair_fit`).
-  - `tests/hair_checks.py` holds the last two to made-up shapes, run in the hair maker's own Python (`S2T_HAIR_MAKER`; skipped without it).
+  - **From its Legacy sitting** (29 Dec 2026): all sixteen styles were listed with their pictures, worn at every age looked at, bent with the head and rested on the shoulders in a dance, and were
+    kept after saving and coming back; the game's logs named none of them. Four faults were seen and mended after it:
+    - an elder's grey was hard black and white, and blue from red hair: `madehair.gone_grey` makes the game's own soft silver (measured on 32 of its styles), and leaves white hair alone;
+    - ears came through close hair on Sims whose ears stand out further than the plain head's. `over_ears` holds hair 7.5 mm off an ear it covers, which hides nearly all the game's 30 or so face
+      shapes' (the ears-out slider at its end still shows), and clears an ear the photo shows; with short or tied-up hair, if one shows both do (`hair_fit.show_ears`);
+    - rough patches on the back of long hair were the cap coming through the skin, the two being simplified apart (`sunk`, `lifted`);
+    - the inside of the head showed at the nape, where the scalp cut the corners of the head's own open edge (`tucked` starts at that very edge).
+  - `tests/hair_checks.py` holds these and the last two to made-up shapes, run in the hair maker's own Python (`S2T_HAIR_MAKER`; skipped without it).
   A shape is kept with its hair, so Make it again with another kind takes about a minute without the card. Put it back goes by `made/photohair/<sha>.json` (the styles copied
   from). The download's files are listed in `hair_kit.json` (`tools/hair_kit.py`; made with `tools/hair_model_export.py`), each kept only if its size and SHA-256 match.
 - **Do this with that** (E8; 28 Dec 2026, for the release after 8.91). The right-click menu's **Do**: 16 things to do with furniture or a thing in both hands and 8 to do standing with something held.

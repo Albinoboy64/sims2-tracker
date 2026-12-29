@@ -263,25 +263,28 @@ def ears_seen(head, photo, cam):
     return out
 
 
-def show_ears(body, head, photo, cam):
-    """The ears the photo shows are left out of the hair. (hair, whether any do)"""
+def show_ears(body, head, photo, cam, up=False):
+    """The ears the photo shows are left out of the hair, and with short hair or hair tied up the other one too: it wouldn't cover just one. (hair, the sides whose
+    ear shows: -1, 1)"""
     ears = photo["ears"] if "ears" in photo else ears_seen(head, photo, cam)
     if max(ears) <= 2.5:
-        return body, False
+        return body, []
     x = hm.project(np.array([[0, .06, 1.75], [.07, 0, 1.75]]), cam)[:, 0]
     right = np.sign(x[1] - x[0])
     turned_away = min(ears) < .3 and abs(cam[0]) > .25
     keep = [s for s, e in ((-right, ears[0]), (right, ears[1])) if e > 2.5 or turned_away and e == min(ears)]
+    if up or float(head["grid"][..., 2][body].min()) > 1.64:
+        keep = [-1, 1]
     v = head["V"]
     ear = v[(np.abs(v[:, 0]) > .0725) & (v[:, 2] < 1.765) & np.isin(np.sign(v[:, 0]), keep)]
     if not len(ear):
-        return body, False
+        return body, []
     d = cKDTree(ear).query(head["grid"].reshape(-1, 3), distance_upper_bound=.02)[0].reshape(hm.SIZE)
-    return body & ~(d < .011), True
+    return body & ~(d < .011), [int(s) for s in keep]
 
 
 def fit(shape, head, photo, find, up=False):
-    """The hair on a Sim's head. shape: (points, triangles), hair_shape's; head: hair_head's; photo: {rgb, hair (0 to 1), what (FACE...), inside, marks (five points)}; find: the face finder. {body, hairy, cam, off (mm), ears, front (the hair's edge over the forehead), low}"""
+    """The hair on a Sim's head. shape: (points, triangles), hair_shape's; head: hair_head's; photo: {rgb, hair (0 to 1), what (FACE...), inside, marks (five points)}; find: the face finder. {body, hairy, cam, off (mm), ears (the sides whose ear shows), front (the hair's edge over the forehead), low}"""
     v, f = shape[0].astype(np.float64), shape[1].astype(np.int64)
     middle, big = (v.min(0) + v.max(0))/2, 1.9/np.ptp(v, 0).max()
     v = (v - middle)*big
@@ -304,7 +307,7 @@ def fit(shape, head, photo, find, up=False):
     high = max(1., (top - EYES)/max(.03, (np.quantile(mid, .985) if len(mid) else top) - EYES))
     body, hairy = solid(p, lab, head, photo, cam, min(high, 1.5))
     body = full_enough(body, hairy, head, up)
-    body, ears = show_ears(body, head, photo, cam)
+    body, ears = show_ears(body, head, photo, cam, up)
     lb, k = nd.label(body, np.ones((3, 3, 3)))
     if not k:
         raise FitError("no_hair")

@@ -81,6 +81,83 @@ if __name__ == "__main__":
         assert max(abs(a - b) for a, b in zip(out, out[1:])) < .008, out
         assert all(side[..., k].any() for k in range(rows[0], rows[-1]))
 
-    for check in (loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen):
+    def ball_head():
+        """A ball for a head, open at the back below, with a flap for an ear each side: what the mends ask of hair_head's."""
+        from scipy import ndimage as nd
+        from skimage.measure import marching_cubes
+        grid = hm.grid()
+        r = np.linalg.norm(grid - [0, 0, 1.76], axis=-1)
+        ear = (np.abs(np.abs(grid[..., 0]) - .078) < .009) & (np.abs(grid[..., 1] + .012) < .010) & (np.abs(grid[..., 2] - 1.74) < .022)
+        inside = (r < .070) | ear
+        field = ((nd.distance_transform_edt(~inside) - nd.distance_transform_edt(inside))*hm.STEP).astype(np.float32)
+        v, f, _, _ = marching_cubes(nd.gaussian_filter(field, .8), 0)
+        v = (v + .5)*hm.STEP + hm.LOW
+        f = f[~((v[f][..., 1] < -.02) & (v[f][..., 2] > 1.72)).any(1)]
+        slope = np.gradient(nd.gaussian_filter(field, 2))
+        return dict(V=v, F=f, N=hm.slope(slope, v), field=field, slope=slope, grid=grid), r
+
+    head, r = ball_head()
+
+    def the_heads_edge_is_closed():
+        """The band under the scalp starts at the very points of the head's open edge, and lies on the head."""
+        f = head["F"]
+        e, many = np.unique(np.sort(np.r_[f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]], 1), axis=0, return_counts=True)
+        rim = e[many == 1]
+        v, t, n = hair_mend.tucked(head, head["V"], f, rim)
+        edges = {tuple(sorted(map(tuple, np.round(head["V"][x], 6)))) for x in rim}
+        mine = {tuple(sorted((tuple(np.round(v[a], 6)), tuple(np.round(v[b], 6))))) for q in t for a, b in zip(q, np.roll(q, 1))}
+        assert len(rim) > 20 and edges <= mine, (len(rim), len(edges - mine))
+        assert np.abs(hm.at(head["field"], v)).max() < .004
+        turned = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
+        assert ((turned*n[t].mean(1)).sum(1) > 0).all()
+
+    def nothing_comes_through_the_skin():
+        """Two balls simplified apart, the inner showing through the outer: afterwards it doesn't, and neither is in the head."""
+        import fast_simplification
+        import hair_finish
+        from skimage.measure import marching_cubes
+
+        def around(far, triangles):
+            v, f, _, _ = marching_cubes((r - far).astype(np.float32), 0)
+            v = ((v + .5)*hm.STEP + hm.LOW).astype(np.float32)
+            v, f = fast_simplification.simplify(v, f.astype(np.int32), target_count=triangles)
+            f = f.astype(np.int64)
+            n = hm.normals(v.astype(float), f)
+            return (v.astype(float), f, n) if (n*(v - v.mean(0))).sum() > 0 else (v.astype(float), f[:, ::-1], -n)
+        (iv, inner, _), (ov, outer, on) = around(.0995, 300), around(.101, 90)
+        bare = dict(head, field=(r - .07).astype(np.float32), slope=np.gradient(r - .07))
+        assert len(hair_mend.poking(iv, inner, ov, outer, on, 0, bare)[0]) > 50
+        iv = hair_mend.sunk(iv, inner, ov, outer, on, bare, lambda v: hair_finish.clear(v, inner, bare))
+        ov = hair_mend.lifted(ov, outer, on, iv, inner, bare, lambda v: hair_finish.clear(v, outer, bare))
+        assert not len(hair_mend.poking(iv, inner, ov, outer, on, 0, bare)[0])
+        assert hm.at(bare["field"], iv).min() > .001
+
+    def ears_that_stand_out():
+        """Hair close over an ear stands off it by what faces' ears do; hair behind one doesn't reach round it."""
+        ear = (np.abs(head["grid"][..., 1] + .012) < .006) & (np.abs(head["grid"][..., 2] - 1.74) < .015) & (head["grid"][..., 0] > 0)
+        close = (head["field"] > 0) & (head["field"] < .004)
+        far = ear & (head["field"] > .0055) & (head["field"] < .007) & (head["grid"][..., 0] > .085)
+        got, _, covered = hair_mend.over_ears(close, np.ones(close.shape, np.float32), head)
+        assert covered and far.any() and got[far].mean() > .95, got[far].mean()
+        behind = close & (head["grid"][..., 1] < -.02)
+        got, hairy, covered = hair_mend.over_ears(behind, behind.astype(np.float32), head)
+        assert not covered and not (got & ~behind).any()
+        got, hairy, covered = hair_mend.over_ears(close, np.ones(close.shape, np.float32), head, (1,))   # (the photo shows this one, the shape has hair over it)
+        flap = close & (np.abs(head["grid"][..., 1] + .010) < .006) & (np.abs(head["grid"][..., 2] - 1.735) < .008) & (np.abs(head["grid"][..., 0]) > .087)
+        right = head["grid"][..., 0] > 0
+        assert covered and (flap & right).any() and not (got & flap & right).any() and (got & flap & ~right).any() and hairy[flap & right].max() == 0
+
+    def both_ears_of_short_hair():
+        """The photo shows one ear: with short hair the other shows as well, with long hair it's that side's alone."""
+        import hair_fit
+        z = head["grid"][..., 2]
+        for low, up, want in ((1.68, False, [-1, 1]), (1.50, False, [1]), (1.50, True, [-1, 1])):
+            body = (r < .10) & (r > .07) | (np.abs(head["grid"][..., 1] + .09) < .01) & (z > low) & (z < 1.76) & (r < .3)
+            got, sides = hair_fit.show_ears(body, head, dict(ears=[0., 4.]), [0, 0, 0, 1000., 256, 256], up)
+            assert sorted(sides) == want and got.sum() < body.sum(), (low, up, sides)
+        assert hair_fit.show_ears(body, head, dict(ears=[0., 1.]), [0, 0, 0, 1000., 256, 256])[1] == []
+
+    for check in (loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
+                  the_heads_edge_is_closed, nothing_comes_through_the_skin, ears_that_stand_out, both_ears_of_short_hair):
         check()
         print("ok", check.__name__, flush=True)

@@ -3,6 +3,7 @@ straggles down the neck of a crop, and the photo's light left in the colour."""
 import cv2
 import numpy as np
 from scipy import ndimage as nd
+from scipy.spatial import cKDTree
 
 import hair_math as hm
 
@@ -237,6 +238,145 @@ def swept(parts, head, size=420, sides=12, times=5):
         if not found:
             break
     for t in {id(t): t for p, t in zip(parts, pics) if p["name"] != "hairalpha3" and not p["solid"]}.values():   # (what the clearing left of a strip)
-        n, lb, st, _ = cv2.connectedComponentsWithStats((t[..., 3] > 12).astype(np.uint8), connectivity=8)
-        t[..., 3][(st[:, cv2.CC_STAT_AREA] < 160)[lb]] = 0
+        for least in (12, 70, 128):                                            # (held on only by dots too faint to see, a bead at a strand's end looks loose)
+            n, lb, st, _ = cv2.connectedComponentsWithStats((t[..., 3] > least).astype(np.uint8), connectivity=8)
+            small = (st[:, cv2.CC_STAT_AREA] < 160)[lb] & (lb > 0)
+            t[..., 3][cv2.dilate(small.astype(np.uint8), np.ones((3, 3))) > 0] = 0
     return [dict(p, tex=t) for p, t in zip(parts, pics)]
+
+
+# ---------------------------------------------------------------- one layer over another
+
+EAR = .0075     # how far hair that covers an ear stands off the plain head's (m): nearly all of the game's face shapes hold theirs less than 6 mm further out
+
+
+def tucked(head, place, f, rim, wide=.012):
+    """A narrow band from the head's own open edge, just under the scalp sewn to it: (points, triangles, normals). place, f: the head with each place once. rim: its
+    open edges."""
+    group = {}
+
+    def end(k):
+        while group.setdefault(k, k) != k:
+            k = group[k]
+        return k
+    for a, b in rim:
+        group[end(int(a))] = end(int(b))
+    top = end(int(rim.ravel()[place[rim.ravel()][:, 2].argmax()]))
+    rim = np.array([e for e in rim if end(int(e[0])) == top])
+    third = {}                                                                 # (the corner across from each open edge says which side the face is)
+    for t in f:
+        for k in range(3):
+            third[tuple(sorted((int(t[k]), int(t[(k + 1) % 3]))))] = int(t[(k + 2) % 3])
+    away = {}
+    for a, b in rim:
+        p, q, c = place[a], place[b], place[third[tuple(sorted((int(a), int(b))))]]
+        d = (q - p)/(np.linalg.norm(q - p) + 1e-12)
+        out = (p - c) - ((p - c) @ d)*d
+        for k in (int(a), int(b)):
+            away[k] = away.get(k, 0) + out/(np.linalg.norm(out) + 1e-12)
+    ids = {k: n for n, k in enumerate(away)}
+    p, d = place[list(away)], np.array(list(away.values()))
+    n = hm.slope(head["slope"], p)
+    d -= n*(d*n).sum(1, keepdims=True)
+    q = p + wide*d/(np.linalg.norm(d, axis=1, keepdims=True) + 1e-12)
+    for _ in range(3):
+        q = q - hm.slope(head["slope"], q)*np.clip(hm.at(head["field"], q) - .0004, -.01, .01)[:, None]
+    v, tri, m = np.concatenate([p, q]), [], len(p)
+    for a, b in rim:
+        a, b = ids[int(a)], ids[int(b)]
+        for t in ((a, b, m + a), (b, m + b, m + a)):
+            turn = np.cross(v[t[1]] - v[t[0]], v[t[2]] - v[t[0]]) @ (n[a] + n[b])
+            tri.append(t if turn > 0 else t[::-1])
+    return v, np.array(tri), np.concatenate([n, hm.slope(head["slope"], q)])
+
+
+def _tried(f, many, seed=0):
+    r = np.random.default_rng(seed)
+    b = np.concatenate([np.eye(3), r.dirichlet([1, 1, 1], many - 3)])
+    return np.repeat(np.arange(len(f)), many), np.tile(b, (len(f), 1))
+
+
+def poking(iv, inner, ov, outer, on, room, head, reach=.014):
+    """Where the inner mesh comes nearer than `room` to the outside of the outer one, or through it: (how far, the inner's triangles and places in them, the outer's
+    triangles and places, the outer's way out there)."""
+    (a, wa), (b, wb) = _tried(inner, 40), _tried(outer, 60, 1)
+    p, q, n = [(x[f[t]]*w[..., None]).sum(1) for x, f, t, w in ((iv, inner, a, wa), (ov, outer, b, wb), (on, outer, b, wb))]
+    n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+    d, j = cKDTree(q).query(p, distance_upper_bound=reach)
+    m = np.isfinite(d)
+    j = j[m]
+    off = p[m] - q[j]
+    deep = (off*n[j]).sum(1)
+    level = np.linalg.norm(off - deep[:, None]*n[j], axis=1) < .003            # (past the outer one's edge there's nothing to come through)
+    k = level & (deep > -room) & ((n[j]*hm.slope(head["slope"], q[j])).sum(1) > .1)   # (nor does it matter on the side towards the neck)
+    m, j = np.nonzero(m)[0][k], j[k]
+    return deep[k] + room, a[m], wa[m], b[j], wb[j], n[j]
+
+
+def _moved(v, f, t, w, by):
+    """The points moved so that the places tried move by about `by`, the furthest asked for each."""
+    out, most = np.zeros_like(v), np.zeros(len(v))
+    size = np.linalg.norm(by, axis=1)
+    for c in range(3):
+        m = w[:, c] > .15
+        o = np.nonzero(m)[0][np.argsort(size[m])]
+        k = f[t[o], c]
+        more = np.zeros(len(v))
+        far = np.zeros_like(v)
+        more[k], far[k] = size[o], by[o]                                       # (the last written is the furthest)
+        n = more > most
+        out[n], most[n] = far[n], more[n]
+    return v + out
+
+
+def sunk(v, f, ov, of, on, head, clear, room=.0016):
+    """The cap drawn in wherever it comes through the skin over it, as far as the head lets it: the two are simplified apart, so one cuts a corner the other doesn't.
+    clear: keeps it out of the head."""
+    for _ in range(6):
+        far, t, w, _, _, n = poking(v, f, ov, of, on, room, head)
+        if not len(far):
+            break
+        v = clear(_moved(v, f, t, w, -n*np.minimum(far, .003)[:, None]))
+    return v
+
+
+def lifted(v, f, n, iv, inner, head, clear, room=.0009):
+    """The skin moved out where what's under it still comes through."""
+    for _ in range(10):
+        far, _, _, t, w, way = poking(iv, inner, v, f, n, room, head)
+        if not len(far):
+            break
+        v = clear(_moved(v, f, t, w, way*np.minimum(far, .003)[:, None]))
+    return v
+
+
+def over_ears(body, hairy, head, bare=()):
+    """Hair that covers an ear, stood off it: Sims' ears stand out by as much as their faces like, and hair laid on the plain head's would let them through. An ear
+    that shows has the odd patch taken off its outer side. bare: the sides (-1, 1) whose ear the photo shows. (the solid, where there's hair, whether any ear is covered)"""
+    v, f, field = head["V"], head["F"], head["field"]
+    t, w = _tried(f, 40)
+    p, n = [(q[f[t]]*w[..., None]).sum(1) for q in (v, head["N"])]
+    ear = (np.abs(p[:, 0]) > .0715) & (p[:, 2] < 1.768) & (p[:, 1] < .012) & (n[:, 0]*np.sign(p[:, 0]) > .55)   # (its outer side)
+    front = p[(np.abs(p[:, 0]) > .058) & (p[:, 1] > -.014) & (p[:, 1] < .020) & (p[:, 2] > 1.698) & (p[:, 2] < 1.757)]   # (where it meets the cheek)
+    front = front[np.isin(np.sign(front[:, 0]), list(bare))]
+    p = p[ear] + n[ear]*.0035
+    over = (hm.at(hairy, p) > .5) & (hm.at(body.astype(np.float32), p) > .3)
+    keep, shows, grid = np.zeros(len(p), bool), np.zeros(len(p), bool), head["grid"]
+    for s in (-1, 1):
+        mine = p[:, 0]*s > 0
+        if mine.any() and s not in bare and over[mine].mean() > .35:       # (hair behind an ear, or just touching it, leaves it showing)
+            keep |= mine & over
+        elif mine.any():
+            shows |= mine & (p[:, 2] < p[mine][:, 2].max() - .012)
+    clear = np.concatenate([p[shows], front])
+    if len(clear):
+        off = np.isfinite(cKDTree(clear).query(grid.reshape(-1, 3), distance_upper_bound=.006)[0]).reshape(field.shape)
+        body, hairy = body & ~off, np.where(off, 0, hairy).astype(np.float32)
+    p = p[keep]
+    if not len(p):
+        return body, hairy, False
+    near = cKDTree(p).query(grid.reshape(-1, 3), distance_upper_bound=.03)[0].reshape(field.shape)
+    add = (near < EAR) & (field > 0) & (hairy > .3)
+    both = body | add | (field < 0)
+    round_ = nd.binary_closing(both, iterations=7) & (near < .024) & (field > 0) & (hairy > .5)   # (so it's a swell in the hair, not the shape of an ear)
+    return body | add | round_, hairy, True
