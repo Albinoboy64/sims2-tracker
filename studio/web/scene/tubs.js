@@ -67,14 +67,57 @@
       if (m !== null) mid.push([100 - m + lz, isFloor]);
     }
     if (!mid.length) return;
-    // (2276) not the ground closed in under a floor, nor anything a storey or more below the one stood on (the scene's own floor, 0) where that's
-    // over it: dropped past an upstairs floor's edge and dragged back, it stayed out of sight under the house
-    const open = mid.filter(([z, isFloor]) => isFloor || !mid.some(([f, fl]) => fl && f > z && f < z + 1.8)), stood = open.some(([z, fl]) => fl && Math.abs(z) < 1) ? open.filter(([z]) => z > -1) : [];
-    const from = by + h[2], [near, onFloor] = (stood.length ? stood : open).reduce((b, m) => Math.abs(m[0] - from) < Math.abs(b[0] - from) ? m : b);
+    // (2276) not the ground with no room to stand under a floor, nor a room a storey or more below the one stood on (the scene's own floor, 0) where
+    // that's over it: dropped past an upstairs floor's edge and dragged back, it stayed out of sight under the house. Open ground under a balcony, a
+    // bridge or a gazebo's roof is still the ground (2281)
+    const floors = mid.filter(m => m[1]).map(m => m[0]), stands = floors.some(f => Math.abs(f) < 1);
+    const open = mid.filter(([z, isFloor]) => (isFloor || !floors.some(f => f > z && f < z + 1.8))
+      && !(stands && z <= -1 && walledIn(lx + c * (x0 + x1) / 2 - s * (y0 + y1) / 2, ly + s * (x0 + x1) / 2 + c * (y0 + y1) / 2, z - lz, Math.min(...floors.filter(f => f > z + 1)) - lz)));
+    const from = by + h[2], [near, onFloor] = (open.length ? open : mid).reduce((b, m) => Math.abs(m[0] - from) < Math.abs(b[0] - from) ? m : b);
     // (2265) on the ground, a house's floor that only just reaches over it isn't under it: half a metre into the wall, it jumped up to that floor
     const ground = under.reduce((t, [z, fl]) => !fl && z < near + 1 ? Math.max(t, z) : t, near);
     return under.reduce((t, [z, fl]) => z < near + 1 && (onFloor || !fl || z < ground + 0.3) ? Math.max(t, z) : t, ground) - h[2];
   }
+  // (2281) whether a place on the lot (in its own space) is indoors: no way out to bare ground, or off the lot, but through a wall or a doorway.
+  // Walked in half metres, looking under the windows and over the doors, just below the floor overhead (roof); every step is remembered, as a drag
+  // asks again and again
+  let walled = null;
+  function walledIn(x, y, z, roof) {
+    const st = S.room.stage, tile = (a, b) => Math.floor(a) + "," + Math.floor(b);
+    if (walled?.st !== st) {
+      walled = {st, was: new Map(), walls: new Map(), tris: new Map()};
+      for (const [isFloor, v] of lotTris(st)) for (let i = 0; i < v.length; i += 9) overSquares(v[i], v[i + 1], v[i + 3], v[i + 4], v[i + 6], v[i + 7], k => keepIn(walled.tris, k, [isFloor, v, i]));
+    }
+    const at = z.toFixed(1) + " " + roof.toFixed(1), walls = walled.walls.get(at) || new Map();
+    if (!walled.walls.has(at)) {   // (every wall as the lines it draws at those two heights)
+      walled.walls.set(at, walls);
+      for (const [kind, v] of [...lotSolid(st), ["doorway", doorways(st)]]) if (kind === "wall" || kind === "doorway") for (const h of [z + 0.31, roof - 0.043]) for (let i = 0; i < v.length; i += 9) {
+        const cut = [0, 3, 6].flatMap(n => { const p = i + n, q = i + (n + 3) % 9, f = (h - v[p + 2]) / (v[q + 2] - v[p + 2]); return (v[p + 2] < h) !== (v[q + 2] < h) ? [v[p] + f * (v[q] - v[p]), v[p + 1] + f * (v[q + 1] - v[p + 1])] : []; });
+        if (cut.length === 4) overSquares(cut[0], cut[1], cut[2], cut[3], cut[2], cut[3], k => keepIn(walls, k, cut));
+      }
+    }
+    const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    const crosses = (p, q) => {
+      for (let i = Math.floor(Math.min(p[0], q[0])); i <= Math.max(p[0], q[0]); i++) for (let j = Math.floor(Math.min(p[1], q[1])); j <= Math.max(p[1], q[1]); j++)
+        if ((walls.get(i + "," + j) || []).some(([a, b, c, d]) => side(p, q, [a, b]) * side(p, q, [c, d]) <= 0 && side([a, b], [c, d], p) * side([a, b], [c, d], q) <= 0)) return true;
+      return false;
+    };
+    const spot = (i, j) => [i / 2 + 0.21, j / 2 + 0.33], out = p => !(walled.tris.get(tile(...p)) || []).some(([isFloor, v, i]) => isFloor && triAt([...p, -99], [0, 0, 1], v, i) !== null);
+    const i0 = Math.floor((x - 0.21) * 2), j0 = Math.floor((y - 0.33) * 2), name = (i, j) => at + "," + i + "," + j;
+    const round = [[i0, j0], [i0 + 1, j0], [i0, j0 + 1], [i0 + 1, j0 + 1]], free = round.filter(c => !crosses([x, y], spot(...c))), todo = free.length ? free : round, seen = new Set(todo.map(c => name(...c)));
+    let shut = true;
+    for (let n = 0; n < todo.length && shut; n++) {
+      const [i, j] = todo[n], here = spot(i, j), known = walled.was.get(name(i, j));
+      if (known !== undefined) { shut = known; break; }
+      if (out(here)) { shut = false; break; }
+      for (const c of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) if (!seen.has(name(...c)) && !crosses(here, spot(...c))) { seen.add(name(...c)); todo.push(c); }
+    }
+    for (const k of seen) walled.was.set(k, shut);
+    return shut;
+  }
+  const keepIn = (m, k, v) => { if (m.has(k)) m.get(k).push(v); else m.set(k, [v]); };
+  // the metre squares a triangle's box touches
+  const overSquares = (ax, ay, bx, by, cx, cy, each) => { for (let i = Math.floor(Math.min(ax, bx, cx)); i <= Math.max(ax, bx, cx); i++) for (let j = Math.floor(Math.min(ay, by, cy)); j <= Math.max(ay, by, cy); j++) each(i + "," + j); };
   // (2265) a scene saved before 9.02, or by hand: a tub that has never been put at a height lies on the ground under it as the scene opens
   function bedOpened() {
     const kept = JSON.stringify(sceneDoc()) === S.lastAuto;

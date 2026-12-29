@@ -3925,13 +3925,16 @@ class Handler(BaseHTTPRequestHandler):
     @staticmethod
     def _cc_left(was, files, folder, now=None):
         """(2267) What the files that have left Downloads since the last check (was, its kept file) changed in the game: {file: {"rec":
-        {"beh"}, "t": when it was seen to be gone}}, so an object error from before then can still name one. The newest 50, for 60 days."""
+        {"beh"}, "t": when it was seen to be gone}}, so an object error from before then can still name one. The newest 50, for 60 days.
+        Not one only moved or renamed: another file there has every change of its (2280)."""
         now, out = int(now or time.time()), dict(was["left"]) if isinstance(was.get("left"), dict) else {}
         for rel, e in (was.get("files") or {}).items():
             beh = [b for b in (e["rec"].get("beh") or ()) if b and b[0] == objecterrors.BHAV] if isinstance(e, dict) and isinstance(e.get("rec"), dict) else ()
             if beh and rel not in files and not os.path.lexists(os.path.join(folder, rel)):
                 out[rel] = {"rec": {"beh": beh}, "t": now}
-        fresh = [(e["t"], rel) for rel, e in out.items() if rel not in files and isinstance(e, dict) and isinstance(e.get("t"), int) and now - e["t"] < 60 * 86400]
+        there = [set(map(repr, e["rec"].get("beh") or ())) for e in files.values() if isinstance(e, dict) and isinstance(e.get("rec"), dict)] if out else []
+        fresh = [(e["t"], rel) for rel, e in out.items() if rel not in files and isinstance(e, dict) and isinstance(e.get("t"), int) and now - e["t"] < 60 * 86400
+                 and not any(have.issuperset(map(repr, (e.get("rec") or {}).get("beh") or ("none",))) for have in there)]
         return {rel: out[rel] for _, rel in sorted(fresh)[-50:]}
 
     def _cc_kept(self, inst_id):

@@ -1181,7 +1181,7 @@
       if (lot) S.scene.room = null;   // (a lot or a room, not both)
       busy(lot ? "Reading the lot" : "");
       try { await loadRoom(true); } finally { busy(""); }
-      if (lot && !S.room) { S.scene.lot = was; S.scene.room = wasRoom; await loadRoom(); }
+      if (lot && !S.room) { const said = S.err; S.scene.lot = was; S.scene.room = wasRoom; await loadRoom(); S.err ||= said; }   // (2283: why it went back, which drawing the lot before took away)
     });
     render(); fit();
   }

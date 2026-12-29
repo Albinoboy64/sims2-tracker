@@ -311,7 +311,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-grp .btn .ic { display: block; }
 /* (2279) Windows' high contrast: which one is on, in its own colours, as the tracker's other rows have it (tracker.css) */
 @media (forced-colors: active) {
-  :is(.sc-grp, .lm-sizes, .lm-tools) :is(.btn, .chip-btn):is(.on, [aria-pressed="true"]) { background: Highlight; color: HighlightText; border-color: Highlight; }
+  :is(.sc-grp, .lm-sizes, .lm-tools, .lm-steps, .lm-bld-list, .lm-matches) :is(.btn, .chip-btn):is(.on, [aria-pressed="true"]) { background: Highlight; color: HighlightText; border-color: Highlight; }
 }
 #scUndo, #scRedo { padding: 3px 7px; }
 #scPhoto { margin-left: auto; }   /* (at the right, on a second row too) */

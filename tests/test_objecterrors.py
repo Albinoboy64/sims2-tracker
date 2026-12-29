@@ -203,9 +203,14 @@ class Matching(Folder):
         self.package("later.package")
         b = beh((0x7FD46CD0, 280))
         was = {"files": {"gone.package": b, "later.package": b, "hair.package": beh()}, "left": {"old.package": {**b, "t": NOW - 61 * 86400}, "back.package": {**b, "t": NOW - 9}}}
-        self.assertEqual(left(was, {"back.package": b}, self.dl, NOW), {"gone.package": {"rec": {"beh": b["rec"]["beh"]}, "t": NOW}})
+        self.assertEqual(left(was, {"back.package": beh((0x7FD46CD0, 281))}, self.dl, NOW), {"gone.package": {"rec": {"beh": b["rec"]["beh"]}, "t": NOW}})
         self.assertEqual(len(left({"files": {f"{n}.package": b for n in range(60)}}, {}, self.dl, NOW)), 50)
         self.assertEqual(left({}, {}, self.dl, NOW), {})
+        # (2280) moved out of a folder, or renamed: its changes are still there; not with one of them gone
+        two = beh((0x7FD46CD0, 280), (0x7FD46CD0, 281))
+        for kept in ({"files": {"Mods\\mod.package": b}}, {"left": {"Mods\\mod.package": {**b, "t": NOW - 9}}}):
+            self.assertEqual(left(kept, {"mod.package": two, "odd.package": 3}, self.dl, NOW), {})
+        self.assertEqual(list(left({"files": {"Mods\\mod.package": two}}, {"mod.package": b}, self.dl, NOW)), ["Mods\\mod.package"])
 
     def test_an_object_by_its_name(self):
         self.package("ottoman.package")
