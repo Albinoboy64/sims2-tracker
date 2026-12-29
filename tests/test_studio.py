@@ -348,6 +348,10 @@ class CaptureHelper(TempCase):
         self.assertLessEqual(len(got), 3)
         turned = lambda d: [[math.cos(math.radians(d)), 0.0, -math.sin(math.radians(d))], [0.0, 1.0, 0.0], [math.sin(math.radians(d)), 0.0, math.cos(math.radians(d))]]
         pan = lambda end, n: [turned(end * k / (n - 1)) for k in range(n)]
+        with open(self.helper.BODY, encoding="utf-8") as f:   # (1596: the fitting step's own errors are only noted, so a name gone from there would switch it off unseen)
+            taken = re.findall(r"from studio_export import (\w+)", f.read())
+        self.assertIn("camera_back", taken)
+        self.assertEqual([n for n in taken if not hasattr(ex, n)], [])
         self.assertIsNone(ex.camera_back(None, []))
         self.assertIsNone(ex.camera_back(pan(2, 40), []))        # (a still camera, followed)
         self.assertIsNone(ex.camera_back(pan(400, 40), []))      # (followed wrongly)

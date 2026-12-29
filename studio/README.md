@@ -63,6 +63,14 @@ Create parts) fill the window.
     - The Smooth and fix recheck with it and without, eleven clips from the same runs: they face the same way (0.5 to 2.4 degrees apart), no one the wrong way round, the real turns kept, sitting the same in 97 to 100% of
       frames, none under the floor. As first built, planted feet slid more (5.4 cm a second after Smooth and fix, 4.2 without), so a still foot is now held still (`still`): 5.0. Seven clips are level;
       Hiplet 16 against 12, jumpstyle 9 against 6.5 and You da One 9.5 against 8 are a little worse, and a small change in the step's strength moves a clip by up to 2.4 either way.
+    - **What its numbers were picked on** (1595): Wikimedia Commons clips only, never Pexels. `still` = 2,000 on eight parts of five videos (lindy hop, chair stand, jumpstyle, You da One, Hiplet), each video counting once:
+      the body stays 1.73% of its box off the points (2.72 without the step), planted feet 16.2 cm a second before Smooth and fix (15.9 without, 60 with no hold). From 2,000 to 8,000 it hardly matters, so the gentlest.
+      Keeping near GVHMR's own answer (4) was the gentlest of three tried on Hiplet and jumpstyle, all but level. The rest (6, 4 and 40, 2, 80 steps of 0.02, half a metre a second) were set by hand and not tuned.
+      The Pexels club clip is only a check.
+    - **A camera that turns** (1596): the feet are measured with its turn taken out, by the same rule as above (`camera_back`), as a planted foot crosses the picture then. Clips with a known turn put in, planted feet without the
+      step, held as the camera sees them, and now: sitting 30 degrees 13.3, 20.5, 13.3 cm a second; sitting 60 degrees 10.0, 12.7, 9.2; lindy 60 degrees 19.9, 55.9, 19.6; You da One 40 degrees 17.6, 33.7, 20.0; a real long jump
+      followed over 134 degrees 14.6, 16.9, 14.8. A still camera's clips come out the same to the last digit.
+      Not a full cure: through the whole helper, with a cut in it too, that You da One clip's planted feet still slid 24 against 16 across the floor, mostly in a few single frames. Smooth and fix wasn't run on these. Where the camera moves but its turn isn't found, feet can still slide: a breakdancer 43.5 against 16.4.
 - **Children's and teens' photos** (646, 28 Dec 2026, waiting for a release). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
   small eyes and heavy noses. Now `youngAverage` (online.js) puts the average grown-up on the teen's or child's own head, made a child for a child (`photo_young.json`, `tools/young_faces.py`, from the 3D Facial
   Norms), and the face is carried across to the Sims as an adult's is. On four children's and five teens' photos none now sits at its end. How like the person they are wasn't measured, only looked at. Young photo

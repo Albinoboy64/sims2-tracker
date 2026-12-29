@@ -326,9 +326,10 @@ def main():
     f = float((SMALL ** 2 + small[0].shape[0] ** 2) ** 0.5)   # (the lens the body is fitted with)
     lens = np.array([[f, 0, SMALL / 2], [0, f, small[0].shape[0] / 2], [0, 0, 1.0]])
     them = [[(b[0] / W, b[1] / H, b[2] / W, b[3] / H) for b in t.values()] for t in tracks]
+    cuts = [int(np.ceil(c * 30 - 1e-6)) for c in job.get("cuts") or []]
     turn = torch.eye(3).repeat(L, 1, 1)   # (1594: as with a still camera, where it can't be followed)
     try:
-        turn = torch.from_numpy(camera_turns(small, them, [int(np.ceil(c * 30 - 1e-6)) for c in job.get("cuts") or []], lens, np, cv2)).float()
+        turn = torch.from_numpy(camera_turns(small, them, cuts, lens, np, cv2)).float()
     except (cv2.error, np.linalg.LinAlgError) as e:   # (the body is fitted all the same)
         print(f"note the camera couldn't be followed: {e.__class__.__name__}", flush=True)
     import hydra
@@ -352,7 +353,8 @@ def main():
     if job.get("fit"):
         say(84, "bringing the body onto the picture" if P == 1 else "bringing the bodies onto the picture")
         try:
-            nudge(people, pts, places, K[0], torch)
+            from studio_export import camera_back   # (beside this file)
+            nudge(people, pts, places, K[0], torch, back=camera_back(turn.tolist(), cuts))
         except Exception as e:  # noqa: BLE001 - an extra: GVHMR's own body does without it (nudge changes it only at its end)
             print(f"note the body couldn't be brought onto the picture: {e.__class__.__name__}: {e}"[:300], flush=True)
     torch.save({"people": people, "turn": turn, "bright": bright}, os.path.join(outdir, "body.pt"))
@@ -363,11 +365,13 @@ COCO, SMPL = list(range(5, 17)), [16, 17, 18, 19, 20, 21, 1, 2, 4, 5, 7, 8]   # 
 FEET = [7, 8, 10, 11]   # (ankles and the balls of the feet, in SMPL-X's)
 
 
-def nudge(people, pts, places, K, torch, steps=80, still=2000):
+def nudge(people, pts, places, K, torch, steps=80, still=2000, back=None):
     """(the extra fitting step, 28 Dec 2026) GVHMR's body often sits a little off the points found in the picture. Each
     joint is turned a little onto them, kept near GVHMR's own answer and as steady as it. A foot standing still is left still
-    (`still`): without that, planted feet slid three times as far. Only the joints are worked out, not the skin, as a minute of
-    six people would need more memory than a graphics card has. Changes `people` in place, only at its end."""
+    (`still`): without that, planted feet slid three times as far. Where the camera turned, `back` (camera_back's, a frame each)
+    takes its turn out before the feet are measured (1596): a planted foot crosses the picture then. Only the joints are worked
+    out, not the skin, as a minute of six people would need more memory than a graphics card has. Changes `people` in place,
+    only at its end. The clips its numbers were picked on: README (1595)."""
     import smplx
     from pytorch3d.transforms import axis_angle_to_matrix, matrix_to_axis_angle, matrix_to_rotation_6d, rotation_6d_to_matrix
     B, L = len(people), len(pts[0])
@@ -396,7 +400,9 @@ def nudge(people, pts, places, K, torch, steps=80, still=2000):
     first = matrix_to_rotation_6d(axis_angle_to_matrix(torch.cat([was["global_orient"], was["body_pose"]], 1).view(n, 22, 3)))
     with torch.no_grad():
         own = joints(turns(0), was["transl"])
-        moved = lambda j: (lambda x: x[:, 1:] - x[:, :-1])(j[:, FEET].view(B, L, 4, 3))
+        out = None if back is None else torch.tensor(back, dtype=own.dtype, device=own.device)
+        there = lambda x: x if out is None else torch.einsum("lrc,blkc->blkr", out, x)
+        moved = lambda j: (lambda x: x[:, 1:] - x[:, :-1])(there(j[:, FEET].view(B, L, 4, 3)))
         planted = (1 - moved(own).norm(dim=-1) * 30 / 0.5).clamp(min=0)   # (1 for a foot standing still, 0 from half a metre a second)
     d, at = torch.zeros_like(first, requires_grad=True), torch.zeros_like(was["transl"], requires_grad=True)
     opt = torch.optim.Adam([d, at], lr=0.02)
