@@ -88,7 +88,7 @@ import upkeep
 from db import AGE_ORDER, RULES, RUNNING_ALREADY, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "9.00"
+VERSION = "9.01"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 IN_GAME_FOLDER = None   # (1330) the game folder this tracker was set up in, for the page's notice
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update

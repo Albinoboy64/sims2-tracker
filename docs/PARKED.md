@@ -7,22 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 8.91 to 9.00 (28 Dec 2026).
-
-- Lot maker: doors shut behind Sims in the game. They opened for the first Sim through and stayed open. Make the lot again to cure one that's already in your lot bin or neighbourhood.
-- Studio's Scene: a sunken hot tub on sloping ground no longer shows a hole round its deck.
-
-- Photo Sims: hair from Downloads goes into the game with them, in its own colour too, and so does a new shape of hair you made.
-- Make for the game: wardrobes whose doors open and chests of drawers, to your own sizes.
-- Copying a video: a quick sit (0.8 seconds or longer; it was 1.2) is copied as sitting, not half standing.
-- Photo Sims: children's and teens' photos give faces that suit their age, without the small eyes and heavy noses they had.
-- Photo Sims: a second face-on photo that's dim or smiling is no longer used for the face, as it made the likeness worse. Its card says so.
-- Photo Sims: closer hairstyles, mostly for buns, braids and men's short hair. It needs the picture-matching model Find online uses (107 MB, fetched once on its button).
-- Make for the game: the writing in a picture of your own can be turned into Simlish. Signs, screens and plain lettering come out best.
-- Copying a video with the capture helper takes about half as long, follows up to six people at once and manages dark videos better.
-- Copying a video with the capture helper: when the camera turns to follow someone, the Sim still faces the way they did.
-- Game stability explains the game's object error logs: what went wrong, who it happened to, and which file in Downloads may be behind it.
-- Downloads check: Story Progression by LazyDuchess and Visit Other Sims by CJH are recognised by their contents, whatever the files are called.
+Everything waiting here went out in 8.91 to 9.01 (29 Dec 2026).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
