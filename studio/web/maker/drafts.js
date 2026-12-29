@@ -6,7 +6,7 @@
   const DRAFTABLE = new Set(["pets", "hair", "clothes", "furniture", "makeup", "eyes", "accessories", "skins", "walls", "hairstyles"]);
   // (8.44) tables and decor: their form, what's marked on the photo, and the photo
   const FORMS = {tables: () => M.tb, decor: () => M.dc};
-  const FORM_KEYS = {tables: ["kind", "width", "depth", "top", "leg", "base", "price", "top_finish", "frame_finish", "desc"],
+  const FORM_KEYS = {tables: ["kind", "width", "depth", "top", "leg", "base", "price", "top_finish", "frame_finish", "desc", "legs", "bedding"],
                      decor: ["way", "height", "turn", "detail", "smooth", "price", "desc", "outline", "closed"]};
   const form = () => { const F = FORMS[M.kind]?.(); return F?.info ? F : null; };
   const draftable = () => DRAFTABLE.has(M.kind) && !!(M.item && M.plan) || !!form();
@@ -37,6 +37,7 @@
     if (I.kinds.some(k => k.key === st.kind)) T.kind = st.kind;
     tbChosen();
     if (Object.hasOwn(tbKind().bases || TB_BASES, st.base)) T.base = st.base;
+    for (const f of TB_MORE) if (tbKind()[f] && Object.hasOwn(tbKind()[f], st[f])) T[f] = st[f];
     for (const [f] of TB_FIELDS) T[f] = within(st[f], tbLimits(f), T[f]);
     T.price = within(st.price, I.price, T.price);
     if (typeof st.desc === "string") T.desc = st.desc;

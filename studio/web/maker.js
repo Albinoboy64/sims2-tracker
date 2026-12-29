@@ -27,7 +27,7 @@
     {key: "paintings", title: "Paintings", text: "A photo or short video of your own in one of the game's paintings, posters or tapestries.", status: "ready", as: "furniture"},
     {key: "walls", title: "Walls and floors", text: "Wallpapers and floor coverings in new colours or from a picture.", status: "ready"},
     {key: "outdoors", title: "Roofs, fences and ground", text: "Roof coverings, fences and ground paints in new colours or from a picture.", status: "ready", as: "walls"},
-    {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas, bookcases, wardrobes and drawers to your own sizes, used by Sims like the game's.", status: "ready"},
+    {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas, bookcases, wardrobes, drawers and beds to your own sizes, used by Sims like the game's.", status: "ready"},
     {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "ready"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for adults.", status: "ready"},
     {key: "shapes", title: "New shapes", text: "Clothes, hair, glasses and jewellery made looser, longer or larger, or reshaped in Blender.", status: "ready"}];
@@ -1089,7 +1089,10 @@
     for (const [f] of TB_FIELDS) T[f] = k.fields ? k.fields[f][3] : {width: 60, depth: 45, top: 4, leg: 5}[f];
     const bases = Object.keys(k.bases || TB_BASES);
     if (!bases.includes(T.base)) T.base = bases[0];
+    for (const f of TB_MORE) if (k[f] && !Object.hasOwn(k[f], T[f])) T[f] = Object.keys(k[f])[0];
   }
+  const TB_MORE = ["legs", "bedding"];   // (29 Dec 2026: what only a bed has to choose)
+  const tbMore = T => Object.fromEntries(TB_MORE.filter(f => tbKind()[f]).map(f => [f, T[f]]));
   const TB_BASES = {four: "Four legs", pedestal: "Pedestal", solid: "Solid base"};
   async function loadTables(draft = null, draftId = null) {   // (draft: draftOut's, to carry on with)
     M.tb = {info: null, err: "", kind: "", width: 60, depth: 45, top: 4, leg: 5, base: "four", price: 120, top_finish: "", frame_finish: "",
@@ -1119,15 +1122,19 @@
     const fin = (f, label) => { const pic = T[f.replace("finish", "picture")]; return `<label class="sc-field"><span>${label}</span><canvas class="mk-tb-look" width="24" height="24" data-look="${f}" aria-hidden="true"></canvas><select data-tb="${f}">`
       + (pic ? `<option value="photo"${T[f] === "photo" ? " selected" : ""}>Your photo</option>` : "")
       + `${I.finishes.map(([v, l]) => `<option value="${esc(v)}"${v === T[f] ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`; };
-    const P = T.photo, mark = (k, label) => `<button type="button" class="btn small${P?.mode === k ? " primary" : ""}" data-tb-mark="${k}"${P ? "" : " disabled"}>${label}</button>`;
+    const pick = (f, label, look) => `<label class="sc-field"><span>${label}</span>${look ? `<canvas class="mk-tb-look" width="24" height="24" data-look="${f}" aria-hidden="true"></canvas>` : ""}<select data-tb="${f}">`
+      + `${Object.entries(k[f]).map(([v, l]) => `<option value="${esc(v)}"${v === T[f] ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    const P = T.photo;
+    if (P && k.bedding && !/_picture$/.test(P.mode)) P.mode = "top_picture";
+    const mark = (k, label) => `<button type="button" class="btn small${P?.mode === k ? " primary" : ""}" data-tb-mark="${k}"${P ? "" : " disabled"}>${label}</button>`;
     const c = T.check;
     return `<div class="mk-tables"><div class="mk-tb-form">`
-      + `<p class="hint">A copy of one of the game's own, so Sims use it the same way, in a shape of your own sizes. Tops and seats stay at the game's height${k.opens ? ", and what opens stays where a Sim's hand goes" : ""}.</p>`
+      + `<p class="hint">A copy of one of the game's own, so Sims use it the same way, in a shape of your own sizes. ${k.bedding ? "The mattress, its size and its bedding stay the game's; a footboard set to 40 cm is left out" : `Tops and seats stay at the game's height${k.opens ? ", and what opens stays where a Sim's hand goes" : ""}`}.</p>`
       + `<label class="sc-field"><span>Kind</span><select data-tb="kind">${I.kinds.map(x => `<option value="${x.key}"${x.key === k.key ? " selected" : ""}>${esc(x.label)}${x.fields ? "" : ` (top at ${x.height} cm)`}</option>`).join("")}</select></label>`
       + TB_FIELDS.map(num).join("") + `<p class="hint" id="mkTbFit" role="status">${esc(T.fit || "")}</p>`
       + `<label class="sc-field"><span>Style</span><select data-tb="base">${Object.entries(k.bases || TB_BASES).map(([b, w]) => `<option value="${b}"${b === T.base ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>`
       + (k.key === "wardrobe" ? `<p class="hint">The doors stay shut here, so the picture is the same for both.</p>` : "")   // (2223)
-      + fin("top_finish", finishes[0]) + fin("frame_finish", finishes[1])
+      + (k.legs ? pick("legs", "Legs") : "") + fin("top_finish", finishes[0]) + fin("frame_finish", finishes[1]) + (k.bedding ? pick("bedding", "Bedding", true) : "")
       + `<label class="sc-field"><span>Price (§)</span><input type="number" data-tb="price" min="${I.price[0]}" max="${I.price[1]}" step="1" value="${T.price}"></label>`
       + `<label class="sc-field"><span>Name</span><input type="text" data-tb="name" maxlength="40" value="${esc(T.name)}" placeholder="Oak side table"></label>`
       + `<label class="sc-field"><span>Description</span><input type="text" data-tb="desc" maxlength="200" value="${esc(T.desc)}"></label>`
@@ -1136,11 +1143,11 @@
       + (tested ? "" : say("These are made and checked here, but can't go in the game until they've passed a test in the game itself."))
       + (T.msg || "") + (c ? (c.ok ? say(`Checked: ${c.resources} parts, ${Math.round(c.size / 1024)} KB.${plainLine(c)}`) : c.problems.map(errP).join("")) : "")
       + `<details class="mk-tb-photo"${P ? " open" : ""}><summary>From a photo</summary>`
-      + `<p class="hint">Your photo stays on this PC. Mark something you know the length of, then its width and depth. Drag over a part of it to use as a finish.</p>`
+      + `<p class="hint">Your photo stays on this PC. ${k.bedding ? "" : "Mark something you know the length of, then its width and depth. "}Drag over a part of it to use as a finish.</p>`
       + `<p><label class="btn small mk-file">${P ? "Another photo…" : "Open a photo…"}<input type="file" id="mkTbFile" accept="image/png,image/jpeg,image/webp" hidden></label></p>`
       + (P ? `<canvas id="mkTbPhoto" width="${P.view.width}" height="${P.view.height}" aria-label="Your photo, with your marks"></canvas>`
-        + `<p class="mk-tb-marks">${mark("scale", "Known length")}${mark("width", "Width")}${mark("depth", "Depth")}${mark("top_picture", "Top finish")}${mark("frame_picture", "Frame finish")}</p>`
-        + `<label class="sc-field"><span>Known length (cm)</span><input type="number" data-tb="known" min="1" max="1000" step="1" value="${P.known}"></label>`
+        + `<p class="mk-tb-marks">${k.bedding ? "" : mark("scale", "Known length") + mark("width", "Width") + mark("depth", "Depth")}${mark("top_picture", k.bedding ? finishes[0] : "Top finish")}${mark("frame_picture", k.bedding ? finishes[1] : "Frame finish")}</p>`
+        + (k.bedding ? "" : `<label class="sc-field"><span>Known length (cm)</span><input type="number" data-tb="known" min="1" max="1000" step="1" value="${P.known}"></label>`)
         + `<p class="hint" id="mkTbPhotoSay"></p>` : "")
       + `</details>`
       + `</div><div class="mk-tb-view"><canvas id="mkTb3d" width="400" height="280" tabindex="0" aria-label="It in 3D with its finishes. Drag or use the arrow keys to turn it."></canvas>`
@@ -1156,7 +1163,7 @@
     photoDraw();
     const n = ++tbDrawN;
     let got;
-    try { got = await api("/api/studio/tables/shape", {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price, top_finish: T.top_finish, frame_finish: T.frame_finish}); }
+    try { got = await api("/api/studio/tables/shape", {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price, top_finish: T.top_finish, frame_finish: T.frame_finish, ...tbMore(T)}); }
     catch (e) { got = {error: couldnt("draw it", e)}; }
     const front = $m("#mkTbFront"), top = $m("#mkTbTop"), note = $m("#mkTbSay");
     if (n !== tbDrawN || !front || !top || !note) return;
@@ -1165,15 +1172,20 @@
     tables3d(got, n);
     if (got.error) { note.textContent = got.error; return; }
     const css = getComputedStyle(M.box), ink = css.getPropertyValue("--ink").trim() || "#222", dim = css.getPropertyValue("--muted").trim() || "#888";
-    const N = got.tiles, high = Math.max(...got.boxes.map(b => b[6])), s = Math.min((front.width - 30) / N, (front.height - 34) / Math.max(1, high)), u = Math.min((top.width - 20) / N, top.height - 20);
+    const N = got.tiles, D = got.deep || 1, high = Math.max(...got.boxes.map(b => b[6])), s = Math.min((front.width - 30) / N, (front.height - 34) / Math.max(1, high)), u = Math.min((top.width - 20) / N, (top.height - 20) / D);
     // (seen from the high y side, where a Sim comes to it: so x runs to the left)
     const X = x => front.width / 2 - (x - (N - 1) / 2) * s, Y = z => front.height - 20 - z * s, order = [...got.boxes].sort((p, q) => p[5] - q[5]);
-    const TX = x => top.width / 2 + (x - (N - 1) / 2) * u, TY = y => top.height / 2 - y * u;
-    for (const [g, x, y, w, h] of [[f, X(N - 0.5), Y(Math.max(1, high)), N * s, Math.max(1, high) * s], [t, TX(-0.5), TY(0.5), N * u, u]]) { g.strokeStyle = dim; g.setLineDash([4, 4]); g.strokeRect(x, y, w, h); g.setLineDash([]); }
+    const TX = x => top.width / 2 + (x - (N - 1) / 2) * u, TY = y => top.height / 2 - (y - (D - 1) / 2) * u;
+    for (const [g, x, y, w, h] of [[f, X(N - 0.5), Y(Math.max(1, high)), N * s, Math.max(1, high) * s], [t, TX(-0.5), TY(D - 0.5), N * u, D * u]]) { g.strokeStyle = dim; g.setLineDash([4, 4]); g.strokeRect(x, y, w, h); g.setLineDash([]); }
     f.beginPath(); f.moveTo(10, Y(0)); f.lineTo(front.width - 10, Y(0)); f.stroke();
-    const box = (g, x, y, w, h, part) => { g.globalAlpha = part === "top" ? 1 : 0.55; g.fillStyle = ink; g.fillRect(x, y, w, h); g.globalAlpha = 1; g.strokeStyle = dim; g.lineWidth = 0.6; g.strokeRect(x, y, w, h); };
+    const box = (g, x, y, w, h, part) => { g.globalAlpha = part === "top" ? 1 : part === "frame" ? 0.55 : 0.12; g.fillStyle = ink; g.fillRect(x, y, w, h); g.globalAlpha = 1; g.strokeStyle = dim; g.lineWidth = 0.6; g.strokeRect(x, y, w, h); };
     for (const [part, x0, , z0, x1, , z1] of order) box(f, X(x1), Y(z1), (x1 - x0) * s, (z1 - z0) * s, part);
     for (const [part, x0, y0, , x1, y1] of [...got.boxes].sort((p, q) => p[6] - q[6])) box(t, TX(x0), TY(y1), (x1 - x0) * u, (y1 - y0) * u, part);
+    if (D > 1) {   // (a bed: its sizes are its boards', so how much floor it takes is read from what's drawn)
+      const own = got.boxes.filter(b => b[0] !== "bedding"), span = (a, b) => Math.round((Math.max(...own.map(x => x[b])) - Math.min(...own.map(x => x[a]))) * 100);
+      note.textContent = `${span(1, 4)} by ${span(2, 5)} cm on ${N * D} tiles (the dashed lines), ${Math.round(high * 100)} cm high. The mattress and pillows are a sketch of the game's own.`;
+      return;
+    }
     note.textContent = `${T.width} by ${T.depth} cm on ${N === 1 ? "one tile" : `${N} tiles in a row`} (the dashed lines), ${Math.round(high * 100)} cm high.`;
   }
   // (plan 277: the same boxes in 3D, wearing the finishes picked; makersizes.js, loaded with the form)
@@ -1214,7 +1226,7 @@
   const photoScale = () => { const P = M.tb.photo, d = dist(P.marks.scale); return d && P.known > 0 ? d / P.known : 0; };
   function photoSizes() {   // (the marked sizes, brought into the sizes the game takes)
     const T = M.tb, px = photoScale();
-    if (!px) return;
+    if (!px || tbKind().bedding) return;   // (a bed's sizes are its boards', not its width and depth)
     T.msg = T.fit = "";
     for (const f of ["width", "depth"]) {
       const d = dist(T.photo.marks[f]);
@@ -1315,7 +1327,7 @@
     if (what === "put" && !await askPut(M.hood, T.check)) return;
     T.busy = true; M.putting = what === "put"; T.msg = progHtml(null, what === "put" ? "Making it, checking it and saving it" : "Making it and checking it"); draw();
     const body = {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price,
-                  top_finish: T.top_finish, frame_finish: T.frame_finish, name: T.name, description: T.desc,
+                  top_finish: T.top_finish, frame_finish: T.frame_finish, name: T.name, description: T.desc, ...tbMore(T),
                   ...(T.top_finish === "photo" ? {top_picture: T.top_picture} : {}), ...(T.frame_finish === "photo" ? {frame_picture: T.frame_picture} : {})};
     let got;
     try { got = await api(`/api/studio/tables/${what}`, body); }

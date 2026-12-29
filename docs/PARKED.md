@@ -12,6 +12,8 @@ Everything waiting here went out in 8.91 to 9.03 (29 Dec 2026).
 - Copying a video with the capture helper: planted feet slide a little less.
 - Copying a video: people are told apart by how they look, so they're followed through cuts and past each other far better. Where it isn't sure who's who, it says so and takes you there.
 
+- Make for the game: single and double beds, from your own headboard, footboard, boards and legs. The mattress and bedding stay the game's.
+
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
 A new copy put in the game's own folder is refused, and says so, but the launcher has already made an empty `data` folder beside it by then. Harmless
@@ -39,6 +41,15 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 ## Left from the plan's stage 9 (24 Dec 2026)
 
 - **Pictures in the Things list:** stairs built step by step show one of their parts.
+
+## A single and a double bed from sizes, on since the Legacy sitting of 29 Dec 2026
+
+Seen there on four made beds (two single, two double): Sims sat up, slept, woke and got out, a child too; the bed made afterwards; two Sims in a double;
+a second colour; near and far off; a tall headboard against a wall. In the first try the base flew about in use (mended, see `studio/README.md`).
+
+- **Not seen:** a bed damaged by fire, and saving and reopening the lot with one on it (to see before it goes to everyone).
+- **Not on Lot maker lots:** a lot's things are copied from the game's shipped lots by their object, and a bed is several objects there.
+- **Not made:** other mattress sizes (Sims get in, lie and turn where the game's animations put them), bunk or four-poster beds, and cots.
 
 ## A wardrobe and a chest of drawers from sizes, on since the Legacy sitting of 28 Dec 2026
 

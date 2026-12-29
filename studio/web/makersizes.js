@@ -54,9 +54,9 @@
   // got: the server's {boxes, tiles}; look: {top, frame} pictures or null; yaw in radians, 0 from where a Sim comes to it
   function draw(cv, got, look, yaw, ink) {
     const g = cv.getContext("2d"), W = cv.width, H = cv.height, tilt = 0.42, ct = Math.cos(tilt), st = Math.sin(tilt), ca = Math.cos(yaw), sa = Math.sin(yaw);
-    const mid = (got.tiles - 1) / 2, high = Math.max(...got.boxes.map(b => b[6])), wide = Math.hypot(got.tiles, 1);
+    const deep = got.deep || 1, mid = (got.tiles - 1) / 2, far = (deep - 1) / 2, high = Math.max(...got.boxes.map(b => b[6])), wide = Math.hypot(got.tiles, deep);
     const s = Math.min((W - 16) / wide, (H - 16) / (high * ct + wide * st)), oy = H / 2 + high * ct * s / 2;
-    const at = ([x, y, z]) => { const u = x - mid; return [W / 2 - (u * ca - y * sa) * s, oy - (z * ct - (u * sa + y * ca) * st) * s]; };
+    const at = ([x, v, z]) => { const u = x - mid, y = v - far; return [W / 2 - (u * ca - y * sa) * s, oy - (z * ct - (u * sa + y * ca) * st) * s]; };
     const see = [sa * ct, ca * ct, st];
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
     const fill = {};
@@ -73,7 +73,7 @@
           const z0 = p(0, 0), z1 = p(1, 0), z2 = p(0, 1);
           f.pat.setTransform(new DOMMatrix([(z1[0] - z0[0]) / f.pic.width, (z1[1] - z0[1]) / f.pic.width, (z0[0] - z2[0]) / f.pic.height, (z0[1] - z2[1]) / f.pic.height, z0[0], z0[1]]));
           g.fillStyle = f.pat;
-        } else g.fillStyle = b[0] === "top" ? "#c9b79c" : "#a08a6c";
+        } else g.fillStyle = b[0] === "top" ? "#c9b79c" : b[0] === "frame" ? "#a08a6c" : look?.shade || "#e8e4da";
         g.fill();
         g.fillStyle = `rgba(0,0,0,${k === 2 ? 0 : k === 1 ? 0.18 : 0.34})`; g.fill();
         g.strokeStyle = ink; g.globalAlpha = 0.35; g.lineWidth = 0.7; g.stroke(); g.globalAlpha = 1;
@@ -87,6 +87,12 @@
     const cv = root.querySelector("#mkTb3d");
     if (!cv || !still()) return;
     for (const p of ["top", "frame"]) swatch(root.querySelector(`[data-look="${p}_finish"]`), look[p]);
+    if (got.looks?.bedding) {   // (a bed's bedding is the game's own, its picture made for its own mesh: drawn here as its colour alone)
+      const pic = await picture(got.looks.bedding, "");
+      if (!still()) return;
+      swatch(root.querySelector('[data-look="bedding"]'), pic);
+      if (pic) { const g = canvasOf(1, 1).getContext("2d"); g.drawImage(pic, 0, 0, 1, 1); look.shade = `rgb(${[...g.getImageData(0, 0, 1, 1).data].slice(0, 3).join()})`; }
+    }
     const turn = by => {
       T.yaw = (T.yaw ?? 0.6) + by;
       if (got.error) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
