@@ -129,6 +129,10 @@ def make(folder, models, processor=False, made_shape=None):
     hair, what = picture("hair.png").astype(np.float32)/255, picture("what.png")
     if hair.shape != rgb.shape[:2] or what.shape != hair.shape:
         raise hair_fit.FitError("no_photo")
+    k, piece, size, _ = cv2.connectedComponentsWithStats((hair > .3).astype(np.uint8), connectivity=8)
+    if k > 2:                                                                  # (a small patch away from the rest is something else that looked like hair)
+        stray = np.isin(piece, 1 + np.nonzero(size[1:, cv2.CC_STAT_AREA] < .04*size[1:, cv2.CC_STAT_AREA].max())[0])
+        hair, what = np.where(stray, 0, hair).astype(np.float32), np.where(stray & (what == hair_fit.HAIR), hair_fit.NOTHING, what)
     photo = dict(rgb=rgb, hair=hair, inside=what != 9, what=np.where(what == 9, 0, what), marks=np.asarray(job["marks"], float))
     if (hair > .5).sum() < 400:
         raise hair_fit.FitError("no_hair")
