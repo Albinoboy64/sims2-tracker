@@ -3867,14 +3867,18 @@ class Handler(BaseHTTPRequestHandler):
         """What the last custom content check read from each package in this copy's Downloads (audit CS1), or {}.
         A throwaway cache: one for another folder, another reader version or anything unreadable is ignored, and
         each entry is still checked against its file's size and modified time (and its shape) before it's used."""
+        return self._cc_records(inst_id, folder) or {}
+
+    def _cc_records(self, inst_id, folder):
+        """(2252) _cc_cache's records, or None where there are none to use: an empty Downloads has {}."""
         try:
             with open(self._cc_cache_file(inst_id), encoding="utf-8") as f:
                 saved = json.load(f)
         except (OSError, ValueError):
-            return {}
+            return None
         if (not isinstance(saved, dict) or saved.get("v") != ccscan.CACHE_VERSION
                 or saved.get("folder") != self._cc_cache_sign(folder) or not isinstance(saved.get("files"), dict)):
-            return {}
+            return None
         return saved["files"]
 
     def _cc_deep_file(self, inst_id):
@@ -4521,8 +4525,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not objecterrors.any_since(inst["path"], since):   # (nearly always: nothing more is read)
                 return []
-            got = objecterrors.explain(inst["path"], since, self._cc_cache(inst["id"], folder), folder, kept["known"],
-                                       kept["finished"] is not None, self._game_has)
+            records = self._cc_records(inst["id"], folder)
+            got = objecterrors.explain(inst["path"], since, records, folder, kept["known"],
+                                       kept["finished"] is not None and records is not None, self._game_has)
             return [dict(g, hood=names.get(g["folder"] or "")) for g in got]
         except Exception:  # noqa: BLE001
             log_once("object errors", "Couldn't explain the object error logs")

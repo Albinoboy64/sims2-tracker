@@ -1543,6 +1543,12 @@
           const x = [...(ph.styles || [])].find(s => s[0] === t.value), at = x ? -1 : (ph.styles || []).findIndex(s => s[4]?.some(c => c[0] === t.value)), c = at >= 0 && ph.styles[at][4].find(q => q[0] === t.value);
           if (c) ph.styles[at] = [...c.slice(0, 3), ...ph.styles[at].slice(3)];   // (another colour of a style: it takes that style's place in the list)
           sp.style = t.value; sp.sname = t.value ? (x || c ? (x || c)[1].slice(0, 120) : sp.sname || "") : "";
+          // (2253: their hair colour follows the one chosen, as it goes into the game in it: black in the picture was brown there. An elder's is grey)
+          const of = !/^Elder/.test(ph.age || "") && (c || x?.[4]?.find(q => q[0] === t.value));
+          if (of && of[5]) { sp.hairg = of[5]; sp.hair = customNow(sp.sex, ph.age || "Adult")?.hair?.find(q => q.id === of[5])?.hair || of[3] || sp.hair; }
+          else if (of && HAIRS.some(h => h[0] === of[3])) { delete sp.hairg; sp.hair = of[3]; }
+          const hc = set.querySelector("#scPhHair"), was = hc?.value;
+          if (hc && of) { hc.value = sp.hairg ? "c:" + sp.hairg : sp.hair; if (hc.value !== was) (ph.chose ??= new Set()).add("hair"); }
           redoBox("scPhHairBox"); show();
         }
         if (t.id === "scPhStrength") {   // (audit 20 Dec: not saved or moved while it fits, as a new photo isn't)
