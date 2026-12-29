@@ -1,15 +1,17 @@
 """(29 Dec 2026) A single and a double bed from their sizes (studio/madebeds.py): the game's own bed with only its still frame changed. Everything here
 is made up: test_measured's small game with a bed in place of its table, laid out as the base game's are."""
+import os
 import struct
 import unittest
 from unittest import mock
 
-import helpers  # noqa: F401
+import helpers
 import test_measured as tm
 
 try:
     from studio import cc_check, madebeds, measured
     from studio import dbpf_write as w
+    from studio import studio_server as studio
 except ImportError:   # (a copy without the Studio)
     madebeds = None
 
@@ -198,6 +200,70 @@ class Beds(unittest.TestCase):
         self.assertEqual(a["name"], b["name"])
         self.assertNotEqual(a["name"], c["name"])
         self.assertEqual(check(c["resources"]).problems, [])
+
+
+@unittest.skipIf(madebeds is None, "Studio isn't part of this copy")
+class PutTwice(helpers.TempCase):
+    """(2294) Put in the game for a bed and a table, with Downloads read again each time as the tracker reads it."""
+
+    def setUp(self):
+        super().setUp()
+        self.downloads = os.path.join(self.tmp, "The Sims 2", "Downloads")
+        os.makedirs(self.downloads)
+        self.made = w.MadeFolder(self.downloads, os.path.join(self.data, "made"), lambda: False)
+        self.game_has = []   # (more of the game's own parts: (type, group, instance, second instance))
+
+    def world(self, install, downloads):
+        wld = tm.world(guids=(tm.GUID, *GUIDS))
+        for t, g, i, i2 in self.game_has:
+            wld._game.add(cc_check._k4(t, g, i, i2))
+            wld._game_ti.add(cc_check._k2(t, i))
+        self.assertTrue(wld.add_files([os.path.join(d, f) for d, _, names in os.walk(self.downloads) for f in names if f.endswith(".package")], self.downloads))
+        return wld
+
+    def asked(self, kind, do):
+        bed = kind in madebeds.KINDS
+
+        class Src:
+            def objects(self):
+                return objects(madebeds.KINDS[kind]["objds"]) if bed else tm.objects()
+            scene = staticmethod(tm.scene_of(files() if bed else tm.scene_files()))
+        body = dict(ask() if bed else tm.BODY, kind=kind, hood="x", name="Oak thing", description="", top_finish="floor_a", frame_finish="floor_b")
+        with mock.patch.dict(measured.KINDS, {**kinds(), "endtable": tm.KIND}, clear=True), \
+                mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: (object(), "install", self.made)), \
+                mock.patch.object(studio, "_table_source", lambda planner, install: Src()), \
+                mock.patch.object(studio, "room_materials", lambda planner: {"floors": [["floor_a", "A"], ["floor_b", "B"]], "walls": []}), \
+                mock.patch.object(studio, "_cover_texture", lambda planner, name: {"floor_a": tm.FINISH, "floor_b": tm.FRAME_FINISH}[name]), \
+                mock.patch.object(studio, "_saved_sim_world", self.world), mock.patch.object(studio, "_game_running", lambda: False):
+            return do(None, None, body)
+
+    def parts(self, kind):
+        return self.asked(kind, lambda h, sc, body: studio._table_made(h, sc, body, "check it"))[-1]["resources"]
+
+    def saved(self):
+        return sorted(f for f in os.listdir(self.made.folder) if f.endswith(".package"))
+
+    def test_the_same_thing_twice_is_refused(self):
+        for n, kind in enumerate(("singlebed", "endtable"), 1):
+            with self.subTest(kind):
+                self.assertNotIn("error", self.asked(kind, studio.tables_put))
+                self.assertEqual(self.asked(kind, studio.tables_put), {"error": studio.SAME_THERE})
+                self.assertEqual(len(self.saved()), n)
+
+    def test_a_name_of_the_games_takes_the_next_once(self):
+        for n, kind in enumerate(("singlebed", "endtable"), 1):
+            with self.subTest(kind):
+                first = next(tuple(r[:4]) for r in self.parts(kind) if r[0] == T["TXMT"])
+                self.game_has.append((first[0], 0x1C0532FA, first[2], 0))
+                self.assertNotIn(first, [tuple(r[:4]) for r in self.parts(kind)])
+                self.assertNotIn("error", self.asked(kind, studio.tables_put))
+                self.assertEqual(self.asked(kind, studio.tables_put), {"error": studio.SAME_THERE}, "the second name's own second try")
+                self.assertEqual(len(self.saved()), n)
+
+    def test_a_name_of_something_else_in_downloads_takes_the_next(self):
+        first = next(tuple(r[:4]) for r in self.parts("singlebed") if r[0] == T["TXMT"])
+        with mock.patch.object(cc_check.World, "add_files", lambda wld, paths, folder: wld.add_download((first[0], 0x1C0532FA, first[2], 5), "Other.package") or True):
+            self.assertNotIn(first, [tuple(r[:4]) for r in self.parts("singlebed")])
 
 
 if __name__ == "__main__":

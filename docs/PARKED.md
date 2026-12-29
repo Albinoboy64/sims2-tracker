@@ -44,7 +44,7 @@ Both are done (26 Dec 2026): 49, MediaPipe's models run in workers, and 258 take
 Seen there on four made beds (two single, two double): Sims sat up, slept, woke and got out, a child too; the bed made afterwards; two Sims in a double;
 a second colour; near and far off; a tall headboard against a wall. In the first try the base flew about in use (mended, see `studio/README.md`).
 
-- **Not seen:** a bed damaged by fire, saving and reopening the lot with one on it, and one shared and remade on another PC.
+- **Not seen:** a bed damaged by fire, and saving and reopening the lot with one on it (to see before it goes to everyone).
 - **Not on Lot maker lots:** a lot's things are copied from the game's shipped lots by their object, and a bed is several objects there.
 - **Not made:** other mattress sizes (Sims get in, lie and turn where the game's animations put them), bunk or four-poster beds, and cots.
 

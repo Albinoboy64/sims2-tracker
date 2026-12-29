@@ -421,7 +421,8 @@ def _table_made(h, sc, body, doing):
         for n in range(1, 9):   # (29 Dec 2026: about one name in 300 has the number of something of the game's, so the next is tried)
             res = measured.make(src.objects(), src.scene, body["kind"], dict(choice, again=n), _make_title(body, "tables"),
                                 body.get("description") or "", world.object_guids | world.covering_guids, groups)
-            if not any(world.clash(t, i) for t, _, i, _, _ in res["resources"] if t in measured.NAMED):
+            # (2294: but not when what has the name is this very thing, already in Downloads: Put says so, rather than saving a second one)
+            if not any(world.clash(t, i) and world.has(t, g, i, i2) in (None, "game") for t, g, i, i2, _ in res["resources"] if t in measured.NAMED):
                 break
     except measured.MeasuredError as e:
         return {"error": "Couldn't %s: %s." % (doing, e)}
