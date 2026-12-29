@@ -1535,6 +1535,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   needs a graphics card that Edge can use (WebGPU), and the back of
   the shape is its guess. The back of the picture is the front mirrored.
 
+- **Hair from a photo in Make for the game** guesses the back of the hair, which
+  a photo from the front can't show. Very short cuts and buns come out less like
+  the photo than long hair. Its download (4 GB, got once on its button) has been
+  tried on one kind of graphics card; without a card that can do it, a hair takes
+  about twenty minutes. It can't be put in the game yet.
+
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other
   shaped pieces keep their own pictures, though Furniture colours can still

@@ -164,8 +164,10 @@
   let wordsP = null;
   async function kindOf(L) {
     const z = Z, R = StudioScene.hairReading;
-    if (!(await R.hairLooksReady())?.model) return;
+    const ready = await R.hairLooksReady();
+    if (!ready?.model) return;
     const T = await (wordsP ||= fetch("/studio/hair_words.json").then(r => { if (!r.ok) throw new Error("its words aren't here"); return r.json(); }).catch(e => { wordsP = null; throw e; }));
+    if (T.model !== ready.of) return;
     const W = z.src.width, H = z.src.height, P = L.slice(0, 468), xs = P.map(p => p.x * W), ys = P.map(p => p.y * H), fx = Math.min(...xs), fy = Math.min(...ys), fw = Math.max(...xs) - fx, fh = Math.max(...ys) - fy;
     const sum = new Array(768).fill(0);
     for (const [a, b, c, d] of [[-.7, -.9, 1.7, 1.5], [-.4, -.6, 1.4, .7]])

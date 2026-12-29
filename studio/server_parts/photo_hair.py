@@ -23,16 +23,24 @@ def photo_hair_info(h, sc, qs):
     return {"kit": kit.state(), "job": kit.status(), "tested": PHOTO_HAIR_IN_GAME}
 
 
+def _nothing_more(body):
+    if body:
+        raise Bad("bad request")
+
+
 def photo_hair_get(h, sc, body):
     """The player's click, after the panel's words on it: the hair maker from the tracker's own GitHub release."""
+    _nothing_more(body)
     return _hair_kit_do(sc, lambda k: {"getting": k.get()}, "get the hair maker")
 
 
 def photo_hair_stop_get(h, sc, body):
+    _nothing_more(body)
     return _hair_kit(sc).stop_getting()
 
 
 def photo_hair_remove(h, sc, body):
+    _nothing_more(body)
     return _hair_kit_do(sc, lambda k: k.remove(), "remove it")
 
 
@@ -96,6 +104,7 @@ def photo_hair_start(h, sc, body):
 
 
 def photo_hair_cancel(h, sc, body):
+    _nothing_more(body)
     return _hair_kit(sc).cancel()
 
 
@@ -155,6 +164,8 @@ def photo_hair_check(h, sc, body):
 def photo_hair_put(h, sc, body):
     """Put in the game: put together, checked twice and saved into Downloads by MadeFolder.save, recorded, with Undo."""
     from studio import dbpf_write
+    if not isinstance(body.get("job"), str) or not isinstance(body.get("name", ""), str):
+        raise Bad("bad request")
     if not PHOTO_HAIR_IN_GAME:
         return {"error": "Couldn't put it in the game: hair from a photo waits for its test in the game first."}
     if _game_running():

@@ -761,6 +761,38 @@
       } finally { delete navigator.gpu; if (had) Object.defineProperty(navigator, "gpu", had); }
     });
 
+    await check("hair from a photo: the download said first, the photo read here, made, looked at and checked", async () => {
+      let info = {kit: {offered: true, here: false, gb: 4, disk_gb: 4.3, getting: {state: "idle"}}, job: {state: "idle"}, tested: false}, sent = null, got = [];
+      const job = "0123456789abcdef", png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+      const cv = Object.assign(document.createElement("canvas"), {width: 400, height: 500}), g = cv.getContext("2d"); g.fillStyle = "#964"; g.fillRect(0, 0, 400, 500);
+      const file = new File([await new Promise(r => cv.toBlob(r))], "me.png", {type: "image/png"});
+      const L = Array.from({length: 478}, (_, i) => ({x: .5 + .1 * Math.cos(i), y: .4 + .12 * Math.sin(i)})); [[468, .45, .38], [473, .55, .38], [1, .5, .43], [61, .46, .47], [291, .54, .47]].forEach(([i, x, y]) => { L[i] = {x, y}; });
+      const SS = window.StudioScene, was = [SS.findFaces, SS.kit.segModel, SS.hairReading.guessSex, SS.hairReading.hairLooksReady];
+      SS.findFaces = async () => [{L}]; SS.hairReading.guessSex = async () => null; SS.hairReading.hairLooksReady = async () => ({model: false});
+      SS.kit.segModel = async () => ({segment: () => { const m = new Uint8Array(65536); for (let y = 60; y < 150; y++) m.fill(1, y * 256 + 90, y * 256 + 166); return {categoryMask: {width: 256, height: 256, getAsUint8Array: () => m, close() {}}, close() {}}; }});
+      try {
+        await maker9("photohair", {"/api/studio/photohair.json": () => info, "/api/studio/photohair/view.json": {png}, "/api/studio/photohair/get": () => { info = {...info, kit: {...info.kit, getting: {state: "running", progress: .5}}}; return {getting: info.kit.getting}; },
+          "/api/studio/photohair/start": b => { sent = b; info = {...info, job: {state: "done", job, progress: 100, what: "done", notes: []}}; return {job}; },
+          "/api/studio/photohair/check": b => { got.push(b); return {ok: true, problems: [], size: 5e6, ages: [72, 16], colour: "brown", triangles: 1800}; }}, async () => {
+          await until(() => q("#phGet"), "the download offered");
+          ok(/4 GB/.test(q("#phGet").textContent) && !q("#phFile"), "its size on the button, and nothing else to do yet");
+          q("#phGet").click(); await until(() => /50%/.test(q("#phKit").textContent), "how far it is"); ok(q("#phStopGet"), "it can be stopped");
+          info = {...info, kit: {...info.kit, here: true, getting: {state: "done"}}}; await until(() => q("#phFile"), "here");
+          const Z = StudioPhotoHair.state; await StudioPhotoHair.open(file); await until(() => q("#phMake"), "read");
+          ok(q("#phMake").disabled && /Choose who it's for first/.test(q(".mk-photohair").textContent), "says what's missing");
+          q('[data-ph-sex="1"]').click(); change9(q("#phKind"), "wavy"); ok(!q("#phMake").disabled, "ready");
+          q("#phMake").click(); await until(() => q("#phView"), "the hair");
+          eq([sent.sex, sent.kind, sent.up, sent.marks.length, sent.again], [1, "wavy", false, 5, undefined], "what was asked");
+          for (const k of ["photo", "hair", "what"]) { const im = new Image(); im.src = sent[k]; await im.decode(); eq([im.width, im.height], [1024, 1024], `the ${k} picture`); }
+          eq(sent.marks[0].map(v => Math.round(v / 10)), [47, 45], "the first eye where it is in the square");
+          change9(q("#phKind"), "curly"); ok(/Make it again to see/.test(q(".mk-photohair").textContent), "a change says it isn't made yet");
+          q("#phMake").click(); await until(() => sent.kind === "curly" && !Z.job, "made again"); eq(sent.again, job, "from the same shape");
+          ok(q("#phPut").disabled, "not in the game until it's been tried there");
+          q("#phCheck").click(); await until(() => /Checked: 5 MB, for adults and elders/.test(q(".mk-tb-form").textContent), "checked"); eq(got[0].job, job, "that hair");
+        });
+      } finally { [SS.findFaces, SS.kit.segModel, SS.hairReading.guessSex, SS.hairReading.hairLooksReady] = was; }
+    });
+
     // The Lot maker with an empty 3 x 3 home lot open, its requests answered by routes (more: {path start: answer or function})
     const OFFER9 = {tested: true, things: [{key: "Base/00000001/20", kind: "door", name: "Plain Door", cost: 100}, {key: "Base/00000001/21", kind: "stairs", name: "Straight Stairs", stairs: "straight", cost: 900, parts: [[0, 0], [0, 1]], dir: 2},
       {key: "Base/00000001/40", kind: "thing", name: "Dialectric Range", what: "Stove value", cost: 1400, group: "Appliances"}, {key: "Base/00000001/50", kind: "thing", name: "Comfy Sofa", group: "Comfort", cost: 1500}]};

@@ -9,6 +9,7 @@ import hair_math as hm
 
 FACE, HAIR, OTHER, NOTHING = 1, 2, 3, 0       # what each pixel of the photo is (hair_shape's caller tells them apart)
 EYES = 1.735                                  # about the height of a grown Sim's eyes
+CHIN = 1.645                                  # and of a woman's chin
 
 
 class FitError(RuntimeError):
@@ -167,9 +168,10 @@ def labels(p, n, head, cam, photo):
     val[m] = lab[told[j[m]]]
     lab[rest] = val
     sure = lab*seen == 1
-    close = cKDTree(p[sure][::5]).query(p, distance_upper_bound=.035)[0] < .035
+    far = cKDTree(p[sure][::5]).query(p, distance_upper_bound=.035)[0]
+    close = far < .035
     lab[~close & ~seen & (p[:, 2] < min(1.62, np.quantile(p[sure][:, 2], .02) - .005))] = 0               # (shoulders)
-    lab[~seen & (p[:, 2] < 1.715) & (p[:, 1] > .025) & (hm.at(head["field"], p) < .02)] = 0                 # (the throat)
+    lab[~seen & (p[:, 2] < 1.715) & (p[:, 1] > .025) & (hm.at(head["field"], p) < .02) & (far > .015)] = 0  # (the throat, not the inside of a lock over the cheek)
     return lab, sure
 
 
@@ -193,7 +195,7 @@ def solid(p, lab, head, photo, cam, high):
     full, word = full[..., si], word[..., si]
     hairy = nd.gaussian_filter(word, 2.8)
     # the hairline from the photo, over the forehead and temples (from whichever side shows it best)
-    c = np.argwhere((field < .02) & (field > -.006) & (grid[..., 1] > .015) & (grid[..., 2] > 1.66) & (grid[..., 2] < 1.80))
+    c = np.argwhere((field < .02) & (field > -.006) & (grid[..., 1] > .015) & (grid[..., 2] > (1.66 if head["sex"] == 2 else CHIN)) & (grid[..., 2] < 1.80))
     q = grid[tuple(c.T)].astype(float)
     g = hm.slope(head["slope"], q)
     soft = cv2.GaussianBlur(photo["hair"], (0, 0), .25*cam[3]/100)
@@ -210,7 +212,7 @@ def solid(p, lab, head, photo, cam, high):
     hairy = np.where(nd.gaussian_filter(bare, 1.0) > .4, np.minimum(hairy, .2), hairy)
     body = full & (hairy > .5)
     body = nd.binary_opening(body, iterations=2) & body
-    # what hangs below the chin is often thinner than that, and all of it is kept, at least 1 cm thick
+    # what hangs below the chin is often thinner than that, and all of it is kept, at least 1.5 cm thick (the finish's smoothing loses thinner)
     thin = there[..., si] & (word > .5) & (grid[..., 2] < 1.74) & (field > .004)
     thin = nd.binary_closing(np.pad(thin, 6), iterations=4)[6:-6, 6:-6, 6:-6]
     lb, k = nd.label(thin, np.ones((3, 3, 3)))
@@ -218,7 +220,8 @@ def solid(p, lab, head, photo, cam, high):
         many = np.bincount(lb.ravel())
         many[0] = 0
         thin = (many > .08*many.max())[lb]
-    body |= nd.binary_dilation(thin, iterations=1) & (field > .002)
+    body |= nd.binary_dilation(thin, iterations=2) & (field > .002)
+    hairy = np.maximum(hairy, nd.gaussian_filter((nd.binary_dilation(thin, iterations=3) & (field > .002)).astype(np.float32), 1.0))   # (and shown: the blur above loses a thin lock)
     return body, hairy
 
 
@@ -236,7 +239,8 @@ def full_enough(body, hairy, head):
         at_crown = float(np.median(deep[crown])) if crown.any() else at_side
         want = np.clip(max(at_crown, .75*at_side), .006, .035)
         body = body | (field < want*np.clip((grid[..., 2] - top + .06)/.045, 0, 1)) & (hairy > .5) & (grid[..., 2] > top - .06)
-    return body | (field < np.where(grid[..., 1] > .055, .0045, .0075)) & (hairy > .5) & (grid[..., 2] > 1.69)
+    low = np.where((grid[..., 1] > .04) & (head["sex"] == 1), CHIN, 1.69)   # (a lock over the cheek runs on down it; a beard isn't one)
+    return body | (field < np.where(grid[..., 1] > .055, .0045, .0075)) & (hairy > .5) & (grid[..., 2] > low)
 
 
 def ears_seen(head, photo, cam):

@@ -137,7 +137,7 @@ def head(sex, v, f, n, uv, hairs, keep=None):
             part = "%s.%d.npz" % (keep, os.getpid())
             np.savez_compressed(part, mine=mine, field=d, gap=gap.astype(np.float16))
             os.replace(part, keep)
-    return dict(V=v, F=f, N=n, marks=marks(v, f, uv, sex), field=d, gap=gap, slope=np.gradient(nd.gaussian_filter(d, 2)), grid=grid, skin=skin, near=cKDTree(skin),
+    return dict(sex=sex, V=v, F=f, N=n, marks=marks(v, f, uv, sex), field=d, gap=gap, slope=np.gradient(nd.gaussian_filter(d, 2)), grid=grid, skin=skin, near=cKDTree(skin),
                 top=float(grid[..., 2][d < 0].max()))
 
 

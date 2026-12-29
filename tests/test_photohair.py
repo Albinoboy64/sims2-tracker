@@ -281,9 +281,9 @@ class TheServersPart(helpers.TempCase):
 
     def test_not_in_the_game_until_its_been_tried_there(self):
         with mock.patch.object(ss, "PHOTO_HAIR_IN_GAME", False), mock.patch.object(ss, "_photo_hair_made", side_effect=AssertionError("made")):
-            self.assertIn("waits for its test", ss.photo_hair_put(None, None, {})["error"])
+            self.assertIn("waits for its test", ss.photo_hair_put(None, None, {"job": "0" * 16})["error"])
         with mock.patch.object(ss, "PHOTO_HAIR_IN_GAME", True), mock.patch.object(ss, "_game_running", lambda: True), mock.patch.object(ss, "_photo_hair_made", side_effect=AssertionError("made")):
-            self.assertIn("Close the game", ss.photo_hair_put(None, None, {})["error"])
+            self.assertIn("Close the game", ss.photo_hair_put(None, None, {"job": "0" * 16})["error"])
 
     def test_the_note_put_it_back_goes_by(self):
         sha, keys = "ab" * 32, ["1c0532fa:ff000001"]
@@ -308,6 +308,7 @@ class TheServersPart(helpers.TempCase):
         kinds = re.search(r"const KINDS = \[(.*?)\];", page, re.S).group(1)
         self.assertEqual(tuple(re.findall(r'\["(\w+)", "', kinds)), ss.PHOTO_HAIR_KINDS)
         self.assertIn("SIDE = %d" % ss.PHOTO_HAIR_SIDE, page)
+        self.assertLessEqual(set(ss.PHOTO_HAIR_ROUTES), set(ss.POST_ROUTES))
         for path in re.findall(r'photohair/(\w+)[`"]', page):
             self.assertIn("/api/studio/photohair/" + path, ss.PHOTO_HAIR_ROUTES)
         with open(os.path.join(ROOT, "studio", "web", "hair_words.json"), encoding="utf-8") as f:

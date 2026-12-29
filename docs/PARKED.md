@@ -12,6 +12,16 @@ Everything waiting here went out in 8.91 to 9.03 (29 Dec 2026).
 - Copying a video with the capture helper: planted feet slide a little less.
 - Copying a video: people are told apart by how they look, so they're followed through cuts and past each other far better. Where it isn't sure who's who, it says so and takes you there.
 - Make for the game: single and double beds, from your own headboard, footboard, boards and legs. The mattress and bedding stay the game's.
+- (only once PHOTO_HAIR_IN_GAME is on and its download is published) Make for the game: hair from a photo. The tracker makes a new hairstyle from the hair in your photo, in its own colour, for every age. It needs a download of about 4 GB, once, and works best with a graphics card.
+
+## Hair from a photo, waiting for its Legacy sitting (29 Dec 2026)
+
+- `PHOTO_HAIR_IN_GAME` is off, and `studio/hair_kit.json` has no address, so its download isn't offered. Both wait for the owner: a sitting on the
+  Legacy copy, and publishing the hair maker's files as a GitHub release (24 files, 4.0 GB).
+- Tried on one graphics card only (an RTX 4070) and on the processor. How little memory a card can have isn't known.
+- It can't be shared as a recipe: it's made from the player's photo, which never leaves their PC. A Sims2Pack works.
+- Photo matching has it already: made hair is in photo Sims' Hairstyle list, and Look again compares it like any from Downloads.
+- Still weak: very short men's cuts, buns, and hair with the top outside the photo.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

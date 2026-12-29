@@ -13,6 +13,23 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Hair from a photo** (29 Dec 2026; `hair_helper/`, `hairkit.py`, `madehair.py`, `server_parts/photo_hair.py`, `web/makerhair.js`): off for the game until its Legacy
+  sitting (`PHOTO_HAIR_IN_GAME`), and its download has no address yet. Four steps:
+  1. The page finds the face (MediaPipe) and the hair (the selfie model, on a square 10.4 eye-widths across), guesses the kind of hair by SigLIP 2 against phrases
+     (`hair_words.json`, `tools/hair_words.py`; only where that model is on the PC), and sends three 1,024 PNGs: the photo, how surely each point is hair, and what each
+     point is (1 face, 2 hair, 3 the rest, 0 behind, 9 outside the photo).
+  2. `hairkit.Kit` runs `hair_helper/hair_make.py` in the hair maker's own Python (3.12; numpy, OpenCV, SciPy, scikit-image, ONNX Runtime with DirectML), below normal
+     priority, one at a time: TripoSG makes the whole head's shape from the cut-out photo (`hair_shape.py`), which is lined up with the game's head by its eyes, nose and
+     mouth as YuNet finds them on drawings of it (`hair_fit.py`); the hair becomes a volume in a 3 mm grid, then a solid cap, a skin and three layers of see-through
+     strands with the photo's colours (`hair_finish.py`, `hair_strands.py`), carried to every age's head by the faces' shared triangles (`hair_head.Carried`).
+  3. The shape is often a hollow shell thinner than the grid, open at the neck. So the surface is followed by how small the model's answers get, not only where they
+     change sign; its outside is found from the box's edge, with a place that has skin above it and on all four sides taken as inside; and a smooth surface round that is moved
+     onto the model's own. Before this, one head's face couldn't be found at all.
+  4. `madehair.build` makes the package: at each age a copy of one of the game's own styles (CRES, GMND, SHPE and the Create-a-Sim entry renamed as `hairstyles.copies`
+     does), with the made meshes, groups and pictures; one family for all ages, elders in grey, and the far mesh without its loose strands. It's checked by the made
+     hairstyles' own rules, unchanged, and `tests/test_gamebytes.py` builds one from the real game's files. An age the game has nothing to copy for is left out.
+  A shape is kept with its hair, so Make it again with another kind takes about a minute without the card. Put it back goes by `made/photohair/<sha>.json` (the styles copied
+  from). The download's files are listed in `hair_kit.json` (`tools/hair_kit.py`; made with `tools/hair_model_export.py`), each kept only if its size and SHA-256 match.
 - **Do this with that** (E8; 28 Dec 2026, for the release after 8.91). The right-click menu's **Do**: 16 things to do with furniture or a thing in both hands and 8 to do standing with something held.
   - **Where it comes from:** the game's animations carry events that say which thing is put on which point of the Sim, when, and posed by which other animation (`clip_events` reads them; `tools/studio_doings.py` lists them
     for any part of a name). `server_parts/doing_with.py` holds the tables made from those: what goes in the hands (`USE_HELD`), the pieces that aren't seats (`STATIONS`: easel, piano, drums, exercise bike, treadmill,

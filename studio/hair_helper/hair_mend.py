@@ -58,7 +58,7 @@ def curtain(vol, fld, grid, VX, LO, low, chin=1.70, top=1.76):
     back = (left + right)/2
     hem = np.interp(a, [-.33, -.2, 0, .2, .33], [left, left + .01, back + .015, right + .01, right])
     hung = np.abs(a) < .33                                                     # (within 60 degrees of the front it's the face's and the throat's)
-    front = ~hung & (np.abs(a) < .40)                                          # (locks in front of the shoulders, where the shape has them)
+    front = ~hung & (np.abs(a) < .46)                                          # (locks in front of the shoulders, where the shape has them)
     own = np.array([zc[np.nonzero(has[k] & (zc < top))[0].min()] if (has[k] & (zc < top)).any() else 9. for k in range(NA)])
     hung |= front & (own < chin - .02)
     want = (zc[None] >= hem[:, None]) & hung[:, None] & (zc < top)[None]
