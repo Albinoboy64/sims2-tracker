@@ -49,7 +49,7 @@ def recolours_in_game(h, sc, hood_key):
         return {"recolours": []}
     out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"], "kind": r["kind"], "pack": _made_switched_on(r),
             # (plan 321) Share needs how it was made: a moving painting's pictures are never kept, nor was anything before 7.92
-            "noshare": "sizes" if r["kind"] in ("table", "decor") else "" if sharing.recipe_of(os.path.dirname(sc.root), r.get("sha256")) else "moving" if "MOVING_IN_GAME" in (r.get("uses") or ()) else "old",
+            "noshare": "sizes" if r["kind"] in ("table", "decor") else "photohair" if "PHOTO_HAIR_IN_GAME" in (r.get("uses") or ()) else "" if sharing.recipe_of(os.path.dirname(sc.root), r.get("sha256")) else "moving" if "MOVING_IN_GAME" in (r.get("uses") or ()) else "old",
             "again": can_make_again(sc, r)}
            for r in m["made"] if r.get("kind") in MADE_KINDS and r.get("place", "downloads") == "downloads" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]

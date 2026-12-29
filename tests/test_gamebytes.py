@@ -215,5 +215,70 @@ class MadeItemsFiles(unittest.TestCase):
             self.assertGreater(n, 200, kind)
 
 
+@unittest.skipUnless(lots and os.path.isdir(LOTS), "the Legacy copy isn't installed here")
+class HairFromAPhoto(helpers.TempCase):
+    """(29 Dec 2026) A hair made from a photo is copies of the game's own styles with a mesh of its own: put together from the game's real files, checked, and
+    each copied part held against the one it came from."""
+    REAL_GAME = "the game's own hairstyles and heads, read only; skipped without the Legacy copy"   # (tools/testgroup.py)
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        import tempfile
+        from unittest import mock
+
+        import face3d
+        from studio import madehair, savedsim
+        cls.mh = madehair
+        d = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(d.cleanup)
+        real = face3d.Install._packages
+        only = mock.patch.object(face3d.Install, "_packages", lambda self: [p for p in real(self) if p.lower().startswith(GAME.lower())])
+        only.start()
+        cls.addClassCleanup(only.stop)
+        cls.planner = face3d.Planner(d.name)
+        cls.planner.install.ready()
+        cls.db = cls.planner._hair_db()
+        cls.src = hairstyles.GameSource(cls.planner.install, cls.planner.tex, savedsim.bins_files(GAME), hairstyles.scene_files(GAME))
+        os.makedirs(os.path.join(d.name, "Downloads"))
+        cls.world = cc_check.World.from_install(savedsim.game_packages(GAME), os.path.join(d.name, "Downloads"))
+        cls.faces = madehair.game_files(cls.src, cls.db)
+
+    def made(self, sex):
+        """Three shells of the top of the game's own head, as the hair maker would leave them."""
+        import math
+        heads = self.faces["heads"]
+        f, v = (heads["af" if sex == 1 else "am"][k] for k in "fv")
+        top = [k for k in range(0, len(f), 3) if min(v[c][2] for c in f[k:k + 3]) > 1.70]
+        used = [k + c for k in top for c in range(3)]   # (corners: every age's head has the same triangles, not the same points)
+        self.assertGreater(len(top), 40)
+        groups = [{"name": n, "tex": 0, "solid": not k, "uv": [[(i % 7) / 7, (i % 5) / 5] for i in used], "f": list(range(len(used))), "bones": [[[7, .75], [6, .25]]] * len(used)}
+                  for k, n in enumerate(("hair", "hairalpha3", "hairalpha5"))]
+        ages = {a: [{"v": [[p + q * .01 * (k + 1) for p, q in zip(heads[a]["v"][i], heads[a]["n"][i])] for i in (heads[a]["f"][c] for c in used)], "n": [heads[a]["n"][heads[a]["f"][c]] for c in used]} for k in range(3)] for a in self.mh.AGES[sex]}
+        self.assertTrue(all(math.isfinite(x) for held in ages.values() for h in held for p in h["v"] for x in p))
+        return {"v": 1, "groups": groups, "ages": ages, "pictures": [(128, 128, bytes((120, 80, 40, 255)) * (128 * 128))]}
+
+    def test_put_together_and_checked(self):
+        from studio import dbpf_write, recolour
+        for sex in (1, 2):
+            got = self.mh.build(self.src, self.db, self.made(sex), sex, "A test", "0123456789abcdef")
+            self.assertEqual(got["ages"], [72, 16, 4, 2, 1])
+            self.assertEqual(len(got["from"]), 5)
+            world = self.world.for_one_check()
+            world.add_copied(got["copied"])
+            rep = cc_check.check(dbpf_write.package_bytes(got["resources"]), world)
+            self.assertTrue(rep.ok, rep.problems[:5])
+            self.assertFalse(cc_check.check(dbpf_write.package_bytes(got["resources"]), self.world.for_one_check()).ok)   # (never without the game's own to hold it against)
+            digests = {cc_check.copied_digest(d) for d in got["copied"]}
+            for t, _g, _i, _i2, d in got["resources"]:
+                if t in (cc_check.T["CRES"], cc_check.T["GMND"]):
+                    self.assertIn(cc_check.copied_digest(d), digests)
+            # each Create-a-Sim entry is the game's but for what names it, and what it wears
+            entries = [dict((k, v) for _, k, v in recolour.cpf_items(d)) for t, _g, _i, _i2, d in got["resources"] if t == cc_check.T["GZPS"]]
+            for mine, key in zip(entries, got["from"]):
+                game = {k: v for _, k, v in hairstyles.chain(self.src, key)["part"][0]}
+                self.assertEqual({k for k in game if not k.startswith("override") and k != "product" and mine.get(k) != game[k]} - {"name", "family", "creator", "flags", "resourcekeyidx", "shapekeyidx", "numoverrides"}, set())
+
+
 if __name__ == "__main__":
     unittest.main()

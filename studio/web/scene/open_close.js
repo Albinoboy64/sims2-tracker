@@ -189,6 +189,7 @@
     set photoHairHead(v) { PH.hairHead = v; },
     set photoGreyHair(v) { PH.greyHair = v; },
     poseFrom, picGrid, dropSit, seatUnder, holdArms, waysOf, lookPoint, doList, doThis, stopPlay, makeLoop, gameDance, playPair, makeRoom, roomBy, doorways, setModel, seatPlace, unseat, tableNear, standsIn,   // (E1 to E11: their checks)
+    hairReading: {guessSex, sigEmbed, hairLooksReady},   // (29 Dec 2026: hair from a photo, makerhair.js)
     forMaker,   // (Photo Sims and Make for the game: a photo Sim's window)
     // (0.75) what the music video maker (musicvideo.js) works with
     kit: {S, M, deg, blinkSeed, lipTrack, mouthTo, compose, fxOn, MOTION_FPS, MOTION_MAX, CAPTURE, act, simRec, isPet, shown, drawnItems, lights, lightUp, backdropOf, heldFollow, ghostOfActor, cam, tl, showAt, posed, express, draw, stopPlay, holdMove,

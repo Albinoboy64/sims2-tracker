@@ -26,39 +26,118 @@ def similarity(a, b, w):
     return k, r, mb - k*r @ ma
 
 
-def face_marks(v, n, find, goal):
-    """The shape's eyes, nose and mouth corners, found on drawings of it from the front and a little to each side. find: a cv2.FaceDetectorYN of 512 x 512.
-    (how far off, size, turn, move, the points)"""
-    w, best = np.array([1, 1, .6, .8, .8]), None
+def spread(v, n, f, near, reach, step):
+    """Points all over the part of the shape within `reach` of `near`, no further than `step` apart, with their normals."""
+    t = f[(np.abs(v[f].mean(1) - near) < reach).all(1)]
+    if not len(t):
+        return np.zeros((0, 3)), np.zeros((0, 3))
+    long = np.sqrt(np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1))
+    many = int(np.clip(np.ceil(np.quantile(long, .9)/step), 1, 9))
+    w = np.array([(i + 1/3, j + 1/3) for i in range(many) for j in range(many - i)] + [(i + 2/3, j + 2/3) for i in range(many - 1) for j in range(many - 1 - i)])/many
+    w = np.c_[1 - w.sum(1), w]
+    return np.einsum("kj,tjc->tkc", w, v[t]).reshape(-1, 3), np.einsum("kj,tjc->tkc", w, n[t]).reshape(-1, 3)
+
+
+def drawn(p, n, middle, half, size=512):
+    """The points seen from the front (x right, y up, z near), `half` of a unit each way from `middle`: the picture, and the place behind each pixel."""
+    q = (p - middle)/half
+    i = hm.spots(np.c_[q[:, :2], q[:, 2]], size)
+    y, x = np.nonzero(i >= 0)
+    j = i[y, x]
+    im = np.full((size, size, 3), 235, np.uint8)
+    lit = np.clip(.25 + .8*(n[j] @ np.array([.15, .35, .92])), 0, 1)
+    im[y, x] = (lit[:, None]*np.array([150, 178, 222])).astype(np.uint8)
+    return cv2.GaussianBlur(cv2.medianBlur(im, 3), (0, 0), 1.0), i
+
+
+def points_in(find, im, i, p):
+    """[(how sure, how wide, five places on the shape)] of each face in a drawing."""
+    find.setInputSize(im.shape[1::-1])
+    out, r = [], find.detect(im)[1]
+    for g in (r if r is not None else []):
+        a = []
+        for px, py in g[4:14].reshape(5, 2):
+            near = i[max(0, int(py) - 3):int(py) + 4, max(0, int(px) - 3):int(px) + 4]
+            near = near[near >= 0]
+            a.append(np.median(p[near], 0) if len(near) else np.full(3, np.nan))
+        if not np.isnan(a).any():
+            out.append((float(g[-1]), float(max(g[2], g[3])), np.array(a)))
+    return out
+
+
+def turn_of(yaw, pitch, roll=0.):
+    ca, sa, cp, sp, cr, sr = np.cos(yaw), np.sin(yaw), np.cos(pitch), np.sin(pitch), np.cos(roll), np.sin(roll)
+    return np.array([[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]]) @ np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]]) @ np.array([[ca, 0, sa], [0, 1, 0], [-sa, 0, ca]])
+
+
+CLOSE = [(a, b) for a in (-.22, -.11, 0, .11, .22) for b in (-.2, -.07, .07, .2)]
+MARK_SHARE = np.array([1, 1, .6, .8, .8])
+
+
+def face_marks(v, f, find, goal, close=CLOSE):
+    """The shape's eyes, nose and mouth corners: looked for on drawings of the whole of it, then close up and straight on, from a few slight angles, keeping
+    what those agree on. find: a cv2.FaceDetectorYN of 512 x 512. (size, turn, move, the points, how many drawings agreed), or None."""
+    n = hm.normals(v, f)
+    q = hm.spots(v, 256)
+    if n[q[q >= 0]][:, 2].mean() < 0:
+        n = -n
+    p, m = spread(v, n, f, np.zeros(3), 9, .012)
+    swap = [0, 2, 1]
+    first = []
     for yaw in (0, -.35, .35):
         for pitch in (0, -.25, .25):
-            for roll in (0, -.2, .2):
-                ca, sa, cp, sp, cr, sr = np.cos(yaw), np.sin(yaw), np.cos(pitch), np.sin(pitch), np.cos(roll), np.sin(roll)
-                q = np.array([[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]]) @ np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]]) @ np.array([[ca, 0, sa], [0, 1, 0], [-sa, 0, ca]])
-                i = hm.spots(v @ q.T, 512)
-                y, x = np.nonzero(i >= 0)
-                j = i[y, x]
-                lit = np.clip(.3 + .75*((n[j] @ q.T) @ np.array([.2, .45, .85])), 0, 1)
-                im = np.full((512, 512, 3), 235, np.uint8)
-                im[y, x] = (lit[:, None]*np.array([150, 178, 222])).astype(np.uint8)
-                im = cv2.GaussianBlur(cv2.medianBlur(im, 3), (0, 0), 1.2)
-                r = find.detect(im)[1]
-                for g in (r if r is not None else []):
-                    a = []
-                    for px, py in g[4:14].reshape(5, 2):
-                        near = i[max(0, int(py) - 3):int(py) + 4, max(0, int(px) - 3):int(px) + 4]
-                        near = near[near >= 0]
-                        a.append(np.median(v[near], 0) if len(near) else np.full(3, np.nan))
-                    a = np.array(a)[:, [0, 2, 1]]
-                    if np.isnan(a).any():
-                        continue
-                    k, rr, t = similarity(a, goal, w)
-                    e = np.linalg.norm(k*a @ rr.T + t - goal, axis=1).mean() + .004*(1 - g[-1])
-                    if best is None or e < best[0]:
-                        best = (e, k, rr, t, a)
-                if best and best[0] < .003:
-                    return best
-    return best
+            q = turn_of(yaw, pitch)
+            im, i = drawn(p @ q.T, m @ q.T, np.zeros(3), 1., 320)
+            for sure, _, a in points_in(find, im, i, p):
+                k, r, t = similarity(a[:, swap], goal, MARK_SHARE)
+                e = np.linalg.norm(k*a[:, swap] @ r.T + t - goal, axis=1).mean()
+                first.append((e + .012*(1 - sure), a, k, r, t))
+    if not first:
+        return None
+    _, a, k, r, t = min(first, key=lambda x: x[0])
+    many = 0
+    for angles in (close[::3], close):
+        # seen as the Sim's own face would be from straight in front
+        s = np.eye(3)[swap] @ r @ np.eye(3)[swap]
+        middle = a.mean(0)
+        half = .15/k
+        p, m = spread(v, n, f, middle, half*1.1, half/130)
+        on = m @ s.T[:, 2] > -.1                                               # (what faces away can't be seen)
+        p, m = p[on], m[on]
+        got = []
+        for yaw, pitch in angles:
+            q = turn_of(yaw, pitch) @ s
+            im, i = drawn((p - middle) @ q.T, m @ q.T, np.zeros(3), half, 400)
+            for sure, wide, b in points_in(find, im, i, p):
+                if 70 < wide < 360:
+                    got.append((sure, b))
+        if len(got) < 3:
+            return (k, r, t, a[:, swap], many) if many else None
+        b = np.array([x for _, x in got])
+        mid = np.median(b, 0)
+        off = np.linalg.norm(b - mid, axis=2).max(1)
+        b = b[off <= np.quantile(off, .7)]
+        a, many = np.median(b, 0), len(b)
+        k, r, t = similarity(a[:, swap], goal, MARK_SHARE)
+    return k, r, t, a[:, swap], many
+
+
+def on_the_face(p, head, start=1.0):
+    """The shape's points settled on the Sim's face, its size a little too: (size, turn, move) to put on them. p: the points of the shape, lined up."""
+    r = np.random.default_rng(0)
+    front = (p[:, 1] > .035) & (p[:, 2] < 1.785) & (p[:, 2] > 1.655) & (np.abs(p[:, 0]) < .07) & (hm.at(head["field"], p) < .03) & (hm.at(head["field"], p) > -.03)
+    if front.sum() < 500:
+        return 1.0, np.eye(3), np.zeros(3)
+    q0 = p[r.choice(np.nonzero(front)[0], min(5000, front.sum()), replace=False)]
+    size, turn, move = 1.0, np.eye(3), np.zeros(3)
+    for _ in range(25):
+        q = size*q0 @ turn.T + move
+        d, j = head["near"].query(q)
+        keep = d < max(.004, np.quantile(d, .8))
+        k, rr, t = similarity(q0[keep], head["skin"][j[keep]], np.ones(keep.sum()))
+        size, turn, move = float(np.clip(k, .92, 1.08)), rr, None
+        move = head["skin"][j[keep]].mean(0) - size*turn @ q0[keep].mean(0)
+    return size, turn, move
 
 
 def labels(p, n, head, cam, photo):
@@ -160,9 +239,25 @@ def full_enough(body, hairy, head):
     return body | (field < np.where(grid[..., 1] > .055, .0045, .0075)) & (hairy > .5) & (grid[..., 2] > 1.69)
 
 
+def ears_seen(head, photo, cam):
+    """Square centimetres of bare ear the photo shows on the picture's left and right: skin where the head's ears fall."""
+    v, out = head["V"], [0., 0.]
+    a = hm.project(v, cam)
+    middle = hm.project(np.array([[0, .06, 1.75]]), cam)[0, 0]
+    bare = ((photo["what"] == FACE) & (photo["hair"] < .5) & photo["inside"]).astype(np.uint8)
+    for side in (-1, 1):
+        ear = (v[:, 0]*side > .0725) & (v[:, 2] < 1.765) & (v[:, 2] > 1.69)
+        if not ear.any():
+            continue
+        spot = np.zeros(bare.shape, np.uint8)
+        cv2.fillConvexPoly(spot, cv2.convexHull(a[ear, :2].round().astype(np.int32)), 1)
+        out[int(a[ear, 0].mean() > middle)] = float((spot & bare).sum()*(100/cam[3])**2)
+    return out
+
+
 def show_ears(body, head, photo, cam):
     """The ears the photo shows are left out of the hair. (hair, whether any do)"""
-    ears = photo["ears"]                       # square centimetres of ear seen on the picture's left and right
+    ears = photo["ears"] if "ears" in photo else ears_seen(head, photo, cam)
     if max(ears) <= 2.5:
         return body, False
     x = hm.project(np.array([[0, .06, 1.75], [.07, 0, 1.75]]), cam)[:, 0]
@@ -178,27 +273,22 @@ def show_ears(body, head, photo, cam):
 
 
 def fit(shape, head, photo, find):
-    """The hair on a Sim's head. shape: (points, triangles); head: hair_head's; photo: {rgb, hair (0 to 1), what (FACE...), inside, marks (five points),
-    ears}; find: the face finder. {body, hairy, cam, off (mm), ears, front (the hair's edge over the forehead), low}"""
+    """The hair on a Sim's head. shape: (points, triangles), hair_shape's; head: hair_head's; photo: {rgb, hair (0 to 1), what (FACE...), inside, marks (five points)}; find: the face finder. {body, hairy, cam, off (mm), ears, front (the hair's edge over the forehead), low}"""
     v, f = shape[0].astype(np.float64), shape[1].astype(np.int64)
-    v = (v - (v.min(0) + v.max(0))/2)*(1.9/np.ptp(v, 0).max())
+    middle, big = (v.min(0) + v.max(0))/2, 1.9/np.ptp(v, 0).max()
+    v = (v - middle)*big
     n = hm.normals(v, f)
     i = hm.spots(v, 512)
     if n[i[i >= 0]][:, 2].mean() < 0:
         n = -n
-    best = face_marks(v, n, find, head["marks"])
-    if best is None:
+    found = face_marks(v, f, find, head["marks"])
+    if found is None:
         raise FitError("no_face")
-    _, k, r, t, a = best
-    off = float((np.linalg.norm(k*a @ r.T + t - head["marks"], axis=1)*1000).max())
+    k, r, t, a, _ = found
     p, n = k*v[:, [0, 2, 1]] @ r.T + t, n[:, [0, 2, 1]] @ r.T
-    # its depth and height settled on the face itself
-    face = (hm.at(head["field"], p) < .02) & (p[:, 1] > .06) & (p[:, 2] < 1.765) & (p[:, 2] > 1.65) & (np.abs(p[:, 0]) < .055)
-    if face.any():
-        j = np.random.default_rng(0).choice(np.nonzero(face)[0], min(4000, face.sum()), replace=False)
-        for _ in range(12):
-            e = head["skin"][head["near"].query(p[j])[1]] - p[j]
-            p = p + np.clip(np.median(e, 0), -.004, .004)*np.array([0, 1, .3])
+    size, turn, move = on_the_face(p, head)
+    p, n = size*p @ turn.T + move, n @ turn.T
+    off = float((np.linalg.norm(size*(k*a @ r.T + t) @ turn.T + move - head["marks"], axis=1)*1000).max())
     cam = hm.camera(head["marks"], photo["marks"])
     lab, sure = labels(p, n, head, cam, photo)
     top = head["top"] + .012

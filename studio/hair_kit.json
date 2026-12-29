@@ -1,0 +1,152 @@
+{
+ "url": "",
+ "unpacked": 4251416780,
+ "files": [
+  {
+   "name": "python-3.12.10-embed-amd64.zip",
+   "size": 11133606,
+   "sha256": "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3",
+   "to": "py",
+   "zip": true
+  },
+  {
+   "name": "hair-libraries.zip",
+   "size": 111417549,
+   "sha256": "3fbe029652f8366fcdd0de6ac996f756ae6b0fc3f096c38278925e64a9acbba3",
+   "to": "lib",
+   "zip": true
+  },
+  {
+   "name": "enc.onnx",
+   "size": 150684,
+   "sha256": "d76094519373acbe198acb26afe6f01e3c63651945dc8e2dd9f806c4526c6466",
+   "to": "onnx"
+  },
+  {
+   "name": "enc32.onnx",
+   "size": 199755,
+   "sha256": "89dc86fbcf1e7a59f7eb3eaa81b63c52ea6a95c81eca8ccd2f59bab3c025f2a1",
+   "to": "onnx"
+  },
+  {
+   "name": "enc.data",
+   "size": 606455808,
+   "sha256": "143ae31584fbfb6cd843e629a336827b8699d930d0ceb6b3bf46c09f1f5dd902",
+   "to": "onnx"
+  },
+  {
+   "name": "dit0.onnx",
+   "size": 108678,
+   "sha256": "d8237c448a186195bfaf18d492500a38cd5feafec2f20b3c96ad7775b0311e00",
+   "to": "onnx"
+  },
+  {
+   "name": "dit032.onnx",
+   "size": 117627,
+   "sha256": "e5510775fcc381e75879fd886f74d1353b2ecdeee4b3546f974b3ee3221c7b95",
+   "to": "onnx"
+  },
+  {
+   "name": "dit0.data",
+   "size": 696807424,
+   "sha256": "4a3c6cbf50ef72cdeb1d836fa0dfc74d313b1220dfff5b50a6fa50ec9940aac9",
+   "to": "onnx"
+  },
+  {
+   "name": "dit1.onnx",
+   "size": 122177,
+   "sha256": "8086060e7f0abc2bd4dd9e40d695a8cccb9038e8dcfc4b99de0739ac8e76f8fe",
+   "to": "onnx"
+  },
+  {
+   "name": "dit132.onnx",
+   "size": 132375,
+   "sha256": "03762a1628ce7edf3a74a28783e78efe95a4ec6d6bab17f4773bb91f7b7a9f4c",
+   "to": "onnx"
+  },
+  {
+   "name": "dit1.data",
+   "size": 755294208,
+   "sha256": "f1377fe2938b9caa85af6bbfa99499b24927317b745055fe56fae8fe702c6473",
+   "to": "onnx"
+  },
+  {
+   "name": "dit2.onnx",
+   "size": 108450,
+   "sha256": "695a8bb2fa397729163a2929ef6813a8378fa779204e138045acfb1560d2f8d1",
+   "to": "onnx"
+  },
+  {
+   "name": "dit232.onnx",
+   "size": 118650,
+   "sha256": "6a5b6c32ab9bb92de8e8f5188eaa186049f889735314fd041f31ea91054bf741",
+   "to": "onnx"
+  },
+  {
+   "name": "dit2.data",
+   "size": 713359360,
+   "sha256": "283c02e4854eac82b54a4d4864ce223ce8a092bbfc526a06f25a292c5649aba0",
+   "to": "onnx"
+  },
+  {
+   "name": "dit3.onnx",
+   "size": 110588,
+   "sha256": "9a052168e142326b55b062d7b2fd27f784ee50f6503dc539394a7d60e7911045",
+   "to": "onnx"
+  },
+  {
+   "name": "dit332.onnx",
+   "size": 121089,
+   "sha256": "fc40c3592733761b3e4b7c2c71d777e0c736eba013f9d59316dd9fb272f05b8c",
+   "to": "onnx"
+  },
+  {
+   "name": "dit3.data",
+   "size": 713629696,
+   "sha256": "d6a7b08e4b4e7101c7f0c5ad7f0d6d61db40c71f1a6926a9b10902dfbc488831",
+   "to": "onnx"
+  },
+  {
+   "name": "lat.onnx",
+   "size": 80027,
+   "sha256": "54a66140ceb40cbca3f8b4d353921a85c006c8897ba01be056d3af34ac5a7154",
+   "to": "onnx"
+  },
+  {
+   "name": "lat32.onnx",
+   "size": 101652,
+   "sha256": "14098cc08edb1613bc0663367ab98b1208e8e42bd98ddddd179527028e577499",
+   "to": "onnx"
+  },
+  {
+   "name": "lat.data",
+   "size": 403113984,
+   "sha256": "4201c44c2b1cb99b1ec0879b481e22bf70344e5b1887046f5887d72659e2af32",
+   "to": "onnx"
+  },
+  {
+   "name": "ask.onnx",
+   "size": 9941,
+   "sha256": "3c5192fc3ebe3f5f845b803d18a27810e1fa25db8268fb5498ac50a566037e03",
+   "to": "onnx"
+  },
+  {
+   "name": "ask32.onnx",
+   "size": 11945,
+   "sha256": "89bb11024884f5415d501cdcd63d25796830b26f82e3d249a52be99c5f73fdc8",
+   "to": "onnx"
+  },
+  {
+   "name": "ask.data",
+   "size": 25303040,
+   "sha256": "c9ddd609f1e06325c720ecc6e2b7a4063db0819f4b9c3384775e6edde7ef536d",
+   "to": "onnx"
+  },
+  {
+   "name": "face_detection_yunet_2023mar.onnx",
+   "size": 232589,
+   "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+   "to": "onnx"
+  }
+ ]
+}

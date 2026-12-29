@@ -30,10 +30,11 @@
     {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas, bookcases, wardrobes, drawers and beds to your own sizes, used by Sims like the game's.", status: "ready"},
     {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "ready"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for adults.", status: "ready"},
+    {key: "photohair", title: "Hair from a photo", text: "A new hairstyle made from the hair in a photo, in its own colour, for every age.", status: "test"},
     {key: "shapes", title: "New shapes", text: "Clothes, hair, glasses and jewellery made looser, longer or larger, or reshaped in Blender.", status: "ready"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
   // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6
-  const GROUPS = [["A Sim's looks", ["hair", "hairstyles", "makeup", "eyes", "skins", "accessories", "pets"]], ["Clothes", ["clothes", "shapes"]],
+  const GROUPS = [["A Sim's looks", ["hair", "photohair", "hairstyles", "makeup", "eyes", "skins", "accessories", "pets"]], ["Clothes", ["clothes", "shapes"]],
                   ["Homes", ["furniture", "paintings", "walls", "outdoors", "tables", "decor"]]];
   const LOOKS = new Set(GROUPS[0][1]);   // (made for a Sim's looks: Use on a photo Sim afterwards, P19)
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
@@ -254,6 +255,7 @@
     if (!M.kind) { body.innerHTML = home(); cardPics(); madePicsShow(); }
     else if (M.kind === "tables") { body.innerHTML = tablesForm(); tablesWire(); tablesDraw(); }
     else if (M.kind === "decor") { body.innerHTML = decorForm(); decorWire(); decorDraw(); }
+    else if (M.kind === "photohair") window.StudioPhotoHair.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut, seeAnswer, plainLine, nameFits, ownName});
     else if (M.kind === "shapes") window.StudioShapes.draw(body, {M, $m, api, esc, say, errP, progHtml, why, draw, askPut, seeAnswer, plainLine, nameFits, ownName});
     else if (!editing) { body.innerHTML = picker(); cardPics(); }
     else editor(body);
@@ -792,6 +794,7 @@
       if (d.mkKind) {
         const k = KINDS.find(x => x.key === d.mkKind);
         if (k.key === "tables") { M.kind = "tables"; M.only = ""; M.item = null; M.plan = null; return loadTables(); }
+        if (k.key === "photohair") return openPhotoHair();
         if (k.key === "shapes") return openShapes();
         if (k.key === "decor") { M.kind = "decor"; M.only = ""; M.item = null; M.plan = null; return loadDecor(); }
         M.kind = k.as || k.key; M.only = k.as ? k.key : ""; M.from = k.key === "hairstyles" ? "scene" : "game"; M.find = ""; M.item = null; M.plan = null;
@@ -984,6 +987,16 @@
       await shapesP;
     } catch (e) { shapesP = null; M.msg = ""; return toast(couldnt("open New shapes", e), true); }
     M.kind = "shapes"; M.only = ""; M.item = null; M.plan = null; M.shapesNew = true;
+    draw();
+  }
+  // (29 Dec 2026) hair made from a photo: makerhair.js, the same way
+  let photoHairP = null;
+  async function openPhotoHair() {
+    try {
+      photoHairP ||= new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/makerhair.js", onload: ok, onerror: () => no(new Error("its file didn't load"))})));
+      await photoHairP;
+    } catch (e) { photoHairP = null; M.msg = ""; return toast(couldnt("open Hair from a photo", e), true); }
+    M.kind = "photohair"; M.only = ""; M.item = null; M.plan = null; M.photoHairNew = true;
     draw();
   }
   async function askPut(hood, check = null) {

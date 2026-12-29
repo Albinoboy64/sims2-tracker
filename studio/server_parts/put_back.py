@@ -38,6 +38,10 @@ def _put_back_world(h, install, made, rec, raw):
     if kind == "covering":   # (8.47: a fence is checked against the game's own)
         world.made_fences = _covering_source(planner, install)
         return world
+    if "PHOTO_HAIR_IN_GAME" in (rec.get("uses") or ()):   # (29 Dec 2026: hair made from a photo, a copy of a style an age)
+        keys = _photo_hair_note(os.path.dirname(made.home), rec.get("sha256") or "")
+        return _photo_hair_world(h, install, world, keys) if keys else \
+            {"error": "Couldn't put it back: the tracker has no note of which hairstyles it was made from. Make it again in Make for the game."}
     if kind == "hairstyle":
         recipe = sharing.recipe_of(os.path.dirname(made.home), rec.get("sha256") or "")
         if not recipe or recipe.get("kind") != "hairstyles":
