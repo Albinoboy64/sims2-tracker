@@ -566,7 +566,8 @@ Create parts) fill the window.
   is stretched to the headboard's height. The checker makes the whole mesh again from the frame it reads and wants the same bytes, then judges the frame by itself:
   inside its tiles, nothing beside the bedding above the base where Sims get in, something under the mattress, and a headboard. Its game files hold two bedding
   pictures more, "stripes" and "template", their makers' layout pictures, never offered (2299). A photo as a finish, on any furniture from sizes, goes in bottom row
-  first, as a made side has its finish's first row at the foot (2303). The bedding is one of the
+  first, as a made side has its finish's first row at the foot (2303), and `measured._box` lays it on left to right as each side is seen, the top as
+  seen from the front (2305: the front and one side had it back to front). Pieces already made keep theirs. The bedding is one of the
   game's own, 16 of them. If a made name has the number of something of the game's (about one in 300), the next is tried.
   The base's points go in right after the boards', never at the end of the mesh: every game bed keeps the pillows' points, the only ones with blend shapes,
   last. In the first sitting they came after those, and as soon as a Sim got in the base and legs were drawn from the wrong memory and flew across
@@ -1622,7 +1623,7 @@ Create parts) fill the window.
     gap, and no gap of more than half a second) is theirs, the rest someone else; they're listed first, "(picked)".
   - Not sure of N moments, Check them: where a picked person goes missing for more than 0.4 s of the movement in a shot (in
     between, late in it, before its end, or the whole shot), or jumps further than a person moves; black frames
-    and moments already clicked are left out. Check them steps through those moments to click, then Find the people
+    and moments already clicked are left out, and any outside the part once it's changed (2311). Check them steps through those moments to click, then Find the people
     again.
   - Measured on the owner's Vroom Vroom, 1:55-2:10 (seven shots, five dancers in black, black and white
     backgrounds), the centre dancer clicked once per shot: without clicks, no number stayed on her (her frames split

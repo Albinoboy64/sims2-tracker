@@ -5378,6 +5378,19 @@
         const sheet = Object.assign(document.createElement("canvas"), {width: 100, height: 50}), sg = sheet.getContext("2d");
         sg.fillStyle = "#fff"; sg.fillRect(0, 0, 100, 50); sg.fillStyle = "#c80000"; sg.fillRect(0, 8, 33, 42); sg.fillStyle = "#0000c8"; sg.fillRect(33, 8, 33, 42);
         eq(StudioSizes.coverColour(sheet), "rgb(100,0,100)", "red and blue halves");
+        // (2305) a photo reads the right way round on every side of a box a metre each way: red top left, green top right, blue bottom left
+        const four = Object.assign(document.createElement("canvas"), {width: 64, height: 64}), fg = four.getContext("2d");
+        for (const [c, x, y] of [["#ff0000", 0, 0], ["#00ff00", 32, 0], ["#0000ff", 0, 32], ["#ffffff", 32, 32]]) { fg.fillStyle = c; fg.fillRect(x, y, 32, 32); }
+        const seenAt = (yaw, up) => {   // (which quarter is where on the side facing the viewer, or on top)
+          const c9 = Object.assign(document.createElement("canvas"), {width: 300, height: 300}); StudioSizes.draw(c9, {boxes: [["top", 0, 0, 0, 1, 1, 1]], tiles: 2, deep: 2}, {top: four}, yaw, "#000");
+          const d = c9.getContext("2d").getImageData(0, 0, 300, 300).data, on = [];
+          for (let y = 0; y < 300; y++) for (let x = 0; x < 300; x++) if (d[4 * (300 * y + x) + 3] > 250) on.push([x, y]);
+          const xs = on.map(p => p[0]), ys = on.map(p => p[1]), L = Math.min(...xs), W = Math.max(...xs) - L, T = Math.min(...ys), H = Math.max(...ys) - T, edge = Math.sin(0.42) / (Math.sin(0.42) + Math.cos(0.42));   // (how much of it is the top)
+          const name = (fx, fy) => { const o = 4 * (300 * Math.round(T + H * (up ? fy * edge : edge + fy * (1 - edge))) + Math.round(L + W * fx)), [r, g2, b] = d.slice(o, o + 3); return r > 120 && g2 < 60 ? "R" : g2 > 120 && r < 60 ? "G" : b > 120 && r < 60 ? "B" : "W"; };
+          return [name(0.25, 0.25), name(0.75, 0.25), name(0.25, 0.75), name(0.75, 0.75)].join("");
+        };
+        eq([0, 1, 2, 3].map(n => seenAt(n * Math.PI / 2, false)), ["RGBW", "RGBW", "RGBW", "RGBW"], "each side");
+        eq(seenAt(0, true), "RGBW", "and the top, from the front");
         await carryOn("tables");
         await until(() => q('[data-tb="bedding"]')?.value === "leopard", "a draft keeps its bedding");
         // two boxes that can't hide each other (above it but behind it) say nothing, so what covers the drawers' inside comes after it

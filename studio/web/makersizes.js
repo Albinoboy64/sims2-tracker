@@ -75,8 +75,8 @@
         const p = (a, c) => { const v = [0, 0, 0]; v[k] = on; v[i] = a; v[j] = c; return at(v); };
         const o = p(lo[i], lo[j]), a = p(hi[i], lo[j]), c = p(hi[i], hi[j]), d = p(lo[i], hi[j]), f = fill[b[0]];
         g.beginPath(); g.moveTo(...o); g.lineTo(...a); g.lineTo(...c); g.lineTo(...d); g.closePath();
-        if (f) {   // (the picture's own pixels to the face: a metre each way is the whole picture)
-          const z0 = p(0, 0), z1 = p(1, 0), z2 = p(0, 1);
+        if (f) {   // (the picture's own pixels to the face: a metre each way is the whole picture, laid on as measured._box lays it: 2305)
+          const z0 = p(0, 0), z1 = p(k === 2 || (k === 1) === see[k] > 0 ? -1 : 1, 0), z2 = p(0, k === 2 ? -1 : 1);
           f.pat.setTransform(new DOMMatrix([(z1[0] - z0[0]) / f.pic.width, (z1[1] - z0[1]) / f.pic.width, (z0[0] - z2[0]) / f.pic.height, (z0[1] - z2[1]) / f.pic.height, z0[0], z0[1]]));
           g.fillStyle = f.pat;
         } else g.fillStyle = b[0] === "top" ? "#c9b79c" : b[0] === "frame" ? "#a08a6c" : look?.shade || "#e8e4da";

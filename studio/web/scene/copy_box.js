@@ -223,9 +223,9 @@
           head: () => { const h = $b("#scTrimHead"), x = (v.currentTime - trim.win[0]) / (trim.win[1] - trim.win[0]); if (h) { h.style.left = (100 * x) + "%"; h.hidden = x < 0 || x > 1; } }};
         // the stretch the strip shows: all of a short video, or the part of a long one with some either side
         const around = () => {
-          if (dur <= TRIM_WHOLE) return show();
+          if (dur <= TRIM_WHOLE) { show(); return stopsNow(); }
           const w = Math.min(dur, Math.max(20, 2.2 * (trim.to - trim.from))), a = Math.max(0, Math.min(dur - w, (trim.from + trim.to - w) / 2)), was = trim.shown?.[0] ?? -1, wasW = trim.shown ? trim.shown[1] - was : 0;
-          trim.win = [a, a + w]; show();
+          trim.win = [a, a + w]; show(); stopsNow();
           if (Math.abs(a - was) > 0.05 || Math.abs(w - wasW) > 0.05) strip(v);
         };
         const set = (which, t) => {
@@ -334,7 +334,7 @@
       };
       const cutsChanged = () => {
         showCuts();
-        if (pickMode?.kind === "shots") { const v = vid(); pickMode.stops = shotStops(); pickMode.at = Math.min(pickMode.at, pickMode.stops.length - 1); if (v) pickBar(v); }   // (0.52: the cuts came in while picking)
+        stopsNow();   // (0.52: the cuts came in while picking)
         if (tracks && at === 1 && !MV.job && foundAs !== foundKey()) said("The cuts changed: find the people again to use them.");
       };
       // (a strip of frames under the handles, from a second copy of the video so the one shown isn't moved)
@@ -578,9 +578,9 @@
         if ($b("#scMvFeet")) $b("#scMvFeet").onchange = e => { fixAll = {...fixAll, carry: e.target.checked}; };
         box.querySelectorAll("[data-mv-who]").forEach(s2 => { s2.onchange = () => { takes(); keepChoices(); }; });
         const un = $b("#scMvUnsure");
-        if (un) un.onclick = () => { go(1); startPick(v, "unsure", unsure.map(m => m.t), unsure.map(m => m.who), unsure.map(m => m.missed && clickAt(m.t, m.who))); toast("Click them at each moment, or press Next or Done where they aren't there. Then Find the people again."); };
+        if (un) un.onclick = () => { go(1); startPick(v, "unsure", unsure.map(m => m.t), unsure.map(m => m.who), unsure.map(m => m.missed && clickAt(m.t, m.who))); if (pickMode) toast("Click them at each moment, or press Next or Done where they aren't there. Then Find the people again."); };
         const nc = $b("#scMvNextCut");
-        if (nc) nc.onclick = () => { const at = odd.length ? odd : cutsIn(), now = (v.currentTime - from) / step; v.pause(); v.currentTime = from + ((at.find(c => c > now + 0.3) ?? at[0]) + 0.6) * step; };   // (just after it; round to the first again; 2318: one a frame on is next too)
+        if (nc) nc.onclick = () => { const at = odd.length ? odd : cutsIn(), now = (v.currentTime - from) / step; v.pause(); v.currentTime = from + ((at.find(c => c > now + 0.3) ?? at[0]) + 0.4) * step; };   // (on the new shot's first frame, so Swap from here takes it too: 2310; round to the first again; 2318: one a frame on is next too)
         const sw = $b("#scSwap");
         if (sw) sw.onclick = () => {
           const a = +$b("#scSwA").value, b = +$b("#scSwB").value, N = tracks[0].f.length, f = Math.round((v.currentTime - from) / step);
@@ -891,6 +891,22 @@
         const a = trim?.from ?? 0, b = trim?.to ?? 0, starts = [a, ...cuts.filter(c => c > a + 0.05 && c < b - 0.1)];
         return starts.map((s, j) => Math.min(s + 0.12, (starts[j + 1] ?? b) - 0.02));
       };
+      // the stops while picking, as the part and its cuts are now (2311: moments outside a part made shorter were still asked for)
+      const stopsNow = () => {
+        const v = vid(), P = pickMode;
+        if (!P || !v) return;
+        if (P.kind === "shots") P.stops = shotStops();
+        else {
+          const now = P.own[P.at];
+          P.own = P.all.filter(m => m.t >= trim.from - 0.01 && m.t <= trim.to + 0.01);
+          if (!P.own.length) { endPick(v); return void toast("None of the moments to check are in this part. Press Find the people again."); }
+          P.stops = P.own.map(m => m.t);
+          P.at = P.own.includes(now) ? P.own.indexOf(now) : Math.min(P.at, P.own.length - 1);
+          if (P.own[P.at] !== now) P.who = P.own[P.at].who;
+        }
+        P.at = Math.max(0, Math.min(P.at, P.stops.length - 1));
+        pickBar(v);
+      };
       const pickBar = v => {
         const bar = body.querySelector("#scMvPickBar");
         if (!bar) return;
@@ -908,17 +924,20 @@
       const goStop = (v, j) => {
         if (!pickMode) return;
         pickMode.at = Math.max(0, Math.min(pickMode.stops.length - 1, j));
-        if (pickMode.whos) pickMode.who = pickMode.whos[pickMode.at];   // (a moment it wasn't sure of: who it's about)
+        if (pickMode.own) { pickMode.shown = pickMode.own[pickMode.at]; pickMode.who = pickMode.shown.who; }   // (a moment it wasn't sure of: who it's about)
         v.pause(); v.currentTime = pickMode.stops[pickMode.at]; pickBar(v);
       };
       // (2321) Next or Done at a click that found no one, not clicked again: they aren't there, so the click goes, or it was asked about after every search
-      const notThere = () => { const old = pickMode.missed?.[pickMode.at]; if (old) pins = pins.filter(p => p !== old); };
+      const notThere = () => { const m = pickMode.own?.[pickMode.at]; if (m?.missed && m === pickMode.shown) pins = pins.filter(p => p !== m.missed); };   // (only a moment they were taken to)
       const startPick = (v, kind, stops = null, whos = null, missed = null) => {
         if (isPhoto || !v.duration) return;
         if (busy()) return toast("Wait for Find the people to finish, then pick.", true);   // (the search moves the same video)
         stops = stops || shotStops();
         if (!stops.length) return;
-        pickMode = {kind, stops, whos, missed, at: 0, who: pickMode?.who ?? 0};
+        const all = whos && stops.map((t, j) => ({t, who: whos[j], missed: missed?.[j]}));   // (the moments it wasn't sure of; own: those in the part)
+        pickMode = {kind, stops, all, own: all, at: 0, who: pickMode?.who ?? 0};
+        stopsNow();
+        if (!pickMode) return;
         goStop(v, 0); dots(v);
       };
       const endPick = v => { if (!pickMode) return; pickMode = null; pickBar(v); dots(v); how(); };

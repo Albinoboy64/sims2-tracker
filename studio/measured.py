@@ -271,19 +271,20 @@ def shape_parts(d):
 # ---------------------------------------------------------------- the made shape
 def _box(x0, y0, z0, x1, y1, z1, bottom=True):
     """A box's faces: (positions, normals, uvs, triangles), each face its own four corners (sharp edges), counter-
-    clockwise seen from outside (as the game's meshes are), texture places in metres along the face."""
+    clockwise seen from outside (as the game's meshes are), texture places in metres along the face: to the right and up
+    as it's seen, the top's as seen from the front (+y, where a Sim comes to it), so writing in a photo reads (2305)."""
     P, N, U, F = [], [], [], []
-    faces = [((0, 0, 1), [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], (0, 1)),
-             ((1, 0, 0), [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], (1, 2)),
-             ((-1, 0, 0), [(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)], (1, 2)),
-             ((0, 1, 0), [(x1, y1, z0), (x0, y1, z0), (x0, y1, z1), (x1, y1, z1)], (0, 2)),
-             ((0, -1, 0), [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], (0, 2))]
+    faces = [((0, 0, 1), [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], (0, 1), (-1, -1)),
+             ((1, 0, 0), [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], (1, 2), (1, 1)),
+             ((-1, 0, 0), [(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)], (1, 2), (-1, 1)),
+             ((0, 1, 0), [(x1, y1, z0), (x0, y1, z0), (x0, y1, z1), (x1, y1, z1)], (0, 2), (-1, 1)),
+             ((0, -1, 0), [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], (0, 2), (1, 1))]
     if bottom:
-        faces.append(((0, 0, -1), [(x0, y1, z0), (x1, y1, z0), (x1, y0, z0), (x0, y0, z0)], (0, 1)))
-    for n, corners, (a, b) in faces:
+        faces.append(((0, 0, -1), [(x0, y1, z0), (x1, y1, z0), (x1, y0, z0), (x0, y0, z0)], (0, 1), (-1, 1)))
+    for n, corners, (a, b), (ua, vb) in faces:
         k = len(P)
         for c in corners:
-            P.append(c); N.append(n); U.append((c[a], c[b]))
+            P.append(c); N.append(n); U.append((ua * c[a], vb * c[b]))
         F += [k, k + 1, k + 2, k, k + 2, k + 3]
     return P, N, U, F
 
