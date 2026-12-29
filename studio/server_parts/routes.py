@@ -322,6 +322,7 @@ def handle_get(h, path, qs):
                 body = (out.get("face") or {}).get("body")
                 if body and spec.get("outfit"):   # (1123, 1124: the ages their clothes don't go on at in the game, and why; body may be the game's instead)
                     body["kept_for"], body["kept_off"] = spec["outfit"], clothes_in_game(planner, spec["outfit"], spec["sex"], spec.get("bottom"))
+                out["hair_cant"] = bool(spec.get("style") and _games_own_hair(planner, spec["style"]))   # (2287: the list says it only once it's been looked for)
                 return h._send(200, out)
             except ValueError as e:
                 return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't draw that photo Sim: part of the game's face files couldn't be read."})

@@ -2127,6 +2127,31 @@
         await api("/api/studio/photosim/delete", {id: made.id});
       }
     });
+    await check("2286, 2287: a hairstyle that can't go into the game yet says so when the Sim is opened again, and as soon as the menu moves", async () => {
+      const cant = "2c17b74a:0cbffb01", made = await api("/api/studio/photosim", {sim: {name: "Bo", sex: "m", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black", style: cant, sname: "amhairsemibald_black"}});
+      const realFetch = window.fetch, says = () => !q("#scPhStyleCant").hidden;
+      window.fetch = async (u, o, ...a) => {
+        const s = String(u), give = v => new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}});
+        if (s.startsWith("/api/face3d/status")) return give({state: "ready", error: null, progress: null});
+        if (!s.startsWith("/api/studio/photo/face.json")) return realFetch(u, o, ...a);
+        return give({face: {}, hair_cant: JSON.parse(new URL(s, location.href).searchParams.get("spec") || "{}").style === cant});
+      };
+      try {
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        StudioScene.photoDialog((await api("/api/studio/photosims")).sims.find(x => x.id === made.id));
+        await until(() => q("#scPhStyleCant") && says(), "said for the style they were saved in");
+        q("#scPhSteps [data-ph-step=wear]").click(); await until(() => q("#scPhStyle")?.offsetWidth && says(), "on its own tab too");
+        const pick = v => { const m = q("#scPhStyle"); m.focus(); m.value = v; m.dispatchEvent(new Event("change", {bubbles: true})); };
+        pick(""); eq([says(), document.activeElement?.id], [false, "scPhStyle"], "gone at once, the menu still in use");
+        pick(cant); eq([says(), document.activeElement?.id], [true, "scPhStyle"], "and back at once");
+      } finally {
+        window.fetch = realFetch;
+        q("#scDialog [data-sc-dlg-close]")?.click();
+        if (q("#ask[open]")) qa("#ask button").find(b => /Close|Don't|without/i.test(b.textContent))?.click();
+        await closeScene();
+        await api("/api/studio/photosim/delete", {id: made.id});
+      }
+    });
     await check("8.38: a photo Sim just saved closes without asking; a change since, of any kind Save keeps, asks", async () => {
       const made = await api("/api/studio/photosim", {sim: {name: "Rana", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black"}});
       const x = () => q("#scDialog [data-sc-dlg-close]");
@@ -2986,6 +3011,7 @@
       eq([say(await SS.read(two, [])), say(await SS.read(two, [{x: 200, y: 105, r: 60}])), say(await SS.read(two, [{x: 90, y: 105, r: 60}]))], [[[false, false], [true, false]], [[false, false], [true, false]], [[false, false], [true, false]]], "a crisp title over a head, or beside one, is still writing (2246, 2256)");
       const over = async (font, text, blur = 0) => (await SS.read(on(640, 400, x => { x.fillStyle = "#14532d"; x.fillRect(0, 0, 640, 400); x.filter = `blur(${blur}px)`; x.fillStyle = "#ffffff"; x.font = font; x.textAlign = "center"; x.fillText(text, 320, 220); }), [{x: 320, y: 200, r: 120}])).map(p => !!p.keep);
       eq([await over("bold 90px Arial", "OK"), await over("bold 64px Arial", "MARKET", 5)], [[true], [true]], "a short one on a head waits for a click, and so does a soft row the finder is sure of (2277)");
+      eq(await over("bold 150px Impact", "Hi!", 3), [true], "and a short soft one, less than twice as wide as it's high, it's surer of still (2277)");
       const rows = []; for (const [size, blur] of [[20, 1.5], [24, 2], [30, 2.5], [40, 3]]) rows.push((await SS.read(on(700, 300, (x, w, h) => { x.fillStyle = "#f4f1e8"; x.fillRect(0, 0, w, h); x.filter = `blur(${blur}px)`; x.fillStyle = "#222233"; x.font = `bold ${size}px Arial`; x.fillText("The bakery is open today", 30, 150); }), [])).filter(p => p.letters && !p.keep).length);
       eq(rows, [1, 1, 1, 1], "soft small print isn't one solid shape (2257)");
     });

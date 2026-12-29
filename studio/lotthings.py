@@ -685,14 +685,14 @@ def doors_open(parts):
     if (T_OBJM, 1) not in by:
         return False
     om = read_objm(by[T_OBJM, 1])
-    for i, _ in om["pairs"]:
-        d = by.get((T_XOBJ, i))
-        if d is not None and i <= len(om["table"]) and om["table"][i - 1] == NEW_SLOT and b"bookcase" not in by.get((T_OBJECT, i), b"").lower():
+    for i, t in ((i, t) for i, _ in om["pairs"] for t in STATES if (t, i) in by):   # (2284: a door's lead is an XMTO in every one of the game's)
+        d = by[t, i]
+        if i <= len(om["table"]) and om["table"][i - 1] == NEW_SLOT and b"bookcase" not in by.get((T_OBJECT, i), b"").lower():
             try:
                 st = read_state(d, om["version"])
             except Bad:
                 continue
-            if field(d, st, F_LEAD) == i and field(d, st, F_WALLS) & 0xFF == 4:
+            if (_lead_of(t, d, om["version"], i) if t == T_XMTO else field(d, st, F_LEAD)) == i and field(d, st, F_WALLS) & 0xFF == 4:
                 return True
     return False
 

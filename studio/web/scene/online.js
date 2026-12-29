@@ -302,12 +302,13 @@
         })();
       };
       const drawOnce = async () => {
-        const ask = `hood=${encodeURIComponent(S.scene.hood)}&age=${ph.age}&spec=${encodeURIComponent(JSON.stringify(ph.spec))}`;
+        const ask = `hood=${encodeURIComponent(S.scene.hood)}&age=${ph.age}&spec=${encodeURIComponent(JSON.stringify(ph.spec))}`, style = ph.spec.style;
         try {
           await face3dReady(() => box.isConnected, s => wait3(s.progress?.pct ?? null, "Reading the game's 3D files"));
           const got = await whileDrawing(api(`/api/studio/photo/face.json?lists=0&${ask}`), (pct, text) => { if (box.isConnected) wait3(pct, text || "Drawing their Sim"); });
           if (got?.error || !got?.face) throw new Error(got?.error || "the tracker didn't send it");
           if (!box.isConnected) return;
+          if (style) { (ph.styleCant ??= {})[style] = got.hair_cant; cantSay(); }
           ph.body = got.face.body || null;   // (O2: the top and bottom they're drawn in)
           const say = box.querySelector("#scPhWornFor");
           if (say) { say.textContent = wornForSay(ph); say.hidden = !say.textContent; }
@@ -401,6 +402,9 @@
           + (photoFitAge(ph) !== "Child" ? field("Body", `<select id="scPhBody" title="Their build, as the game's fitness and weight show it">${[["", "Normal"], ["fit", "Fit"], ["fat", "Fat"]].map(([k, t]) => `<option value="${k}"${k === (sp.body || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`) : "")
           + `</div>` + (sp.outfit && sp.bottom ? `<p class="hint" id="scPhWornWith">Worn with ${esc(wearName(sp.bname || "a bottom"))}, ${LOW_FOUND.get(sp) === sp.bottom ? "the closest to the photo" : "which you chose"}.</p>` : "") + `<p class="hint" id="scPhWornFor"${wornForSay(ph) ? "" : " hidden"}>${esc(wornForSay(ph))}</p></div>`;
       };
+      // (2272) whether Put in the game can't write their hairstyle yet: as the list says, or for one kept from before the drawing of them (2287)
+      const styleCant = sp => { const c = (ph.styles || []).flatMap(x => x[4] || []).find(c => c[0] === sp.style); return !!sp.style && !!(c ? c[6] : ph.styleCant?.[sp.style]); };
+      const cantSay = () => { const p = set.querySelector("#scPhStyleCant"); if (p) p.hidden = !styleCant(ph.spec); };   // (2286: at once, while the menu is still in use)
       const hairStyleHtml = sp => {
         const list = [...(ph.styles || [])];
         if (sp.style && !list.some(x => x[0] === sp.style)) list.unshift([sp.style, sp.sname || "Chosen before", "", -1]);
@@ -411,7 +415,7 @@
             + (more.length ? `<optgroup label="The same style from Downloads">${more.map(([k, nm]) => `<option value="${esc(k)}">${esc(wearName(nm))}</option>`).join("")}</optgroup>` : "") + `</select>`)
           + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhStyleFind"${ph.finding ? " disabled" : ""}>${ph.styles ? "Look again" : "Find the closest to the photo"}</button>`
              + (PHOTO_ONLINE ? `<button type="button" class="btn small" data-ph-online="hair" title="Mod The Sims' newest hairstyles, closest to the photo first">Find online…</button>` : "") + `</div>` : "")
-          + `</div>${sp.style && list.find(x => x[0] === sp.style)?.[4]?.find(c => c[0] === sp.style)?.[6] ? `<p class="hint" id="scPhStyleCant">The tracker can't put this hairstyle in the game yet, so they'd wear another there.</p>` : ""}${ph.L && ph.styles ? hairModelHtml() : ""}</div>`;
+          + `</div><p class="hint" id="scPhStyleCant"${styleCant(sp) ? "" : " hidden"}>The tracker can't put this hairstyle in the game yet, so they'd wear another there.</p>${ph.L && ph.styles ? hairModelHtml() : ""}</div>`;
       };
       // (0.70c) Glasses and jewellery: a tick box, off unless this Sim has some, then a menu each
       const accHtml = sp => {
@@ -1549,7 +1553,7 @@
           else if (of && HAIRS.some(h => h[0] === of[3])) { delete sp.hairg; sp.hair = of[3]; }
           const hc = set.querySelector("#scPhHair"), was = hc?.value;
           if (hc && of) { hc.value = sp.hairg ? "c:" + sp.hairg : sp.hair; if (hc.value !== was) (ph.chose ??= new Set()).add("hair"); }
-          redoBox("scPhHairBox"); show();
+          cantSay(); redoBox("scPhHairBox"); show();
         }
         if (t.id === "scPhStrength") {   // (audit 20 Dec: not saved or moved while it fits, as a new photo isn't)
           ph.strength = +t.value / 100; const n = ++ph.run; ph.making = n; set.inert = true; waitText(prog, "Fitting the game's face sliders…");

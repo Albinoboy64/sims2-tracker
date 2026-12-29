@@ -191,7 +191,7 @@ def _lot_doors_open(path):
         sign = (st.st_mtime_ns, st.st_size)
         if _DOORS_OPEN.get(path, (None,))[0] != sign:
             pk = dbpf.Package(path)
-            _DOORS_OPEN[path] = sign, lotthings.doors_open([(*e[:4], pk.data(e)) for e in pk.entries if e[0] in (lotthings.T_OBJM, lotthings.T_XOBJ, lotthings.T_OBJECT)])
+            _DOORS_OPEN[path] = sign, lotthings.doors_open([(*e[:4], pk.data(e)) for e in pk.entries if e[0] in (lotthings.T_OBJM, *lotthings.STATES, lotthings.T_OBJECT)])
         return _DOORS_OPEN[path][1]
     except Exception as e:  # noqa: BLE001 - a hint only
         log.info("The Lot maker couldn't read the doors of %s: %s", os.path.basename(path), e)

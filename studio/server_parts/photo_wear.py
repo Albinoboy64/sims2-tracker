@@ -322,11 +322,14 @@ def _told_apart(items):
             plain = sat < 0.16 or light > 0.35 and max(it["rgb"][:3]) - min(it["rgb"][:3]) < 23   # (pale hair: a slight tint isn't a colour, whatever share of its lightness it is)
             word = ("black" if light < 0.12 else "white" if light > 0.7 else "grey") if plain or light < 0.12 or light > 0.85 else \
                 next(w for top, w in ((15, "red"), (45, "orange"), (70, "yellow"), (165, "green"), (255, "blue"), (290, "purple"), (345, "pink"), (361, "red")) if h * 360 < top)
-            word = "brown" if word == "orange" and light < 0.45 else word
+            word = "brown" if word == "orange" and light < 0.45 else ("red" if h * 360 > 320 else "purple") if word == "pink" and light < 0.36 else word   # (2285: a dark one isn't pink)
+            if theirs and it["name"].strip().lower() != "red" and word == "grey" and light < 0.22:   # (2285: the game's own black hair is as light as this, and a dull brown)
+                continue
             if theirs and word in ("white", "grey", "green", "blue", "purple", "pink"):
                 it["name"] = word.capitalize()
             elif often[it["name"]] > 1 and word != it["name"].lower():
                 it["name"] = "%s, %s" % (it["name"], word)
+    for it in items:
         n = seen[it["name"]] = seen.get(it["name"], 0) + 1
         if n > 1:
             it["name"] = "%s %d" % (it["name"], n)

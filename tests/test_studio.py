@@ -2237,6 +2237,9 @@ class SceneFiles(TempCase):
         alike = [{"name": n, "rgb": c} for n, c in (("Brown", (84, 74, 65)), ("Black", (22, 15, 11)), ("Blond", (227, 194, 159)), ("Red", (133, 82, 55)), ("Mine", (120, 40, 160)), ("Mine", (90, 60, 30)))]
         studio._told_apart(alike)
         self.assertEqual([x["name"] for x in alike], ["Grey", "Black", "Blond", "Red", "Mine, purple", "Mine, brown"], "(2271: silvered, and those that are what they say)")
+        alike = [{"name": n, "rgb": c} for n, c in (("Black", (42, 38, 35)), ("Brown", (60, 55, 50)), ("Black", (150, 146, 140)), ("Red", (140, 30, 60)), ("Brown", (80, 45, 55)), ("Brown", (63, 5, 53)), ("Red", (197, 8, 128)))]
+        studio._told_apart(alike)
+        self.assertEqual([x["name"] for x in alike], ["Black", "Brown", "Grey", "Red", "Brown, red", "Purple", "Pink"], "(2285: the game's own black hair is as light as the first)")
         # what they wear can't be something they can't (a child's top on an adult, a hairstyle of the other sex)
         for outfit, hair in (("00000003:00000003", None), ("ffffffff:ffffffff", None), (None, "ffffffff:ffffffff")):
             with self.subTest(outfit=outfit, hair=hair):

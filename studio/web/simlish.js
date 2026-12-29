@@ -341,8 +341,8 @@
       const got = all === null ? L : all;
       // (its middle on someone's head, large with soft edges, or large, less than crisp and touching a head: it may be skin, hair or cloth, so it's
       // left as it is until it's clicked, 2246. On a head, soft edges are the face's own, and a crisp row much longer than it's high is a title, 2256)
-      // (2277: a soft one is held back too, not left out, when the finder is as sure of it as it is of plain words, and it's a row, at least twice as wide as it's high)
-      const row = got && (got.sharp >= .5 || b.sure >= .97 && b.w > 2 * b.h), face = over && !row, title = got && got.sharp >= .75 && got.long > 2.5 * got.high && b.h >= 30 && b.w > 2 * b.h;   // (its box too: a cheek's was square)
+      // (2277: a soft one is held back too, not left out, when the finder is as sure of it as it is of plain words, and it's a row, at least twice as wide as it's high; or surer still, whatever its shape: "OK", "Gym")
+      const row = got && (got.sharp >= .5 || b.sure >= .97 && b.w > 2 * b.h || b.sure >= .993), face = over && !row, title = got && got.sharp >= .75 && got.long > 2.5 * got.high && b.h >= 30 && b.w > 2 * b.h;   // (its box too: a cheek's was square)
       const touches = them.some(h => { const x = h.x - b.x, y = h.y - b.y, u = Math.cos(b.t) * x + Math.sin(b.t) * y, v = Math.cos(b.t) * y - Math.sin(b.t) * x; return b.h > .5 * h.r && Math.hypot(u - Math.max(0, Math.min(b.w, u)), v - Math.max(0, Math.min(b.h, v))) < h.r; });
       return {box: all === null ? b : box, letters: face ? false : got, keep: !!got && (over && !title || touches && got.sharp < .75 || b.h >= 60 && got.sharp < .5)};
     }).filter(p => p.letters !== false));

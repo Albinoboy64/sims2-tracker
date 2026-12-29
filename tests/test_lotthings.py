@@ -277,6 +277,10 @@ class Copy(unittest.TestCase):
         self.assertFalse(lt.doors_open(out), "(2274)")
         never = [r if r[0] != lt.T_OBJM or r[2] != 1 else (*r[:4], lt.objm_bytes({**om, "table": [lt.NEW_SLOT] * len(om["table"])})) for r in out]
         self.assertTrue(lt.doors_open(never), "as every lot had before 9.01")
+        # (2284) its lead an XMTO, as every door of the game's is: 9.02's look at XOBJ alone never found one
+        moved = [(lt.T_XMTO, *r[1:4], r[4] + struct.pack("<6ih", 0, 0, 0, 0, 0, 0, 8)) if r[0] == lt.T_XOBJ and r[2] == 8 else r for r in never]
+        self.assertTrue(lt.doors_open(moved))
+        self.assertFalse(lt.doors_open([r if r[0] != lt.T_XMTO else (*r[:4], r[4][:-2] + struct.pack("<h", 7)) for r in moved]), "a part of another's isn't the lead")
         self.assertFalse(lt.doors_open(place(lot, bin_lot(), THINGS[1:])), "no door on it")
         kept = [lt.read_objm(next(r[4] for r in bin_lot() if r[0] == lt.T_OBJM and r[2] == 1))["table"][i - 1] for i in (20, 21)]
         self.assertTrue(lt.wakes(kept))
