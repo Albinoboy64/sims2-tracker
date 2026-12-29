@@ -3459,7 +3459,13 @@
             set(-3, 0); const lawn = drag(6); ok(lawn < -2, "past the edge: down on the ground"); ok(drag(5) < -2, "along the ground"); eq(drag(-3), 0, "dragged back in: on the floor it was dropped off");
             ok(drag(6) < -2, "off it once more"); eq(drag(-3, 6, -3), 0, "in, out and in again in one drag"); drag(6); X.kit.raiseSel(true, false); X.kit.dragEnd(); ok(drag(-3) < -2, "forgotten once it's raised by hand");
             // (2281, 2290, 2291) one that was always on the lawn stays there, under a balcony or a bridge
-            set(6, lawn); ok(Math.max(drag(1), drag(-3), drag(6)) < -2, "never off a floor: on the ground all along"); S.sel = [];
+            set(6, lawn); ok(Math.max(drag(1), drag(-3), drag(6)) < -2, "never off a floor: on the ground all along");
+            // (2294) a house on a raised base: ground closed in under its floor isn't somewhere to lie; the open ground under something higher is
+            for (const [up, want] of [[1.4, true], [1.6, false]]) {
+              S0.room = {slot: 90, stage: {body: {parts: [mesh(wide.map((v, n) => n % 3 === 2 ? 0 : v), {ground: true}), mesh(high.map((v, n) => n % 3 === 2 ? up : v), {floor: true})]}}}; set(6, 0);
+              const z = drag(-3); ok(Math.abs(z - (want ? up : 0)) < 0.05, `a floor ${up} m up: at ${z}`);
+            }
+            S.sel = [];
             const wall = wide.map((v, n) => n % 3 === 2 ? -0.2 : v), house = high.map((v, n) => n % 3 === 2 ? 0.5 : v); S0.room = {slot: 90, stage: {body: {parts: [mesh(wall, {ground: true}), mesh(house, {floor: true})]}}};
             delete it.rec.place.z; it.rec.place.x = 2.9; X.kit.bedTub(0); eq(it.rec.place.z, -0.2, "half a metre into the wall: still on the ground"); it.rec.place.x = 0; X.kit.bedTub(0); eq(it.rec.place.z, 0.5, "in the house: on its floor");
             it.rec.place.x = 6; delete it.rec.place.z; X.kit.bedOpened(); eq(it.rec.place.z, -0.2, "a scene from before: on the ground as it opens"); it.rec.place.z = 0.3; X.kit.bedOpened(); eq(it.rec.place.z, 0.3, "one put at a height keeps it");

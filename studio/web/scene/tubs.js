@@ -89,8 +89,8 @@
       if (m !== null) mid.push([100 - m + lz, isFloor]);
     }
     if (!mid.length) return;
-    // not the ground closed in under a floor less than a metre above it. back: the floor it was dropped off, if that's over it here
-    const open = mid.filter(([z, isFloor]) => isFloor || !mid.some(([f, fl]) => fl && f > z && f < z + 1));
+    // not the ground closed in under a floor less than 1.5 m above it (2294: a house or gazebo on a raised base). back: the floor it was dropped off, if that's over it here
+    const open = mid.filter(([z, isFloor]) => isFloor || !mid.some(([f, fl]) => fl && f > z && f < z + 1.5));
     const from = (back !== undefined && mid.some(([z, fl]) => fl && Math.abs(z - h[2] - back) < 0.3) ? back : by) + h[2], [near, onFloor] = open.reduce((b, m) => Math.abs(m[0] - from) < Math.abs(b[0] - from) ? m : b);
     // (2265) on the ground, a house's floor that only just reaches over it isn't under it: half a metre into the wall, it jumped up to that floor
     const ground = under.reduce((t, [z, fl]) => !fl && z < near + 1 ? Math.max(t, z) : t, near);
