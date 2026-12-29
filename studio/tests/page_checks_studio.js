@@ -2946,7 +2946,10 @@
         b[1].click(); eq(q("#askOk").disabled, true, "nothing to use with both back"); b[0].click(); b[1].click();
         const one = px(show); q("#slOther").click(); ok(off(px(show), one, 0, 400) > 300, "other letters"); q("#askOk").click();
         await until(() => M.recipes[0].picture.img !== was, "on the wall"); ok(off(px(M.recipes[0].picture.img.full), real, 60, 150) > 1500, "the changed picture is the one used");
-        await go(); eq(qa("#ask [data-sl]").length, 2, "from the real writing again, not from the Simlish"); q("#askNo").click(); await sleep(50);
+        await go(); eq(qa("#ask [data-sl]").length, 2, "from the real writing again, not from the Simlish"); const all = qa("#ask [data-sl]"); all.forEach(x => x.click());
+        ok(/^All the real writing is back/.test(q("#slSay").textContent) && !q("#askOk").disabled, "every piece real again can be used (2248)"); q("#askOk").click(); const sl = M.recipes[0].picture.img;
+        await until(() => M.recipes[0].picture.img !== sl, "the real one on the wall"); eq([off(px(M.recipes[0].picture.img.full), real, 0, 400), !!M.recipes[0].picture.img.real], [0, false], "all of the real writing");
+        await until(() => !M.simlish, "done"); q("#mkUndo").click(); eq(M.recipes[0].picture.img === sl, true, "Undo: the Simlish again");
         const kept = StudioMaker.draftOut().state.pics[0]; ok(kept.real && kept.real !== kept.img, "the real picture kept with a draft, or a painting put in the game (2222)");
         q("#mkUndo").click(); eq(M.recipes[0].picture.img === was, true, "Undo puts the real picture back"); eq("real" in StudioMaker.draftOut().state.pics[0], false, "and nothing more kept");
       });
@@ -2965,8 +2968,15 @@
         let other = 0; for (let k = 0; k < now.length; k += 4) if (now[k + 3] > 200 && Math.abs(now[k] - parseInt(colour.slice(1, 3), 16)) > 40) other++;
         eq(other, 0, colour + ": nothing left of the old letters");
       }
+      const sun = on(600, 400, (x, w, h) => { const l = x.createLinearGradient(0, 0, 0, h); l.addColorStop(0, "#f7b267"); l.addColorStop(1, "#7a3b69"); x.fillStyle = l; x.fillRect(0, 0, w, h); x.fillStyle = "#fff3c4"; x.beginPath(); x.arc(300, 200, 70, 0, 7); x.fill(); });
+      eq(SS.lettersIn(sun.getContext("2d").getImageData(0, 0, 600, 400).data, 600, 400, {x: 215, y: 115, w: 170, h: 170, t: 0}), false, "a pale sun isn't a letter (2247)");
+      eq((await SS.read(on(640, 400, (x, w, h) => { const l = x.createLinearGradient(0, 0, w, h); l.addColorStop(0, "#5b7a99"); l.addColorStop(1, "#8fa6b8"); x.fillStyle = l; x.fillRect(0, 0, w, h); x.fillStyle = "#6f8f7a"; x.beginPath(); x.arc(330, 190, 90, 0, 7); x.fill(); }))).length, 0, "nor is a plain shaded picture faint writing");
+      const blurred = await SS.read(on(600, 300, (x, w, h) => { x.fillStyle = "#f4efe2"; x.fillRect(0, 0, w, h); x.filter = "blur(1.6px)"; x.fillStyle = "#222222"; x.font = "26px Arial"; x.fillText("The fence paint is in the shed.", 60, 150); }));
+      eq(blurred.filter(p => p.letters && !p.keep).length, 1, "small, soft print is still writing (2245)");
       const soft = on(600, 600, (x, w, h) => { const l = x.createRadialGradient(250, 260, 20, 300, 300, 280); l.addColorStop(0, "#e8b99a"); l.addColorStop(1, "#5a3a2c"); x.fillStyle = l; x.fillRect(0, 0, w, h); x.filter = "blur(9px)"; x.fillStyle = "#6b2f2a"; x.fillRect(210, 400, 180, 34); x.fillStyle = "#2a1a16"; x.fillRect(150, 220, 90, 30); x.fillRect(360, 220, 90, 30); }).getContext("2d").getImageData(0, 0, 600, 600).data;
-      eq([[200, 390, 200, 56], [140, 210, 110, 50]].map(([x, y, w, h]) => SS.lettersIn(soft, 600, 600, {x, y, w, h, t: 0})), [false, false], "soft shading, as on a face, isn't letters");
+      eq([[200, 390, 200, 56], [140, 210, 110, 50]].map(([x, y, w, h]) => SS.lettersIn(soft, 600, 600, {x, y, w, h, t: 0})).map(l => !l || l.sharp < 0.5), [true, true], "soft shading, as on a face, has soft edges");
+      const two = on(640, 400, x => { x.fillStyle = "#14532d"; x.fillRect(0, 0, 640, 400); x.fillStyle = "#ffffff"; x.font = "bold 64px Arial"; x.fillText("MARKET", 60, 130); x.fillText("Tea rooms", 60, 300); }), say = p => p.map(x => [x.box.y > 200, x.keep]);
+      eq([say(await SS.read(two, [])), say(await SS.read(two, [{x: 200, y: 105, r: 60}])), say(await SS.read(two, [{x: 90, y: 105, r: 60}]))], [[[false, false], [true, false]], [[true, false]], [[false, false], [true, false]]], "nothing on a head; crisp writing beside one is still writing (2246)");
     });
     await check("8.37 controls: in Make for the game, Undo takes back a change of a wall's picture size", async () => {
       await k37Maker("walls", k37Item, k37Wall(), async M => {

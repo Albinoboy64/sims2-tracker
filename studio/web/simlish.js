@@ -172,11 +172,9 @@
     }
     const mid = (l, f = .5) => l.sort((p, q) => p - q)[Math.min(l.length - 1, Math.floor(l.length * f))];
     const apart2 = Math.abs(mid(sides[0]) - mid(sides[1])), step = Math.max(2, Math.round(.04 * h)), edge = [];
-    // (2210: lettering has sharp edges, 0.6 or more of the way from its colour to what's behind it within a few points; a face, which the
-    // finder can take for writing, shades from one to the other: 0.3 to 0.45)
+    // (how sharp its edges are: how much of the way from its colour to what's behind it they go within a few points)
     for (let v = 0; v < h; v++) for (let u = step; u < w - step; u++) { const k = v * w + u; if (on[k] !== on[k - 1]) edge.push(Math.abs(grey[k + step - 1] - grey[k - step])); }
-    if (edge.length && mid(edge) < (h < 24 ? .4 : .5) * apart2) return false;
-    if (apart2 < 45) return null;
+    const sharp = edge.length ? mid(edge) / Math.max(1, apart2) : 1;
     // how thick the strokes are: how far each point of a letter is from its edge
     const far = new Float32Array(n);
     for (let k = 0; k < n; k++) { if (!on[k]) continue; const x = k % w, y = (k - x) / w; far[k] = Math.min(x && y ? far[k - w - 1] + 1.41 : 1, y ? far[k - w] + 1 : 1, x ? far[k - 1] + 1 : 1, y && x < w - 1 ? far[k - w + 1] + 1.41 : 1); }
@@ -190,7 +188,29 @@
     for (let r = 0; r < h / 3 && rows[top] <= plenty; r++) { const up = Math.floor(h / 2) - r, down = Math.floor(h / 2) + r; top = foot = rows[up] > plenty ? up : down; }
     while (top > 0 && rows[top - 1] > plenty) top--;
     while (foot < h - 1 && rows[foot + 1] > plenty) foot++;
-    return {w, h, on, top, left, high: Math.max(5, foot - top + 1), long: Math.max(5, right - left + 1), thick: 2 * mid(depth, .8), colour: vals.map(l => mid(l)), cut, ink};
+    const high = Math.max(5, foot - top + 1), thick = 2 * mid(depth, .8);
+    if (thick > .45 * high && h > 16) return false;   // (one solid shape, as a sun in the sky: the heaviest lettering's strokes are about a quarter of its height)
+    if (apart2 < 45) return sharp < .5 ? false : null;   // (2247: a plain shaded picture isn't faint writing)
+    return {w, h, on, top, left, high, long: Math.max(5, right - left + 1), thick, colour: vals.map(l => mid(l)), cut, ink, sharp};
+  }
+  // (2210, 2246) the finder can take a face for writing, so the photo Sims' own models say where the heads are: [{x, y, r}], in the picture's points.
+  // Each in a worker that's closed after; one that can't start finds none
+  async function heads(cv) {
+    const look = async (first, then) => {
+      const w = new Worker("/studio/mpworker.js", {type: "module"});
+      const ask = (msg, give = []) => new Promise((ok, no) => {
+        const tm = setTimeout(() => no(new Error("no answer")), 20000), done = f => v => { clearTimeout(tm); f(v); };
+        w.onmessage = e => done(e.data.err ? no : ok)(e.data.err ? new Error(e.data.err) : e.data); w.onerror = e => { e.preventDefault?.(); done(no)(new Error("it stopped")); }; w.postMessage({id: 1, ...msg}, give);
+      });
+      try { await ask(first); const bmp = await createImageBitmap(cv); return await ask({...then, bmp}, [bmp]); }
+      catch (e) { console.warn("Simlish, looking for heads:", e); return {}; } finally { w.terminate(); }
+    };
+    const [f, p] = await Promise.all([
+      look({op: "make", kind: "FaceLandmarker", options: {baseOptions: {modelAssetPath: "/studio/lib/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 5, minFaceDetectionConfidence: .4}}, {op: "run", fn: "detect"}),
+      look({op: "init", mode: "IMAGE", numPoses: 6, heavy: false}, {op: "detect"})]);
+    const round = (pts, by, least = 0) => { const xs = pts.map(q => q[0] * cv.width), ys = pts.map(q => q[1] * cv.height), x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2; return {x, y, r: Math.max(least, by * Math.max(...xs.map((v, k) => Math.hypot(v - x, ys[k] - y))))}; };
+    return [...(f.got?.faceLandmarks || []).map(L => round(L.map(q => [q.x, q.y]), 1.05)),
+      ...(p.img || []).map(L => round(L.slice(0, 11), 1.7, .45 * Math.hypot((L[11][0] - L[12][0]) * cv.width, (L[11][1] - L[12][1]) * cv.height)))];   // (nose, eyes, ears and mouth, or by the shoulders for a side view)
   }
   // (2209) the finder marks large letters short, leaving their tops outside: the box made taller, or longer, line by line for as long as
   // the letters' strokes go on into it. As it was on a side where they don't stop (they run into something of their own colour)
@@ -308,12 +328,19 @@
     });
     return out;
   }
-  async function read(cv) {
+  async function read(cv, them = null) {   // (them: where the heads are, looked for when not given)
     const W = cv.width, H = cv.height, on = flat(cv), boxes = await find(on), px = on.getContext("2d").getImageData(0, 0, W, H).data;
-    return apart(boxes.sort((p, q) => p.y - q.y || p.x - q.x).map(b => {
+    them ||= boxes.length ? await heads(on) : [];
+    return apart(boxes.filter(b => {   // (2246: not one whose middle is on someone's head)
+      const x = b.x + (Math.cos(b.t) * b.w - Math.sin(b.t) * b.h) / 2, y = b.y + (Math.sin(b.t) * b.w + Math.cos(b.t) * b.h) / 2;
+      return !them.some(h => Math.hypot(h.x - x, h.y - y) < h.r);
+    }).sort((p, q) => p.y - q.y || p.x - q.x).map(b => {
       const L = lettersIn(px, W, H, b), box = whole(px, W, H, b, L);
       const all = box === b ? L : lettersIn(px, W, H, box);
-      return {box: all === null ? b : box, letters: all === null ? L : all, keep: false};
+      const got = all === null ? L : all;
+      // (large with soft edges, or large, less than crisp and touching a head, may be skin, hair or cloth: left as it is until it's clicked)
+      const touches = them.some(h => { const x = h.x - b.x, y = h.y - b.y, u = Math.cos(b.t) * x + Math.sin(b.t) * y, v = Math.cos(b.t) * y - Math.sin(b.t) * x; return b.h > .5 * h.r && Math.hypot(u - Math.max(0, Math.min(b.w, u)), v - Math.max(0, Math.min(b.h, v))) < h.r; });
+      return {box: all === null ? b : box, letters: got, keep: !!got && (touches && got.sharp < .75 || b.h >= 60 && got.sharp < .5)};
     }).filter(p => p.letters !== false));
   }
   // lines close together: each no taller than leaves a gap to the next
@@ -328,22 +355,23 @@
   }
 
   // ---- the window: the picture as it would be, each piece of writing a button that puts the real writing back
-  async function open(cv) {
+  // changed: the picture has Simlish in it now, so using it with every piece real is a change too (2248)
+  async function open(cv, changed = false) {
     let pieces = null, seed = 1, now = null, err = "";
     const asked = window.ask({title: "Writing into Simlish", ok: "Use it", html: `<div id="slBody"><p class="hint" role="status">${progHtml(null, "Looking for writing")}</p></div>`});
     const body = document.querySelector("#slBody"), ok = document.querySelector("#askOk");
     if (ok) ok.disabled = true;
     const draw = () => {
       const show = body.querySelector("canvas"), g = show.getContext("2d");
-      now = redraw(cv, pieces, seed); g.drawImage(now, 0, 0);
+      now = redraw(cv, pieces, seed); g.clearRect(0, 0, show.width, show.height); g.drawImage(now, 0, 0);
       const n = pieces.filter(p => p.letters && !p.keep).length;
-      ok.disabled = !n;
-      body.querySelector("#slSay").textContent = n ? `${n} piece${n === 1 ? "" : "s"} of writing changed. Click one to put its real writing back.` : "Nothing is changed. Click a piece to change it.";
+      ok.disabled = !n && !changed;
+      body.querySelector("#slSay").textContent = n ? `${n} piece${n === 1 ? "" : "s"} of writing changed. Click one to put its real writing back.` : `${changed ? "All the real writing is back" : "Nothing is changed"}. Click a piece to change it.`;
       body.querySelectorAll("[data-sl]").forEach(b => { const p = pieces[+b.dataset.sl]; b.setAttribute("aria-pressed", String(!p.keep)); });
     };
     try { pieces = await read(cv); await wait(0); } catch (e) { err = String(e?.message || e); }
     if (!body.isConnected) return null;   // (closed meanwhile)
-    const can = (pieces || []).map((p, k) => [p, k]).filter(([p]) => p.letters), faint = (pieces || []).length - can.length;
+    const can = (pieces || []).map((p, k) => [p, k]).filter(([p]) => p.letters), faint = (pieces || []).length - can.length, unsure = can.filter(([p]) => p.keep).length;
     if (err || !can.length) {
       body.innerHTML = `<p${err ? ' class="err" role="alert"' : ""}>${err ? `Couldn't look for writing: ${esc(err.replace(/\.$/, ""))}. Try again.` : faint ? "There's writing here, but it's too faint to change." : "No writing was found in this picture."}</p>`;
       await asked; return null;
@@ -352,6 +380,7 @@
     body.innerHTML = `<div class="sl-pic" style="aspect-ratio:${cv.width}/${cv.height};max-width:min(100%, ${Math.round(56 * cv.width / cv.height)}vh)"><canvas width="${cv.width}" height="${cv.height}" role="img" aria-label="Your picture with its writing changed"></canvas>`
       + can.map(([{box: b}, k], j) => `<button type="button" data-sl="${k}" aria-pressed="true" aria-label="Piece ${j + 1} of writing in Simlish" style="left:${pc(b.x / cv.width)};top:${pc(b.y / cv.height)};width:${pc(b.w / cv.width)};height:${pc(b.h / cv.height)};transform:rotate(${b.t.toFixed(4)}rad)"></button>`).join("") + `</div>`
       + `<p class="hint" id="slSay" role="status"></p>` + (faint ? `<p class="hint">${faint} more ${faint === 1 ? "is" : "are"} too faint to change.</p>` : "")
+      + (unsure ? `<p class="hint">${unsure} ${unsure === 1 ? "piece" : "pieces"} may not be writing, so ${unsure === 1 ? "it's" : "they're"} left as ${unsure === 1 ? "it is" : "they are"}. Click ${unsure === 1 ? "it" : "one"} to change it.</p>` : "")
       + `<p><button type="button" class="btn small" id="slOther">Different letters</button></p>`
       + `<p class="hint">Screens, printed signs and plain lettering come out best. Crowded shop fronts, curved or carved letters and writing over a busy background come out rough. The letters are the tracker's own, not the game's.</p>`;
     body.onclick = e => {
@@ -360,7 +389,7 @@
       else if (e.target.closest("#slOther")) { seed++; draw(); }
     };
     draw();
-    return await asked ? now : null;
+    return await asked ? pieces.some(p => p.letters && !p.keep) ? now : cv : null;   // (cv itself: all of it real)
   }
-  window.StudioSimlish = {open, read, redraw, boxesFrom, apart, lettersIn, whole, find, wording, LETTERS};
+  window.StudioSimlish = {open, read, redraw, boxesFrom, apart, lettersIn, whole, find, heads, wording, LETTERS};
 })();

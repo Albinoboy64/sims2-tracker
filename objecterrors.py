@@ -304,7 +304,7 @@ def verdict(g):
                     "The tracker couldn't find which file: it may have left Downloads since.")
         if g["script"]:
             return "At the last check, nothing in Downloads changed the steps that ran this script. The tracker can't tell which file a script itself came from."
-        return "At the last check, nothing in Downloads changed the steps it was running, so the fault may be the game's own."
+        return "At the last check, nothing in Downloads changed the steps it was running, so the fault may be the game's own, or a file's that had left by then."
     first = g["files"][0]
     same = [f for f in g["files"] if f["how"] == first["how"]]
     n = len(same)
@@ -320,6 +320,8 @@ def verdict(g):
         out = f"{who} hold{s} an object with this name, so that may be the one."
     else:
         out = f"{who} change{s} a step it ran on the way there, so {'it' if n == 1 else 'they'} may be involved."
+    if first["how"] == "stopped" and g["gone"] and g["gone"]["how"] == "stopped" and loadorder.key(g["gone"]["file"]) > loadorder.key(first["file"]):
+        out += f" The one the game was using, {os.path.basename(g['gone']['file'].replace(chr(92), '/'))}, has left Downloads since."
     if all(f["newer"] for f in same):
         out += f" {'That file has' if n == 1 else 'Those files have'} been added or changed since, so it may already be put right."
     return out

@@ -154,7 +154,7 @@ class Matching(Folder):
         cache = {"a.package": beh((0x7F01EC29, 8283)), "b.package": beh((0x7FD46CD0, 280)), "c.package": beh((0x7FD46CD0, 281)), "gone.package": beh((0x7FD46CD0, 280))}
         [g] = self.explain(cache, known=[{"name": "Example Mod by Someone", "files": ["b.package"]}])
         self.assertEqual([(f["file"], f["how"], f["newer"]) for f in g["files"]], [("b.package", "stopped", False), ("a.package", "before", False)])
-        self.assertEqual(g["verdict"], "b.package, part of Example Mod by Someone, changes the very step it stopped at, so look there first.")
+        self.assertEqual(g["verdict"], "b.package, part of Example Mod by Someone, changes the very step it stopped at, so look there first. The one the game was using, gone.package, has left Downloads since.")
         [g] = self.explain({"a.package": cache["a.package"]})
         self.assertEqual(g["verdict"], "a.package changes a step it ran on the way there, so it may be involved.")
         self.package("a.package", NOW + 500)
@@ -177,6 +177,12 @@ class Matching(Folder):
         gone = {"gone.package": beh((0x7FD46CD0, 280)), "other.package": beh((1, 1))}
         [g] = self.explain(gone, checked=True)
         self.assertEqual((g["files"], g["verdict"]), ([], "gone.package changed the very step it stopped at, and it has left Downloads since the last check, so it may already be put right."))
+        self.package("a_old.package")   # (only the one the game was using has gone)
+        [g] = self.explain({"a_old.package": beh((0x7FD46CD0, 280)), "later.package": beh((0x7FD46CD0, 280))}, checked=True)
+        self.assertIn("a_old.package changes the very step it stopped at, so look there first. The one the game was using, later.package, has left Downloads since.", g["verdict"])
+        os.remove(os.path.join(self.dl, "a_old.package"))
+        [g] = self.explain({"other.package": beh((1, 1))}, checked=True)   # (and checked again after)
+        self.assertTrue(g["verdict"].endswith("the fault may be the game's own, or a file's that had left by then."), g["verdict"])
         for kept in ({"a.package": {"rec": None}}, {"a.package": {"rec": {"beh": [[1]]}}, "b.package": beh((1, 1))}):
             [g] = self.explain(kept, checked=True)
             self.assertTrue(g["verdict"].startswith("Check Downloads"), "notes that can't be used")

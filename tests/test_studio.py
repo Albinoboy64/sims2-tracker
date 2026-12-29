@@ -349,7 +349,7 @@ class CaptureHelper(TempCase):
         self.assertEqual(bo.biggest(T), [1, 5, 2])
 
         def several(T, most, starts=()):
-            return bo.several(T, most, lambda clicks: ex.choose_people(T, 100, 100, [[{"t": f / 30, "x": x / 100, "y": y / 100}] for f, x, y in clicks], [s / 30 for s in starts], back=True), starts)
+            return bo.several(T, most, lambda clicks: ex.choose_people(T, 100, 100, [[{"t": f / 30, "x": x / 100, "y": y / 100}] for f, x, y in clicks], [s / 30 for s in starts], back=most), starts)
         got = several(T, 6)
         self.assertEqual([g[45] for g in got][0], [0, 0, 50, 90])
         self.assertIn([61, 0, 81, 50], [g[45] for g in got])
@@ -373,6 +373,24 @@ class CaptureHelper(TempCase):
         again = [{1: left, 2: right}] * 30 + [{3: left}] * 30 + [{}] * 6 + [{5: left}] * 30
         a, b = ex.choose_people(again, 100, 100, [[{"t": 0.5, "x": 0.2, "y": 0.2}], [{"t": 0.5, "x": 0.7, "y": 0.2}]], [1])
         self.assertEqual((a[90], b[90]), (left, right))
+        # (2241) their number changes early in a shot while someone else stays: still them, found again after a gap, or at once
+        for gone_at, found_at in ((12, 18), (40, 40), (70, 76)):
+            early = [{1: left, 2: right}] * 60 + [{4: right, **({3: left} if f < gone_at else {5: left} if f >= found_at else {})} for f in range(240)]
+            a = ex.choose_people(early, 100, 100, [[{"t": 1, "x": 0.2, "y": 0.2}]], [2])[0]
+            self.assertEqual([[round(x) for x in g] for g in a], [left] * 300, (gone_at, found_at))
+        beside = [{1: left, 2: right}] * 60 + [{4: right, 3: [20, 0, 40, 60], **({6: left} if f < 7 else {})} for f in range(90)]
+        self.assertEqual(ex.choose_people(beside, 100, 100, [[{"t": 1, "x": 0.2, "y": 0.2}]], [2])[0][60], [20, 0, 40, 60], "not something there for a moment")
+        # two Sims, nobody clicked, the numbers changing: nobody swaps at a cut; and one Sim goes through the cuts too (2242)
+        broken = [{1 if f < 20 else 2: left, 3: right} for f in range(60)] + [{4 if f < 30 else 5: left, 6: right} for f in range(60)] + [{7: left, 8: right}] * 60
+        self.assertEqual(sorted(several(broken, 2, [60, 120])), [[left] * 180, [right] * 180])
+        self.assertEqual(several([{1: right}] * 60 + [{2: left}] * 90, 1, [60]), [[right] * 60 + [left] * 90])
+        shots = [{2 * (f // 60) + 1: left, 2 * (f // 60) + 2: right} for f in range(720)]   # (2243: twelve shots alike)
+        self.assertEqual(sorted(several(shots, 2, list(range(60, 720, 60)))), [[left] * 720, [right] * 720])
+        # (2244) a click on a new shot's first frame, its cut a little after that frame's own time
+        crossed = [{1: left, 2: right}] * 40 + [{3: right, 4: left}] * 60
+        a = ex.choose_people(crossed, 100, 100, [[{"t": 1.33, "x": 0.7, "y": 0.2}]], [1.33], starts=[40])[0]
+        self.assertEqual((a[39], a[40]), (right, right))
+        self.assertEqual([k for k in (0, 1) if ex.choose_people(crossed, 100, 100, [[{"t": 1.33, "x": 0.7, "y": 0.2}], [{"t": 1.2, "x": 0.2, "y": 0.2}]], [1.33], starts=[40])[k][40] == right], [0])
         # (2206) a cut is on the frame ffmpeg puts it on: the nearest, a half upwards; and the pictures say which where they can
         self.assertEqual([ex.cut_frames([c], 900) for c in (1 / 25, 2 / 25, 3 / 25, 1 / 60, 3 / 60, 5 / 24, 0, 40)], [[1], [2], [4], [1], [2], [6], [], []])
         import types
@@ -2191,9 +2209,9 @@ class SceneFiles(TempCase):
         with mock.patch.object(studio, "photo_custom_items", lambda planner, sex, age: {"hair": [{"id": wine, "name": "Wine", "hair": "red"}]}):
             self.assertEqual([x[1:] for x in studio.hair_colours(Planner(), 3, "f", "00000001:00000001")],
                              [["afhairbob_brown", "", "brown", ""], ["afhairbob_blond", "MyTop.package", "blond", ""], ["afhairbob_wine", "MyTop.package", "red", wine]])
-        alike = [{"name": "Brown", "rgb": c} for c in ((120, 40, 160), (40, 60, 190), (45, 65, 200), (110, 70, 30))] + [{"name": "Wine", "rgb": (90, 20, 30)}]
+        alike = [{"name": "Brown", "rgb": c} for c in ((120, 40, 160), (40, 60, 190), (45, 65, 200), (110, 70, 30), (201, 194, 185), (150, 146, 140))] + [{"name": "Wine", "rgb": (90, 20, 30)}]
         studio._told_apart(alike)
-        self.assertEqual([x["name"] for x in alike], ["Brown, purple", "Brown, blue", "Brown, blue 2", "Brown", "Wine"], "(2218)")
+        self.assertEqual([x["name"] for x in alike], ["Brown, purple", "Brown, blue", "Brown, blue 2", "Brown", "Brown, white", "Brown, grey", "Wine"], "(2218, 2251)")
         # what they wear can't be something they can't (a child's top on an adult, a hairstyle of the other sex)
         for outfit, hair in (("00000003:00000003", None), ("ffffffff:ffffffff", None), (None, "ffffffff:ffffffff")):
             with self.subTest(outfit=outfit, hair=hair):

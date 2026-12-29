@@ -1490,7 +1490,8 @@
         if (t.id === "scPhHair") {
           if (cid) { sp.hairg = cid; sp.hair = cuNow?.hair?.find(x => x.id === cid)?.hair || sp.hair; } else { delete sp.hairg; sp.hair = t.value; }   // (a custom colour: its hairstyles' nearest game colour for the style below)
           const at = (ph.styles || []).findIndex(x => x[0] === sp.style || x[4]?.some(c => c[0] === sp.style));   // (0.48: the style in that colour, if it comes in it)
-          if (at >= 0) { const x = ph.styles[at], [k, nm, f] = hairIn(x[4], hairWant(ph), sp.hairg); ph.styles[at] = [k, nm, f, ...x.slice(3)]; sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
+          if (ph.styles) ph.styles = ph.styles.map(x => x[4]?.length ? [...hairIn(x[4], hairWant(ph), sp.hairg).slice(0, 3), ...x.slice(3)] : x);   // (every style in the list, or the next one chosen was in the old colour)
+          if (at >= 0) { sp.style = ph.styles[at][0]; sp.sname = ph.styles[at][1].slice(0, 120); settings(); }
           else if (sp.style) {   // (B: a photo Sim being changed has no list of styles; their own style is looked up in the new colour)
             const want = sp.hair, style = sp.style, own = sp.hairg;
             try {

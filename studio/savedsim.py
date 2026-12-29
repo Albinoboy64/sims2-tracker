@@ -570,7 +570,8 @@ def pick_hair(planner, style, premade_key, sex, stage, colour, seed=1):
     import random
     db = planner._hair_db()
     want, bit = ("grey" if stage == 4 else colour), face3d.AGE_BITS[stage]
-    fits = [p for p in db["parts"] if p["ages"] & bit and p["sex"] in (sex, "u") and p["colour"] == want]
+    fits = [p for p in db["parts"] if p["ages"] & bit and p["sex"] in (sex, "u") and p["colour"] == want
+            and len(part_tone(planner, p["key"]).strip("0-")) < 2]   # (2250: never one in a custom hair colour, which the game takes off: an elder's grey was a blue one's)
     p = db["by_key"].get(style or "")
     if p:
         same = sorted((q for q in fits if q["group"] == p["group"]), key=lambda q: (q["clone"], q["name"]))

@@ -39,7 +39,8 @@ def brighten_by(light):
 
 def biggest(tracks, starts=(), share=0.25, least=0.1):
     """The people to follow when none was picked, largest in the picture first, as GVHMR chooses its one: the sum of a track's boxes. Anyone after
-    the first must be there for a quarter of a shot (starts: the frame each new one begins on), and a tenth of the part."""
+    the first must be there for a quarter of a shot (starts: the frame each new one begins on), and for half a second or a tenth of the part,
+    whichever is less (2243: with ten shots or more nobody's own number is there for a tenth)."""
     ends = [0, *starts, len(tracks)]
     area, n = {}, {}
     for f, t in enumerate(tracks):
@@ -49,7 +50,7 @@ def biggest(tracks, starts=(), share=0.25, least=0.1):
             n.setdefault(i, {}).setdefault(s, 0)
             n[i][s] += 1
     order = sorted(area, key=area.get, reverse=True)
-    return [i for k, i in enumerate(order) if not k or sum(n[i].values()) > least * len(tracks) and any(v > share * (ends[s + 1] - ends[s]) for s, v in n[i].items())]
+    return [i for k, i in enumerate(order) if not k or sum(n[i].values()) >= min(15, least * len(tracks)) and any(v > share * (ends[s + 1] - ends[s]) for s, v in n[i].items())]
 
 
 def several(tracks, most, choose, starts=()):
@@ -259,9 +260,9 @@ def main():
     L = len(tracks)
     from studio_export import camera_back, choose_people, cut_frames
     starts, most = sharpest(small, cut_frames(job.get("cuts") or [], L), np), int(job.get("most") or 1)   # (the frame each new shot begins on)
-    follow = lambda clicks, back=False: choose_people(tracks, W, H, clicks, [c / 30 for c in starts], back=back)   # noqa: E731
-    if job.get("picks") or most > 1:   # (who the player picked, by studio_export's own choice from the tracks; or the clearest few)
-        got = follow(job["picks"]) if job.get("picks") else several(tracks, most, lambda clicks: follow([[{"t": f / 30, "x": x / W, "y": y / H}] for f, x, y in clicks], back=True), starts)
+    clearest = lambda clicks: choose_people(tracks, W, H, [[{"t": f / 30, "x": x / W, "y": y / H}] for f, x, y in clicks], [c / 30 for c in starts], back=most)   # noqa: E731
+    if job.get("picks") or most > 1 or starts:   # (who the player picked, by studio_export's own choice from the tracks; or the clearest few, or one through its cuts: 2242)
+        got = choose_people(tracks, W, H, job["picks"], job.get("cuts") or [], starts=starts) if job.get("picks") else several(tracks, most, clearest, starts)
         if job.get("picks") and all(b is None for b in got):
             return 5
         who = [k for k, b in enumerate(got) if b is not None]
@@ -426,6 +427,7 @@ def nudge(people, pts, places, K, torch, steps=80, still=2000, back=None):
             loss = loss + still * (planted * ((moved(j) - moved(own)) ** 2).sum(-1)).sum(2).mean()
         opt.zero_grad(); loss.backward(); opt.step()
     if not torch.isfinite(d).all() or not torch.isfinite(at).all():
+        print("note the body couldn't be brought onto the picture: its numbers weren't usable", flush=True)
         return   # (GVHMR's own answer stays)
     with torch.no_grad():
         aa, tr = matrix_to_axis_angle(turns(d)).cpu(), (was["transl"] + at).cpu()

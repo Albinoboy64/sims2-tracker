@@ -747,8 +747,9 @@
       const look = await hairByLook(ph, map, out, say).catch(e => { console.warn("hairstyles by their look:", e); return null; });
       if (look) { PH.hairByLook = true; out.forEach((x, i) => { x[3] = look[i] > -1 ? look[i] : x[3] - 10; }); }   // (one not worked out yet comes after, by its outline)
     }
-    // the styles that come in their hair colour first (2203), and the game's own where two score the same (1283); the last says how they were scored (2217)
-    const want = hairWant(ph), has = x => x[4].some(c => c[3] === want || c[5] && c[5] === ph.spec.hairg || !c[3]);
+    // the styles that come in their hair colour first (2203; a custom colour that's only nearest to it isn't it: brown hair got caramel), and the
+    // game's own where two score the same (1283); the last says how they were scored (2217)
+    const want = hairWant(ph), has = x => Math.max(...x[4].map(c => c[5] ? c[5] === ph.spec.hairg ? 2 : 0 : c[3] === want || !c[3] ? 1 : 0));
     return out.sort((a, b) => has(b) - has(a) || b[3] - a[3] || !!a[2] - !!b[2]).map(x => { const [k, nm, f] = hairIn(x[4], want, ph.spec.hairg); return [k, nm, f, x[3], x[4], PH.hairByLook]; });
   }
   // (13 Dec 2026) the closest hairstyles to every photo of them that shows their face (the first, and others at their

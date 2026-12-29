@@ -36,7 +36,7 @@ Create parts) fill the window.
   A Downloads style takes about 3 s the first time, the twelve likeliest by outline a search, and is kept in `<data>/studio/hairlooks.json` under its file's size and time.
   A photo Sim already made keeps the hairstyle it has.
   Styles that come in the Sim's hair colour are put first, each style has one place, and the game's own goes before a Downloads one that scores the same (2203); the other
-  colours a style has in Downloads are in the menu under it.
+  colours a style has in Downloads are in the menu under it. A Downloads colour that's only nearest to theirs doesn't count as theirs (2249), and choosing a hair colour puts every style in the list in it.
 - **A photo Sim's hair goes into the game in the colour shown** (2201, 2202, 2214, 2218; after 9.01). The very part chosen goes in, with its own custom hair colour on the Sim, where the game's brown went
   in before for a style shown in caramel. A custom colour chosen for them comes first where the style is made in it; where it isn't, the page says the hair colour was left out, and
   their brows and beard are picked without it, since the game takes off ones made for another hair colour. Read back from the files written with a real set of custom colours in Downloads.
@@ -46,7 +46,9 @@ Create parts) fill the window.
   isn't a translation, and nothing leaves the page. A picture takes under a second. On ten pictures (`Simlish photo samples (28 Dec)`): screens, angled signs, notice boards and plain shop letters
   good; curved writing comes out as straight runs; outlined letters on a busy background, carved letters and a crowded street of shop signs rough. The window says so, and each piece can
   be put back. Lines close together are held apart (`apart`). Since 9.01 each box is grown while the letters' strokes go on past it (`whole`: tall letters left bits outside the box; 36 made-up titles now leave under
-  0.3%, 2 to 12% before), a see-through picture is read on white or black, whichever its letters show on (`flat`), and soft shading such as a face's isn't taken for writing (`lettersIn`). The real picture
+  0.3%, 2 to 12% before), a see-through picture is read on white or black, whichever its letters show on (`flat`), and one solid shape such as the sun isn't taken for writing, nor soft shading for faint writing (`lettersIn`, 2247).
+  Heads are found first with the photo Sims' face and pose models (`heads`, a worker each), and nothing whose middle is on one counts; large soft pieces, and large ones touching a head that aren't crisp, start as they
+  are, to be clicked (2246). The first try, soft edges alone, also dropped small real print (2245): 13 of 39 lines on a trail board. Checked on 165 portraits, not picked on them: 14 still have something changed, most of it real writing on clothes, 46 before. The real picture
   is kept with a draft and with a painting put in the game, so its own writing can still be put back (2208 to 2210, 2222). Only a picture put on something in Make for the game has it: not Scene's backdrops, a table's finishes or decor from a photo.
 - **The capture helper: twice as quick, several people, dark videos and a camera that turns** (28 Dec 2026, waiting for a release; `capture_helper/studio_body.py`, run by
   `studio_export.py`). GVHMR's own models put together another way: people found in batches, each person's pictures cut out once for both big models, those two in bf16 with
@@ -55,7 +57,9 @@ Create parts) fill the window.
   then by GVHMR's demo (`--old-way` goes straight to it, one person only).
   - **Several people:** those clicked, or as many of the clearest as there are Sims. Five took 97 s with hands, 8 s of video. Each model is loaded once and works through them one at a time, so
     it needs no more of the card's memory. Two who pass in front of each other can swap; the copy box's Swap puts it right, with their places and hands. Someone out of the picture for half a
-    second or more has nothing in those frames, as in the window. Over a cut each is followed into the next shot, and no two Sims are given the same person: whoever is missing from a shot has nothing in it (`choose_people`, 2204, 2205). The answer's version 2 is {"people"}; one person is still version 1, and Studio reads both.
+    second or more has nothing in those frames, as in the window. Over a cut each is followed into the next shot, and no two Sims are given the same person: whoever is missing from a shot has nothing in it (`choose_people`, 2204, 2205).
+    A person's numbers count together, as the finder often gives someone a new one: only what's there for under half a second is passed over (2241: the first mend passed over anyone whose first number in a shot
+    was short, and their Sim copied someone else). One Sim with nobody clicked goes through the cuts too (2242), and any number of shots will do (2243). On 6,000 made-up clips nobody was on the wrong person for a second. The answer's version 2 is {"people"}; one person is still version 1, and Studio reads both.
   - **A dark video** (its light parts under 60 of 255) is brightened up to 6 times, only for finding people. A clip darkened to 6% came within 34 mm of the bright one's body, 53 before.
   - **A camera that turns:** the body comes as the camera sees it, so the Sim turned with the camera. The background round the people is matched with the shot's first picture, and a turn over 4
     degrees is taken back out, shot by shot. A 30 degree turn put into a clip was found within 1 to 2 degrees, and the dancer's place within 4 cm; five clips with a still camera

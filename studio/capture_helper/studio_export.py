@@ -114,20 +114,21 @@ def choose_boxes(tracks, W, H, picks, cuts, fps=30.0):
     return choose_people(tracks, W, H, [picks], cuts, fps)[0]
 
 
-def choose_people(tracks, W, H, people, cuts, fps=30.0, back=False):
+def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None):
     """[a box a frame, or None for a click on no one, ...]: each of `people` (their own clicks) followed through the shots. In a shot where someone
     wasn't clicked, they're whoever is nearest to where they were, but never someone another of them is (2205: two Sims copied one person). back
-    (2204): also into the shots before their first click."""
+    (2204; how many Sims there are): nobody clicked, so also into the shots before, and only ever a shot's that many largest. starts: the frame each new shot begins on, where the pictures have said."""
     L = len(tracks)
     if not L:
         return [None] * len(people)
     centre = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)   # noqa: E731
     apart = lambda x, y: (centre(x)[0] - centre(y)[0]) ** 2 + (centre(x)[1] - centre(y)[1]) ** 2   # noqa: E731
-    starts = cut_frames(cuts, L, fps)
-    times = sorted(c for c in cuts if math.floor(c * fps + 0.52) in starts)
+    starts = cut_frames(cuts, L, fps) if starts is None else list(starts)
+    times = sorted(c for c in cuts if starts and cut_frames([c], L, fps))
     shots = list(zip([0] + starts, starts + [L]))
-    shot_of_t = lambda t: sum(1 for c in times if c <= t)   # noqa: E731   (by time: a click on a shot's last frame stays in it)
-    first_of = [sum(1 for c in times if math.floor(c * fps + 0.52) <= a) for a, _ in shots]
+    # (2244: clicks go into shots by the cuts' own times; a click on a shot's last or first frame stays in it)
+    shot_of_t = lambda t: sum(1 for c in times if c <= t)   # noqa: E731
+    first_of = [sum(1 for c in times if min(starts, key=lambda x: abs(x - c * fps)) <= a) for a, _ in shots]
     outs = [[None] * L for _ in people]
     used = [{} for _ in shots]   # (in each shot, {a track's number: whose it is})
 
@@ -156,21 +157,38 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=False):
                 plan.append((a if not plan else f, here[j + 1][0] if j + 1 < len(here) else b, tid))
         return plan
 
+    def walk(tid, f0, f1, free):
+        """{frame: (number, box)}: this number from f0 on, and the new ones that carry on from it: once it's been gone five frames, one that
+        began near where it was last seen, after it, is them found again. free: whether a number is no one else's."""
+        got, last, began = {}, None, {}
+        for f in range(f0, f1):
+            if last is not None and f - last >= 5 and tid not in tracks[f]:
+                at, near = got[last][1], []
+                for t in tracks[f]:
+                    if t not in tracks[last] and free(t):
+                        g = began.setdefault(t, f)
+                        while g - 1 > last and t in tracks[g - 1]:
+                            g -= 1
+                        began[t] = g
+                        d = abs(centre(tracks[g][t])[0] - centre(at)[0])
+                        if d < 0.6 * max(1.0, at[2] - at[0]):
+                            near.append((d, t, g))
+                if near:
+                    _, tid, g = min(near)
+                    got.update({x: (tid, tracks[x][tid]) for x in range(g, f)})
+            if tid in tracks[f]:
+                got[f] = (tid, tracks[f][tid])
+                if last != f - 1:
+                    began = {}
+                last = f
+        return got
+
     def follow(s, k, plan):
         (a, b), out, mine = shots[s], outs[k], used[s]
         for f0, f1, tid in plan:
-            lastbox, lost = None, 0
-            for f in range(f0, f1):
-                if tid not in tracks[f] and lastbox is not None:
-                    lost += 1
-                    if lost >= 5 and tracks[f]:   # (gone a while: a new number near where they were is them, found again)
-                        w = max(1.0, lastbox[2] - lastbox[0])
-                        near = [t for t, bx in tracks[f].items() if mine.get(t, k) == k and abs(centre(bx)[0] - centre(lastbox)[0]) < 0.6 * w and not any(t in tracks[g] for g in range(max(f0, f - lost), f))]
-                        if near:
-                            tid = min(near, key=lambda t: abs(centre(tracks[f][t])[0] - centre(lastbox)[0]))
-                            mine[tid] = k
-                if tid in tracks[f]:
-                    out[f] = tracks[f][tid]; lastbox = out[f]; lost = 0
+            for f, (t, box) in walk(tid, f0, f1, lambda t: mine.get(t, k) == k).items():
+                mine[t] = k
+                out[f] = box
         seen = [f for f in range(a, b) if out[f] is not None]
         for f0, f1 in zip(seen, seen[1:]):   # (gaps inside the shot: straight between)
             for f in range(f0 + 1, f1):
@@ -178,18 +196,21 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=False):
                 out[f] = [out[f0][i] * (1 - w) + out[f1][i] * w for i in range(4)]
 
     def nearest(s, whose):
-        """Those not clicked in this shot ({person: where they were}): the closest pairs first, each track once. Only who's there for a third of
-        the shot, when anyone is (a chair taken for a person for a moment was one); and with nobody clicked, only its largest people."""
+        """Those not clicked in this shot ({person: where they were}): the closest pairs first, each track once. Not someone seen for under half
+        a second, when anyone else is there (a chair taken for a person for a moment was one); a number counts together with those that carry on
+        from it (2241: someone whose number changed early in a shot was passed over for whoever stayed). With nobody clicked, only its largest, as many as there are Sims."""
         a, b = shots[s]
-        size, there = {}, {}
-        for f in range(a, b):
-            for t, x in tracks[f].items():
-                there[t] = there.get(t, 0) + 1
-                size[t] = size.get(t, 0) + (x[2] - x[0]) * (x[3] - x[1])
-        them = {t for t in there if t not in used[s]}
-        them = {t for t in them if there[t] * 3 >= b - a} or them
+        size, there, after = {}, {}, {}
+        for t in {t: 1 for f in range(a, b) for t in tracks[f] if t not in used[s]}:
+            got = walk(t, a, b, lambda x: x not in used[s])
+            there[t], after[t] = len(got), {x for x, _ in got.values()} - {t}
+            size[t] = sum((x[2] - x[0]) * (x[3] - x[1]) for _, x in got.values())
+        them = {t for t in there if there[t] >= min(15, (b - a) / 3)} or set(there)
         if back:
-            them = set(sorted(them, key=size.get, reverse=True)[:len(whose)])
+            some, them, most = them, set(), max(len(whose), back - len(set(used[s].values())))
+            for t in sorted(some, key=size.get, reverse=True):
+                if len(them) < most and not any(t in after[x] for x in them):   # (not one person's two numbers)
+                    them.add(t)
         begin = next((f for f in range(a, b) if them & tracks[f].keys()), b)
         for f in range(begin, min(b, begin + 16)):   # (someone may be found a moment later than the rest)
             free = [t for t in tracks[f] if t in them and t not in used[s]]

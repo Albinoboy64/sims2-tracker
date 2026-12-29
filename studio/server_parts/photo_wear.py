@@ -317,7 +317,8 @@ def _told_apart(items):
     for it in items:
         if often[it["name"]] > 1:
             h, light, sat = colorsys.rgb_to_hls(*(c / 255 for c in it["rgb"][:3]))
-            word = ("black" if light < 0.12 else "white" if light > 0.85 else "grey") if sat < 0.12 or light < 0.12 or light > 0.85 else \
+            plain = sat < 0.12 or light > 0.35 and max(it["rgb"][:3]) - min(it["rgb"][:3]) < 23   # (pale hair: a slight tint isn't a colour, whatever share of its lightness it is)
+            word = ("black" if light < 0.12 else "white" if light > 0.7 else "grey") if plain or light < 0.12 or light > 0.85 else \
                 next(w for top, w in ((15, "red"), (45, "orange"), (70, "yellow"), (165, "green"), (255, "blue"), (290, "purple"), (345, "pink"), (361, "red")) if h * 360 < top)
             word = "brown" if word == "orange" and light < 0.45 else word
             it["name"] = "%s, %s" % (it["name"], word) if word != it["name"].lower() else it["name"]

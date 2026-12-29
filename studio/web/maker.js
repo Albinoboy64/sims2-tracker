@@ -274,10 +274,10 @@
     M.simlish = true;
     try {
       if (!window.StudioSimlish) await new Promise((ok, no) => document.head.appendChild(Object.assign(document.createElement("script"), {src: "/studio/simlish.js", onload: ok, onerror: () => no(new Error("the tracker didn't answer"))})));
-      const real = was.real || was.full || was, got = await window.StudioSimlish.open(real);
+      const real = was.real || was.full || was, got = await window.StudioSimlish.open(real, !!was.real);
       if (!got || r.picture?.img !== was) return;
       const img = await picture(await new Promise(ok => got.toBlob(ok, "image/png")));
-      img.real = real;
+      if (got !== real) img.real = real;
       remember(); r.picture = {...r.picture, img}; tools(); look();
     } catch (e) { toast(couldnt("change the writing", e), true); }
     finally { M.simlish = false; }

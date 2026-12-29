@@ -430,6 +430,7 @@ class LookAndHair(unittest.TestCase):
         self.assertEqual(float(w.group(2)), 0.9)
         self.assertIn("len = Math.sqrt(len) || 1", js, "features made unit length, as fitted")
         self.assertIn("&mid=${((mir ? -1 : 1) * map.mid[0]).toFixed(4)}", js, "turned outlines round the head's middle, mirrored for the server")
+        self.assertIn("c[5] === ph.spec.hairg ? 2 : 0 : c[3] === want || !c[3] ? 1 : 0", js, "(2249) a Downloads colour that's only nearest to theirs isn't theirs")
         self.assertIn("out.sort((a, b) => has(b) - has(a) || b[3] - a[3] || !!a[2] - !!b[2])", js, "(2203) those in the Sim's colour first; (1283) of two with the same shape, the game's own")
         for name in ("const photoQuality = async", "const photoLookOf = (", "function headMapAt("):
             self.assertIn(name, js)

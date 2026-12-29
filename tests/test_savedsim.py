@@ -208,10 +208,16 @@ class PickHairTests(unittest.TestCase):
         parts = [{"key": "k:" + nm, "group": nm.rsplit("_", 1)[0], "sex": "m", "colour": nm.rsplit("_", 1)[1], "ages": 8, "clone": False, "name": nm}
                  for nm in ("amhairbigfoot_brown", "amhairshort_brown", "amhairshort_black", "amhairmessy_brown")]
         db = {"parts": parts, "by_key": {p["key"]: p for p in parts}}
-        return types.SimpleNamespace(_hair_db=lambda: db, hair_plan=lambda sex, colour, prefer, rnd: {3: ["amhairmessy_" + colour, "amhairshort_" + colour]})
+        return types.SimpleNamespace(install=types.SimpleNamespace(idx={"gzps": {}}), _hair_db=lambda: db, hair_plan=lambda sex, colour, prefer, rnd: {3: ["amhairmessy_" + colour, "amhairshort_" + colour]})
 
     def test_chosen_style_in_its_colour(self):
         self.assertEqual(ss.pick_hair(self.planner(), "k:amhairshort_black", None, "m", 3, "brown"), "k:amhairshort_brown")
+
+    def test_never_one_in_a_custom_colour(self):
+        """(2250) the game takes hair off that isn't in the Sim's own colour: a man's grey style was a woman's blue one's elder part"""
+        p = self.planner()
+        p.install.idx["gzps"] = {"k:amhairmessy_brown": [0] * 8 + ["ef85c7ec-1111-2222-3333-444444444444"], "k:amhairshort_brown": [0] * 8 + ["00000002-0000-0000-0000-000000000000"]}
+        self.assertEqual([ss.pick_hair(p, x, None, "m", 3, "brown") for x in ("k:amhairmessy_brown", "")], ["k:amhairshort_brown"] * 2)
 
     def test_no_style_gets_what_studio_draws(self):
         self.assertEqual(ss.pick_hair(self.planner(), "", "k:amhairhatcowboydome_brown", "m", 3, "brown"), "k:amhairmessy_brown")
