@@ -149,7 +149,7 @@ def make(folder, models, processor=False, made_shape=None):
         made_shape = shape_of(models, cut_out(rgb, hair, photo["what"]), int(job.get("seed", 42)), processor)[:2]
         np.savez_compressed(kept, v=made_shape[0].astype(np.float32), f=made_shape[1])
     say(71, "fit")
-    fit = hair_fit.fit(made_shape, head, photo, find)
+    fit = hair_fit.fit(made_shape, head, photo, find, bool(job["up"]))
     if fit["off"] > 25:
         raise hair_fit.FitError("no_face")
     say(80, "strands")

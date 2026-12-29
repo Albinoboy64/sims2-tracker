@@ -413,7 +413,7 @@ class Finish:
         grain = .0024 if self.kind in ("afro", "tight", "curly") else .0010
         for sign in (1, -1):                                                   # (noise smeared the way the hair runs)
             q = p.copy()
-            for _ in range(22 if plain else 14):
+            for _ in range(22 if plain else {"afro": 2, "tight": 5}.get(self.kind, 14)):   # (an afro is fuzz, not streaks)
                 line += nd.map_coordinates(self.noise, (q/grain).T % 72, order=1, mode="grid-wrap")
                 q = q + sign*.0011*self.along(q, pn)
         line /= line.std() + 1e-9

@@ -225,7 +225,7 @@ def solid(p, lab, head, photo, cam, high):
     return body, hairy
 
 
-def full_enough(body, hairy, head):
+def full_enough(body, hairy, head, up=False):
     """The scalp's own layer over the skull, and a crown no flatter than the hair round it."""
     grid, field, top = head["grid"], head["field"], head["top"]
     ring = (np.abs(field) < 1.5*hm.STEP) & (grid[..., 2] > top - .06) & (hairy > .5)
@@ -237,7 +237,7 @@ def full_enough(body, hairy, head):
         side = ~crown & (q[:, 1] < .05)
         at_side = float(np.median(deep[side])) if side.any() else .01
         at_crown = float(np.median(deep[crown])) if crown.any() else at_side
-        want = np.clip(max(at_crown, .75*at_side), .006, .035)
+        want = .007 if up else np.clip(max(at_crown, .75*at_side), .006, .035)   # (tied up it's flat to the head, and what's on top is the bun)
         body = body | (field < want*np.clip((grid[..., 2] - top + .06)/.045, 0, 1)) & (hairy > .5) & (grid[..., 2] > top - .06)
     low = np.where((grid[..., 1] > .04) & (head["sex"] == 1), CHIN, 1.69)   # (a lock over the cheek runs on down it; a beard isn't one)
     return body | (field < np.where(grid[..., 1] > .055, .0045, .0075)) & (hairy > .5) & (grid[..., 2] > low)
@@ -276,7 +276,7 @@ def show_ears(body, head, photo, cam):
     return body & ~(d < .011), True
 
 
-def fit(shape, head, photo, find):
+def fit(shape, head, photo, find, up=False):
     """The hair on a Sim's head. shape: (points, triangles), hair_shape's; head: hair_head's; photo: {rgb, hair (0 to 1), what (FACE...), inside, marks (five points)}; find: the face finder. {body, hairy, cam, off (mm), ears, front (the hair's edge over the forehead), low}"""
     v, f = shape[0].astype(np.float64), shape[1].astype(np.int64)
     middle, big = (v.min(0) + v.max(0))/2, 1.9/np.ptp(v, 0).max()
@@ -299,7 +299,7 @@ def fit(shape, head, photo, find):
     mid = p[(lab == 1) & (np.abs(p[:, 0]) < .05), 2]
     high = max(1., (top - EYES)/max(.03, (np.quantile(mid, .985) if len(mid) else top) - EYES))
     body, hairy = solid(p, lab, head, photo, cam, min(high, 1.5))
-    body = full_enough(body, hairy, head)
+    body = full_enough(body, hairy, head, up)
     body, ears = show_ears(body, head, photo, cam)
     lb, k = nd.label(body, np.ones((3, 3, 3)))
     if not k:
