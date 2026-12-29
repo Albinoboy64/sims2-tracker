@@ -162,6 +162,8 @@ class MadeItemsFiles(unittest.TestCase):
         for _, d in self.beds("Objects03.package"):
             m = madebeds._spans(d)
             self.assertEqual(madebeds.put_together(m), d)
+            blends = [k for k, (idx, _, _) in enumerate(m["links"]) if any(m["els"][e][0] == madebeds.BLENDS and m["els"][e][2] for e in idx)]
+            self.assertTrue(all(k == len(m["links"]) - 1 for k in blends), "the points with blend shapes come last (29 Dec 2026: a base after them flew off in use)")
             if not any(g[2].lower() == "frame" for g in m["groups"]):
                 continue
             at, li, bones = madebeds._frame_of(m)

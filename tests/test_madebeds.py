@@ -119,8 +119,10 @@ class Beds(unittest.TestCase):
         for g in was["groups"]:
             if g[2] != "frame":
                 mine = next(x for x in now["groups"] if x[2] == g[2])
-                self.assertEqual(mine, g)
+                self.assertEqual((mine[0], *mine[2:]), (g[0], *g[2:]))
                 self.assertEqual([now["els"][n] for n in now["links"][mine[1]][0]], [was["els"][n] for n in was["links"][g[1]][0]], "its points too")
+        self.assertEqual([g[1] for g in now["groups"]], [0, 1, 2, 3], "each group's points in the groups' own order, as in the game's beds: the last stay last")
+        self.assertEqual([e for idx, _, _ in now["links"] for e in idx], list(range(len(now["els"]))), "and nothing added after them")
         self.assertEqual((now["joints"], now["middle"]), (was["joints"], was["middle"]))
         self.assertEqual([n for n, (a, b) in enumerate(zip(was["shapes"], now["shapes"])) if a != b], [2], "and only the frame's own bone's clickable shape")
         # (in the bone's own space, which is half a metre along from the bed's)

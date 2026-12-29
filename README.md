@@ -1523,9 +1523,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   using one hasn't been watched yet. The wardrobe's two doors are always 1.3 m
   across together and the drawer that opens keeps its height, where the game puts
   a Sim's hand; a wider wardrobe gets wider sides. Neither has clothes inside.
-  Single and double beds can be drawn and checked, but not put in the game yet:
-  no Sim has slept in one so far. Only the frame is yours to set. The mattress,
-  its size and the bedding stay the game's. Shelves and counters aren't there.
+  Sims have slept in made single beds and made double beds, alone and two at once;
+  one damaged by fire hasn't been watched yet. Only the frame is yours to set. The
+  mattress, its size and the bedding stay the game's. Shelves and counters aren't there.
 - **Tables and decor made before 8.47** can be placed but not clicked, moved or sold
   in the game. They're marked under You've made: undo each and make it again.
 - **Decor from a photo in Make for the game** is a copy of the game's Vase

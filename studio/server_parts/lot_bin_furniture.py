@@ -283,7 +283,8 @@ FURNITURE_SIZES_IN_GAME = True   # (8.47: dining tables, a desk, chairs, sofas a
 MOVING_FURNITURE_IN_GAME = True   # (28 Dec 2026: a wardrobe whose doors open and a chest of drawers whose drawer slides: on since that day's
                                   # Legacy sitting: Sims changed clothes at both, and both came back after saving and reopening the lot)
 
-BEDS_IN_GAME = False   # (29 Dec 2026: a single and a double bed, studio/madebeds.py: off until Sims have slept in both in the Legacy game)
+BEDS_IN_GAME = True   # (29 Dec 2026: a single and a double bed, studio/madebeds.py: on since that day's Legacy sitting: Sims slept, sat up, woke and made
+                      # four of them, two at once in a double)
 
 
 def _sizes_uses(kind):

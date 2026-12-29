@@ -23,6 +23,7 @@ RAIL = 0.5                      # (its sides stand higher, inside the covers, as
 HEAD, FOOT = -0.275, 2.01       # (where the boards' inner faces are, clear of the pillows and the bedding, as on the game's beds)
 NO_FOOT = 0.4                   # (a footboard no higher than the base is none)
 POS, NORM, UV = 0x5B830781, 0x3B83078B, 0xBB8307AB
+BLENDS = 0x5CF2CFE1              # (how far a blend shape moves each point)
 SIZES = {"width": ("Headboard height", 60, 180, 110), "depth": ("Footboard height", 40, 110, 65), "top": ("Board thickness", 3, 9, 5), "leg": ("Leg width", 4, 14, 7)}
 _BED = {"family": "bed", "shape": "bed", "sizes": SIZES, "finishes": ("Boards", "Base and legs"), "deep": 3,
         "bases": {"plain": "Plain boards", "posts": "Corner posts", "slats": "Slatted boards", "padded": "Padded headboard"}}
@@ -184,31 +185,28 @@ def _frame_of(m):
 
 def reframed(d, solids):
     """The game bed's mesh `d` with its frame group taken out and `solids` [(group name, {"pos", "norm", "uv", "faces"})] in its place, on the
-    frame's own still bone, whose clickable shape is made of them too. Everything else stays byte for byte."""
+    frame's own still bone, whose clickable shape is made of them too. Everything else stays byte for byte.
+    Each goes in where the frame was, elements, link and group alike: the game's beds all keep the pillows' link, with its blend shapes, last, and a
+    link after it is drawn from the wrong memory once a Sim gets in (Legacy sitting, 29 Dec 2026: the base flew across the lot)."""
     m = _spans(d)
     at, li, bones = _frame_of(m)
     idx, _, rest = m["links"][li]
-    still = bones[0]
-    corners, news = [], []
+    still, more, first = bones[0], len(solids) - 1, max(idx) + 1
+    if idx != list(range(idx[0], first)):
+        raise _error("the game bed's frame isn't laid out as the tracker reads it")
+    m["els"][first:first] = [None] * (more * len(idx))
+    m["links"] = [([e + more * len(idx) * (e >= first) for e in i], v, r) for i, v, r in m["links"]]
+    m["links"][li + 1:li + 1] = [None] * more
+    m["groups"] = [(g[0], g[1] + more * (g[1] > li), *g[2:]) for g in m["groups"]]
+    corners, news, heads = [], [], [m["els"][e] for e in idx]
     for n, (name, g) in enumerate(solids):
         count = len(g["pos"])
         datas = [struct.pack("<%df" % (3 * count), *[c for p in g["pos"] for c in p]), struct.pack("<%df" % (3 * count), *[c for p in g["norm"] for c in p]),
                  struct.pack("<%df" % (2 * count), *[c for p in g["uv"] for c in p]), bytes((0, 0xFF, 0xFF, 0xFF)) * count, struct.pack("<3f", 1.0, 0.0, 0.0) * count]
-        mine = []
-        for e, data in zip(idx, datas):
-            ident, header, _, tail = m["els"][e]
-            new = (ident, struct.pack("<I", count) + header[4:], data, tail)
-            if n == 0:
-                m["els"][e] = new
-                mine.append(e)
-            else:
-                mine.append(len(m["els"]))
-                m["els"].append(new)
-        link = li if n == 0 else len(m["links"])
-        if n == 0:
-            m["links"][li] = (mine, count, rest)
-        else:
-            m["links"].append((mine, count, rest))
+        mine, link = [e + n * len(idx) for e in idx], li + n
+        for e, (ident, header, _, tail), data in zip(mine, heads, datas):
+            m["els"][e] = (ident, struct.pack("<I", count) + header[4:], data, tail)
+        m["links"][link] = (mine, count, rest)
         prim, _, _, _, opacity, _ = m["groups"][at]
         news.append((prim, link, name, list(g["faces"]), opacity, [still]))
         t = m["joints"][still][4:]
@@ -364,6 +362,10 @@ def check_model(kind, k, got, scene, stem):
     if cover is None:
         raise _error("its bedding isn't one of the game's")
     m = _spans(mesh)
+    links = [g[1] for g in m["groups"]]
+    blends = [n for n, (idx, _, _) in enumerate(m["links"]) if any(m["els"][e][0] == BLENDS and m["els"][e][2] for e in idx)]
+    if links != sorted(links) or any(n != len(m["links"]) - 1 for n in blends):   # (as in every one of the game's beds; else the game draws it wrong in use)
+        raise _error("its mesh isn't laid out as the game's beds are")
     solids = []
     for name in (TOP, FRAME):
         g = [x for x in m["groups"] if x[2] == name]
