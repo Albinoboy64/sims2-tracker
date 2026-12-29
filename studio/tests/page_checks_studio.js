@@ -2971,6 +2971,7 @@
       const sun = on(600, 400, (x, w, h) => { const l = x.createLinearGradient(0, 0, 0, h); l.addColorStop(0, "#f7b267"); l.addColorStop(1, "#7a3b69"); x.fillStyle = l; x.fillRect(0, 0, w, h); x.fillStyle = "#fff3c4"; x.beginPath(); x.arc(300, 200, 70, 0, 7); x.fill(); });
       eq(SS.lettersIn(sun.getContext("2d").getImageData(0, 0, 600, 400).data, 600, 400, {x: 215, y: 115, w: 170, h: 170, t: 0}), false, "a pale sun isn't a letter (2247)");
       eq((await SS.read(on(640, 400, (x, w, h) => { const l = x.createLinearGradient(0, 0, w, h); l.addColorStop(0, "#5b7a99"); l.addColorStop(1, "#8fa6b8"); x.fillStyle = l; x.fillRect(0, 0, w, h); x.fillStyle = "#6f8f7a"; x.beginPath(); x.arc(330, 190, 90, 0, 7); x.fill(); }))).length, 0, "nor is a plain shaded picture faint writing");
+      eq((await SS.read(on(640, 300, (x, w, h) => { x.fillStyle = "#d0d0d0"; x.fillRect(0, 0, w, h); x.fillStyle = "#c0c0c0"; x.font = "bold 64px Arial"; x.fillText("Coming soon", 100, 170); }), [])).map(p => p.letters), [null], "really faint writing is still writing, too faint to change (2278)");
       const blurred = await SS.read(on(600, 300, (x, w, h) => { x.fillStyle = "#f4efe2"; x.fillRect(0, 0, w, h); x.filter = "blur(1.6px)"; x.fillStyle = "#222222"; x.font = "26px Arial"; x.fillText("The fence paint is in the shed.", 60, 150); }));
       eq(blurred.filter(p => p.letters && !p.keep).length, 1, "small, soft print is still writing (2245)");
       const soft = on(600, 600, (x, w, h) => { const l = x.createRadialGradient(250, 260, 20, 300, 300, 280); l.addColorStop(0, "#e8b99a"); l.addColorStop(1, "#5a3a2c"); x.fillStyle = l; x.fillRect(0, 0, w, h); x.filter = "blur(9px)"; x.fillStyle = "#6b2f2a"; x.fillRect(210, 400, 180, 34); x.fillStyle = "#2a1a16"; x.fillRect(150, 220, 90, 30); x.fillRect(360, 220, 90, 30); }).getContext("2d").getImageData(0, 0, 600, 600).data;
@@ -2978,9 +2979,14 @@
       const two = on(640, 400, x => { x.fillStyle = "#14532d"; x.fillRect(0, 0, 640, 400); x.fillStyle = "#ffffff"; x.font = "bold 64px Arial"; x.fillText("MARKET", 60, 130); x.fillText("Tea rooms", 60, 300); }), say = p => p.map(x => [x.box.y > 200, x.keep]);
       eq([say(await SS.read(two, [])), say(await SS.read(two, [{x: 200, y: 105, r: 60}])), say(await SS.read(two, [{x: 90, y: 105, r: 60}]))], [[[false, false], [true, false]], [[false, false], [true, false]], [[false, false], [true, false]]], "a crisp title over a head, or beside one, is still writing (2246, 2256)");
       const over = async (font, text, blur = 0) => (await SS.read(on(640, 400, x => { x.fillStyle = "#14532d"; x.fillRect(0, 0, 640, 400); x.filter = `blur(${blur}px)`; x.fillStyle = "#ffffff"; x.font = font; x.textAlign = "center"; x.fillText(text, 320, 220); }), [{x: 320, y: 200, r: 120}])).map(p => !!p.keep);
-      eq([await over("bold 90px Arial", "OK"), await over("bold 64px Arial", "MARKET", 5)], [[true], []], "a short one on a head waits for a click, and soft shading on one isn't writing");
+      eq([await over("bold 90px Arial", "OK"), await over("bold 64px Arial", "MARKET", 5)], [[true], [true]], "a short one on a head waits for a click, and so does a soft row the finder is sure of (2277)");
       const rows = []; for (const [size, blur] of [[20, 1.5], [24, 2], [30, 2.5], [40, 3]]) rows.push((await SS.read(on(700, 300, (x, w, h) => { x.fillStyle = "#f4f1e8"; x.fillRect(0, 0, w, h); x.filter = `blur(${blur}px)`; x.fillStyle = "#222233"; x.font = `bold ${size}px Arial`; x.fillText("The bakery is open today", 30, 150); }), [])).filter(p => p.letters && !p.keep).length);
       eq(rows, [1, 1, 1, 1], "soft small print isn't one solid shape (2257)");
+    });
+    await check("a photo Sim's hairstyles: those that can't go into the game come after those that can, but for a bald one (2272)", async () => {
+      const st = (name, score, ...cant) => [name, name, "", score, cant.map((c, n) => [name + n, name + n, "", n ? "" : "brown", "", "", c])];
+      const got = StudioScene.hairsInOrder([st("kimono", .9, 1, 1), st("bob", .5, 0), st("caesar_bald", .7, 1), st("frosty", .6, 0, 1)], "brown");
+      eq(got.map(x => [x[1], x[6]]), [["caesar_bald0", true], ["frosty0", false], ["bob0", false], ["kimono0", true]], "the order, and which can't");
     });
     await check("8.37 controls: in Make for the game, Undo takes back a change of a wall's picture size", async () => {
       await k37Maker("walls", k37Item, k37Wall(), async M => {
@@ -3410,6 +3416,17 @@
             X.kit.bedTub(0); const top = it.rec.place.z; ok(top > 2, "on the upper floor"); S.sel = ["i0"];
             X.kit.dragStart(["items", "s0"], "test"); it.rec.place.x = 6; X.kit.bedTub(0); ok(it.rec.place.z < 1, "past its edge: on the ground"); it.rec.place.x = -3; X.kit.bedTub(0); eq(it.rec.place.z, top, "and back up on it"); X.kit.dragEnd(); S.sel = [];
             it.rec.place.z = -0.4; rec.place.z = -1.311; S.sel = ["i0"]; X.kit.raiseSel(false, false); X.kit.dragEnd(); eq([it.rec.place.z, z()], [-0.4, -1.311], "lowered below 0: it stays"); X.kit.raiseSel(true, false); X.kit.dragEnd(); ok(it.rec.place.z > -0.4 && Math.abs(it.rec.place.z - 0.911 - z()) < 0.002, "raised: with them in it"); S.sel = [];
+            // (2275) and back down to where it lay
+            delete it.rec.place.z; Object.assign(it.rec.place, {x: -6, y: 0}); S0.view.places[90].z = -0.5; X.kit.bedTub(0);
+            const low = it.rec.place.z; ok(low < -0.4, "ground below 0"); S.sel = ["i0"]; X.kit.raiseSel(true, false); X.kit.dragEnd(); ok(it.rec.place.z > low, "raised"); for (let n = 0; n < 3; n++) { X.kit.raiseSel(false, false); X.kit.dragEnd(); }
+            eq(it.rec.place.z, low, "and down on that ground again, no lower"); S.sel = []; S0.view.places[90].z = 0;
+            // (2276) let go past the edge of the floor stood on, then dragged back: up on it, not under it. (2265) a floor that only just reaches over it isn't under it; an old scene's lies on its ground as it opens
+            const deep = wide.map((v, n) => n % 3 === 2 ? v - 3 : v), stood = high.map((v, n) => n % 3 === 2 ? 0 : v);
+            S0.room = {slot: 90, stage: {body: {parts: [mesh(deep, {ground: true}), mesh(stood, {floor: true})]}}}; Object.assign(it.rec.place, {x: 6, y: 0, z: 0}); X.kit.bedTub(0); ok(it.rec.place.z < -2, "past the edge: down on the ground");
+            for (const x of [5, -3]) { X.kit.dragStart(["items"], "test"); it.rec.place.x = x; X.kit.bedTub(0); X.kit.dragEnd(); } eq(it.rec.place.z || 0, 0, "dragged back in: on the floor stood on");
+            const wall = wide.map((v, n) => n % 3 === 2 ? -0.2 : v), house = high.map((v, n) => n % 3 === 2 ? 0.5 : v); S0.room = {slot: 90, stage: {body: {parts: [mesh(wall, {ground: true}), mesh(house, {floor: true})]}}};
+            delete it.rec.place.z; it.rec.place.x = 2.9; X.kit.bedTub(0); eq(it.rec.place.z, -0.2, "half a metre into the wall: still on the ground"); it.rec.place.x = 0; X.kit.bedTub(0); eq(it.rec.place.z, 0.5, "in the house: on its floor");
+            it.rec.place.x = 6; delete it.rec.place.z; X.kit.bedOpened(); eq(it.rec.place.z, -0.2, "a scene from before: on the ground as it opens"); it.rec.place.z = 0.3; X.kit.bedOpened(); eq(it.rec.place.z, 0.3, "one put at a height keeps it");
             // (2259) the lot gone: on the scene's own floor, one step of Undo
             it.rec.place.z = 0.47; rec.place.z = -0.441; const steps = S.done.length; await X.kit.change(["bg"], () => { S.scene.lot = null; });
             eq([it.rec.place.z || 0, z(), S.done.length, S.done.at(-1).parts], [0, -0.911, steps + 1, ["bg", "items", "s0"]], "no lot: down on the floor");

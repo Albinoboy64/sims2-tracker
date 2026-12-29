@@ -309,6 +309,10 @@ body.studio-scene-open { overflow: hidden; }
 .sc-grp .btn:hover:not(:disabled), .sc-grp .chip-btn:hover, .sc-grp .btn[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .sc-grp .chip-btn.on { background: var(--accent-soft); border-color: var(--accent); }
 .sc-grp .btn .ic { display: block; }
+/* (2279) Windows' high contrast: which one is on, in its own colours, as the tracker's other rows have it (tracker.css) */
+@media (forced-colors: active) {
+  :is(.sc-grp, .lm-sizes, .lm-tools) :is(.btn, .chip-btn):is(.on, [aria-pressed="true"]) { background: Highlight; color: HighlightText; border-color: Highlight; }
+}
 #scUndo, #scRedo { padding: 3px 7px; }
 #scPhoto { margin-left: auto; }   /* (at the right, on a second row too) */
 .sc-grpline { width: 1px; height: 18px; margin: 0 4px; background: var(--line); }

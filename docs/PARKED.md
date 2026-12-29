@@ -7,7 +7,12 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 9.02 (29 Dec 2026).
+Everything before these went out in 8.91 to 9.02 (29 Dec 2026).
+
+- A sunken hot tub on a slope in Scene shows its sides, with no gap under its deck, and stays put when it's moved near a house.
+- Writing into Simlish holds back soft or short words on a face for you to choose, and says when writing is too faint to change.
+- A photo Sim's hairstyles that can't go in the game yet come last in the list, and one you choose says so.
+- Hair colours that aren't black, brown, blond or red are named by the colour they are.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

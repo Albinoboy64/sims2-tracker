@@ -1032,7 +1032,29 @@ def sunken_tub(planner, model, stage, dz=0.0):
         return stage
     zs = {round(s[2], 3) for s in stage.get("slots") or []}
     sink = round(zs.pop() - _seat_lift(planner, "tub"), 3) if len(zs) == 1 else 0.0
-    return dict(stage, holes=[[0, 0, dz, 0, *SUNKEN_HOLE]], **({"sink": sink} if sink else {}))
+    return _tub_sides(dict(stage, holes=[[0, 0, dz, 0, *SUNKEN_HOLE]], **({"sink": sink} if sink else {})))
+
+
+def _tub_sides(stage):
+    """(2265) A sunken tub's stage with its deck's four sides carried on down, in the colour of their lowest edge: on a slope the ground is
+    lower at one side, and the basin's outside showed there. Out of sight in level ground. As it is where there's no such edge."""
+    x0, y0, x1, y1 = -0.5, -0.5, 2.5, 2.5
+    for part in (stage.get("body") or {}).get("parts") or []:
+        pos, uv = (struct.unpack(f"<{len(b) // 4}f", b) for b in (base64.b64decode(part["mesh"][k]) for k in ("pos", "uv")))
+        side = [k for k in range(len(pos) // 3) if abs(pos[3 * k] - x0) < 0.02 and abs(pos[3 * k + 2]) < 0.05]
+        if not side:
+            continue
+        k = min(side, key=lambda n: pos[3 * n + 2])
+        ring, top, V, N, T = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], pos[3 * k + 2] + 0.01, [], [], []
+        for n, (ax, ay) in enumerate(ring):
+            bx, by = ring[(n + 1) % 4]
+            V += [(ax, ay, top), (bx, by, top), (bx, by, -1.0), (ax, ay, -1.0)]
+            N += [((by - ay) / 3, (ax - bx) / 3, 0.0)] * 4
+            T += [(4 * n, 4 * n + 3, 4 * n + 2), (4 * n, 4 * n + 2, 4 * n + 1)]
+        import face3d
+        more = {"mesh": face3d.mesh_json(V, [uv[2 * k:2 * k + 2]] * len(V), T, N), "tex": part["tex"]}
+        return dict(stage, body={**stage["body"], "parts": [*stage["body"]["parts"], more]})
+    return stage
 
 
 def lot_holes(things):

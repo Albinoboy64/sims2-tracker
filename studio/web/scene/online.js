@@ -411,7 +411,7 @@
             + (more.length ? `<optgroup label="The same style from Downloads">${more.map(([k, nm]) => `<option value="${esc(k)}">${esc(wearName(nm))}</option>`).join("")}</optgroup>` : "") + `</select>`)
           + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhStyleFind"${ph.finding ? " disabled" : ""}>${ph.styles ? "Look again" : "Find the closest to the photo"}</button>`
              + (PHOTO_ONLINE ? `<button type="button" class="btn small" data-ph-online="hair" title="Mod The Sims' newest hairstyles, closest to the photo first">Find online…</button>` : "") + `</div>` : "")
-          + `</div>${ph.L && ph.styles ? hairModelHtml() : ""}</div>`;
+          + `</div>${sp.style && list.find(x => x[0] === sp.style)?.[4]?.find(c => c[0] === sp.style)?.[6] ? `<p class="hint" id="scPhStyleCant">The tracker can't put this hairstyle in the game yet, so they'd wear another there.</p>` : ""}${ph.L && ph.styles ? hairModelHtml() : ""}</div>`;
       };
       // (0.70c) Glasses and jewellery: a tick box, off unless this Sim has some, then a menu each
       const accHtml = sp => {

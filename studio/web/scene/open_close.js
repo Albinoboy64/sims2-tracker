@@ -184,6 +184,7 @@
     // (13 Dec 2026) the same with a turned picture (turn, as drawHead's) and the picture face on beside it (more: [{cv, L,
     // yaw}], each searched at its own turn and the scores averaged)
     closestHairTurned: async (cv, L, sex, hair, turn, say) => closestHair({src: cv, L, spec: {sex, hair}}, await headMapAt(sex, "Adult", turn), say),
+    hairsInOrder,
     closestHairAll: async (cv, L, sex, hair, more, say) => closestHairAll({src: cv, L, spec: {sex, hair}}, more.map(m => ({...m, src: m.cv, kind: "side"})), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     set photoHairHead(v) { PH.hairHead = v; },
     set photoGreyHair(v) { PH.greyHair = v; },
@@ -194,6 +195,6 @@
           camUsual, seekTo, boxOf, hipOf, colourOf, photoPoseOnce, faceModelOnce, faceModelClose, faceFeatures, leftOut, ortModel, secondLook, facingCheck, turnRound, detailPass, stillCamera, clearOnes, clearly, asNumbered, whereabouts, sameOnes, MV, whileDown, nameAfter, segModel, hardToSee, easePins, onFloor, legsSeen, reportLine, wardWait, madeBy, accTable, accGameSay, wornForSay, keptOffSay, accOffSay, palmFromHand, headFromFace, helperTracks, sureOf, mp4File, boxBytes, sendVideo,
           dialog, closeDialog, field, hintMore, busy, lc, spaceFor, sceneTitle, sideAndTop, findCuts, onBeat, naturalHands, gameHands, GAME_HANDS, danceLib, danceLibFrom, gameMoves, MATCH, pairMoves, closeTogether, copyTogether,
           // (1.07) and the video editor (videoedit.js, videomake.js)
-          veLoad, camAt, lensDraw, lotView, hiddenTubs, bedTub, raiseSel, change, dragStart, dragEnd, moveBy, offSeat, addAndSit, newClear, pieceBox, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place,
+          veLoad, camAt, lensDraw, lotView, hiddenTubs, bedTub, bedOpened, raiseSel, change, dragStart, dragEnd, moveBy, offSeat, addAndSit, newClear, pieceBox, lotWide: () => !!lotInfo(), ghostAt, playTimeline, soundsReady, soundUrl, audioCtx, isKid, sceneDoc, openDoc, held, refresh: () => render(), place,
           songDialog, radioSongs, keepSound}};   // (Phase 5, P9: a music video's song onto the radio; the radio's songs in Music)
 })();

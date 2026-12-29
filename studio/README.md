@@ -39,7 +39,8 @@ Create parts) fill the window.
   colours a style has in Downloads are in the menu under it. A Downloads colour that's only nearest to theirs doesn't count as theirs (2249), and choosing a hair colour puts every style in the list in it.
 - **A photo Sim's hair goes into the game in the colour shown** (2201, 2202, 2214, 2218; after 9.01). The very part chosen goes in, with its own custom hair colour on the Sim, where the game's brown went
   in before for a style shown in caramel. A custom colour chosen for them comes first where the style is made in it; where it isn't, the page says the hair colour was left out, and
-  their brows and beard are picked without it, since the game takes off ones made for another hair colour. Read back from the files written with a real set of custom colours in Downloads.
+  their brows and beard are picked without it, since the game takes off ones made for another hair colour. A style Put in the game can't write yet (a kimono wig) comes after every one it can, but for
+  a bald one, and says so under the list once chosen (`hairsInOrder`, 2272). Read back from the files written with a real set of custom colours in Downloads.
 - **The writing in a picture into Simlish** (28 Dec 2026, waiting for a release; `web/simlish.js`, opened by maker.js under Your own picture). PaddleOCR's PP-OCRv4 text finder
   (4.7 MB, Apache 2.0, `vendor/onnx/ppocr_v4_det.onnx`, pinned by hash, run in `ortworker.js`) says where writing is; it can't read it. The letters' strokes are painted out from what's round
   them (coarse to fine, with the grain put back) and letters of our own alphabet go in, the same height, weight, colour and slope. Neither the game's lettering nor any font is used. It
@@ -47,7 +48,7 @@ Create parts) fill the window.
   good; curved writing comes out as straight runs; outlined letters on a busy background, carved letters and a crowded street of shop signs rough. The window says so, and each piece can
   be put back. Lines close together are held apart (`apart`). Since 9.01 each box is grown while the letters' strokes go on past it (`whole`: tall letters left bits outside the box; 36 made-up titles now leave under
   0.3%, 2 to 12% before), a see-through picture is read on white or black, whichever its letters show on (`flat`), and one solid shape such as the sun isn't taken for writing, nor soft shading for faint writing (`lettersIn`, 2247).
-  Heads are found first with the photo Sims' face and pose models (`heads`, a worker each), and what's on one is left out if it's soft, and starts as it is, to be clicked, unless it's a crisp row much longer than it's high, a title over someone (2246, 2256). Large soft pieces, and large ones touching a head that aren't crisp, start as they are too. The first try, soft edges alone, also dropped small real print (2245): 13 of 39 lines on a trail board. Checked on 165 portraits, not picked on them: 14 still have something changed, most of it real writing on clothes, 46 before. The real picture
+  Heads are found first with the photo Sims' face and pose models (`heads`, a worker each), and what's on one is left out if it's soft, and starts as it is, to be clicked, unless it's a crisp row much longer than it's high, a title over someone (2246, 2256). Large soft pieces, and large ones touching a head that aren't crisp, start as they are too. The first try, soft edges alone, also dropped small real print (2245): 13 of 39 lines on a trail board. Checked on 165 portraits, not picked on them: 14 still have something changed, most of it real writing on clothes, 46 before. After 9.02: a soft or short row on someone waits for a click where it was dropped (2277), and a crisp row of thin strokes is told as too faint to change, however faint (2278); 12 of the 165 changed, 54 with something held back. The real picture
   is kept with a draft and with a painting put in the game, so its own writing can still be put back (2208 to 2210, 2222). Only a picture put on something in Make for the game has it: not Scene's backdrops, a table's finishes or decor from a photo.
 - **The capture helper: twice as quick, several people, dark videos and a camera that turns** (28 Dec 2026, waiting for a release; `capture_helper/studio_body.py`, run by
   `studio_export.py`). GVHMR's own models put together another way: people found in batches, each person's pictures cut out once for both big models, those two in bf16 with
@@ -552,7 +553,7 @@ Create parts) fill the window.
   `[key, x, y, direction 0/2/4/6, storey]` (`_lot_ask`), placed after `built_lot` by `lotthings.place_things`;
   `cc_check._check_lot` reads them with `strip_things` (kind THING). Put and Save as a Sims2Pack refuse them while
   `THINGS_IN_GAME` is off. (28 Dec, Legacy sitting) A door's parts keep their own entries in ObjM's table (`wakes`: when each one's script next
-  runs); with "never", as the other things have, a door opened once and never shut. (r36, 17 Dec) A set is its lead and every object naming it (an XMTO's last i16, else field
+  runs); with "never", as the other things have, a door opened once and never shut. The Lot maker tells which of the lots in the bin have such doors from their own files (`doors_open`, 2274). (r36, 17 Dec) A set is its lead and every object naming it (an XMTO's last i16, else field
   19), each id's XMTO read before a leftover XOBJ; only the lead needs and gets an OBJT record; a door is a lead with
   field 13 low byte 4 and parts 1 or 4, a window 164 with parts 161 or 164, both with parts each side of the wall
   (one part with 4 is a sink or lamp hung on a wall, not offered); a thing all 0. Each part goes to the lead's tile
@@ -2778,7 +2779,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   and the ground under it are left out by the 3D view, as the game leaves them ("holes" on the tub's stage, or on the lot's for its own
   tubs; `s3view.js`), so pictures and videos have the opening as well. On a slope (1592) only the basin's own part is
   left out: ground lower than the deck stays under it, and higher than its top over it. One moved or turned on a lot lies on the highest of the ground under it, with whoever's in it (2213, `bedTub`; nearest the height it had as the drag began, 2255, and again when its style, the setting, the lot's turn or the floor changes, all in that change's step of Undo, 2258, 2259), as it kept its
-  height and the slope came up through the water. Two Sims in one (8.47): each half of the game's pair clips is made from its own
+  height and the slope came up through the water. After 9.02 its deck's sides carry on down a metre (`_tub_sides`, 2265: a dark gap showed under it from downhill), a floor
+  counts as under it only where the tub's middle is over it or within 0.3 m, one in a scene kept before heights were gets its height as the scene opens (`bedOpened`),
+  Page Down lowers it to the ground it's on even below 0 (2275), and one dragged off a floor and back goes up on it again, in one drag or two (2276). Two Sims in one (8.47): each half of the game's pair clips is made from its own
   corner seat, the second in the next corner round; `face3d.pair_frames` takes a (turn, x, y) for it.
 - Furniture that moves with who's on it (December 2026, `server_parts/moving_pieces.py`, `web/scene/moving.js`): the game's own shapes in a piece's
   mesh, by the names its clips move them by. A seat's cushions go down under a Sim (`chairlivingindents`, one shape a place; two while someone lies

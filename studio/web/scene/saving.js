@@ -68,6 +68,7 @@
     shell();
     $("#scCv")?.focus({preventScroll: true});   // (the window was rebuilt: keyboard users keep their place)
     await refresh();
+    bedOpened();
     missingSay();
     return true;
   }

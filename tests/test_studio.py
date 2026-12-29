@@ -1145,6 +1145,14 @@ class SceneFiles(TempCase):
         got = studio.sunken_tub(P(), "hottubsunken", sunken)
         self.assertEqual((got["sink"], got["holes"], got["slots"]), (-0.911, [[0, 0, 0.0, 0, *studio.SUNKEN_HOLE]], sunken["slots"]))
         self.assertNotIn("sink", sunken)   # (the planner's own copy is left alone)
+        # (2265) its deck's sides carried on down, in the colour of their lowest edge, for a slope
+        import face3d
+        deck = face3d.mesh_json([(-0.5, -0.5, 0.2), (2.5, -0.5, 0.2), (-0.5, -0.5, 0.0), (-0.5, 2.5, 0.0)], [(0, 0), (1, 0), (0.25, 0.75), (0.5, 1)], [(0, 1, 2), (0, 2, 3)])
+        water = {"mesh": face3d.mesh_json([(0, 0, 0), (1, 0, 0), (1, 1, 0)], [(0, 0)] * 3, [(0, 1, 2)]), "tex": "water"}
+        whole = studio.sunken_tub(P(), "hottubsunken", {**sunken, "body": {"parts": [water, {"mesh": deck, "tex": "deck"}]}})["body"]["parts"]
+        self.assertEqual((len(whole), whole[2]["tex"], whole[2]["mesh"]["n"]), (3, "deck", 16))
+        pos, uv = (struct.unpack("<%df" % (len(b) // 4), b) for b in (base64.b64decode(whole[2]["mesh"][k]) for k in ("pos", "uv")))
+        self.assertEqual((min(pos[2::3]), max(pos[::3]), set(zip(uv[::2], uv[1::2]))), (-1.0, 2.5, {(0.25, 0.75)}))
         self.assertEqual(studio.sunken_tub(P(), "hottubsunken", sunken, 0.75)["holes"][0][2], 0.75)   # (taken from a terrace)
         self.assertIs(studio.sunken_tub(P(), "hottubraisedvalue", raised), raised)
         self.assertIsNone(studio.sunken_tub(P(), "hottubsunken", None))
@@ -2225,7 +2233,10 @@ class SceneFiles(TempCase):
                              [["afhairbob_brown", "", "brown", ""], ["afhairbob_blond", "MyTop.package", "blond", ""], ["afhairbob_wine", "MyTop.package", "red", wine]])
         alike = [{"name": "Brown", "rgb": c} for c in ((120, 40, 160), (40, 60, 190), (45, 65, 200), (110, 70, 30), (201, 194, 185), (150, 146, 140))] + [{"name": "Wine", "rgb": (90, 20, 30)}]
         studio._told_apart(alike)
-        self.assertEqual([x["name"] for x in alike], ["Brown, purple", "Brown, blue", "Brown, blue 2", "Brown", "Brown, white", "Brown, grey", "Wine"], "(2218, 2251)")
+        self.assertEqual([x["name"] for x in alike], ["Purple", "Blue", "Blue 2", "Brown", "White", "Grey", "Wine"], "(2218, 2251, 2271)")
+        alike = [{"name": n, "rgb": c} for n, c in (("Brown", (84, 74, 65)), ("Black", (22, 15, 11)), ("Blond", (227, 194, 159)), ("Red", (133, 82, 55)), ("Mine", (120, 40, 160)), ("Mine", (90, 60, 30)))]
+        studio._told_apart(alike)
+        self.assertEqual([x["name"] for x in alike], ["Grey", "Black", "Blond", "Red", "Mine, purple", "Mine, brown"], "(2271: silvered, and those that are what they say)")
         # what they wear can't be something they can't (a child's top on an adult, a hairstyle of the other sex)
         for outfit, hair in (("00000003:00000003", None), ("ffffffff:ffffffff", None), (None, "ffffffff:ffffffff")):
             with self.subTest(outfit=outfit, hair=hair):

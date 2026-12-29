@@ -40,29 +40,47 @@
   // it. Nearest the height it had as this drag began (2255: dragged past an upstairs floor's edge and back, it stayed on the ground under the house).
   // floor: with no lot, down on the scene's own floor
   function bedTub(k, floor = false) {
+    const it = S.items[k];
+    if (it?.stage?.holes && floor && !S.scene.lot) return bedAt(k, 0);
+    if (!dragStep || it.bedStep !== dragStep) { it.bedStep = dragStep; it.bedFrom = it.rec.place.z || 0; }
+    const z = bedOf(k, it.bedFrom);
+    return z === undefined ? z : bedAt(k, z);
+  }
+  // the height a sunken tub lies at where it is, nearest the height `by`; undefined off the lot, or for anything else
+  function bedOf(k, by) {
     const it = S.items[k], h = it?.stage?.holes?.[0], pl = S.scene.lot && S.room?.stage && (S.room.rec?.place || S.view?.places?.[S.room.slot]);
-    if (h && floor && !S.scene.lot) return bedAt(k, 0);
     if (!h || !pl) return;
-    const p = it.rec.place, was = p.z || 0;
-    if (!dragStep || it.bedStep !== dragStep) { it.bedStep = dragStep; it.bedFrom = was; }
+    const p = it.rec.place;
     const a = pl.turn || 0, w = (p.turn || 0) + h[3] - a, c = Math.cos(w), s = Math.sin(w), [x0, y0, x1, y1] = h.slice(4, 8);
     const cp = Math.cos(p.turn || 0), sp = Math.sin(p.turn || 0), ox = p.x + cp * h[0] - sp * h[1] - (pl.x || 0), oy = p.y + sp * h[0] + cp * h[1] - (pl.y || 0);
     const lx = Math.cos(a) * ox + Math.sin(a) * oy, ly = Math.cos(a) * oy - Math.sin(a) * ox, lz = pl.z || 0;   // (where it is in the lot's own space)
     const edges = [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]], under = [], mid = [];
-    for (const [, v] of lotTris(S.room.stage)) for (let i = 0; i < v.length; i += 9) {
+    for (const [isFloor, v] of lotTris(S.room.stage)) for (let i = 0; i < v.length; i += 9) {
       if (Math.min(v[i], v[i + 3], v[i + 6]) > lx + 4 || Math.max(v[i], v[i + 3], v[i + 6]) < lx - 4 || Math.min(v[i + 1], v[i + 4], v[i + 7]) > ly + 4 || Math.max(v[i + 1], v[i + 4], v[i + 7]) < ly - 4) continue;
       let pts = [0, 3, 6].map(n => { const dx = v[i + n] - lx, dy = v[i + n + 1] - ly; return [c * dx + s * dy, c * dy - s * dx, v[i + n + 2] + lz]; });
       for (const [e, at, way] of edges) pts = pts.flatMap((q, n) => {   // (what of it is inside the tub's edges)
         const r = pts[(n + 1) % pts.length], dq = way * (q[e] - at), dr = way * (r[e] - at), cut = dq * dr < 0 ? [q.map((o, j) => o + dq / (dq - dr) * (r[j] - o))] : [];
         return dq >= 0 ? [q, ...cut] : cut;
       });
-      if (pts.length) under.push(...pts.map(q => q[2]));
+      if (pts.length) under.push(...pts.map(q => [q[2], isFloor]));
       const m = triAt([lx + c * (x0 + x1) / 2 - s * (y0 + y1) / 2, ly + s * (x0 + x1) / 2 + c * (y0 + y1) / 2, 100], [0, 0, -1], v, i);
-      if (m !== null) mid.push(100 - m + lz);
+      if (m !== null) mid.push([100 - m + lz, isFloor]);
     }
     if (!mid.length) return;
-    const from = it.bedFrom + h[2], near = mid.reduce((b, z) => Math.abs(z - from) < Math.abs(b - from) ? z : b);
-    return bedAt(k, under.reduce((t, z) => z < near + 1 ? Math.max(t, z) : t, near) - h[2]);
+    // (2276) not the ground closed in under a floor, nor anything a storey or more below the one stood on (the scene's own floor, 0) where that's
+    // over it: dropped past an upstairs floor's edge and dragged back, it stayed out of sight under the house
+    const open = mid.filter(([z, isFloor]) => isFloor || !mid.some(([f, fl]) => fl && f > z && f < z + 1.8)), stood = open.some(([z, fl]) => fl && Math.abs(z) < 1) ? open.filter(([z]) => z > -1) : [];
+    const from = by + h[2], [near, onFloor] = (stood.length ? stood : open).reduce((b, m) => Math.abs(m[0] - from) < Math.abs(b[0] - from) ? m : b);
+    // (2265) on the ground, a house's floor that only just reaches over it isn't under it: half a metre into the wall, it jumped up to that floor
+    const ground = under.reduce((t, [z, fl]) => !fl && z < near + 1 ? Math.max(t, z) : t, near);
+    return under.reduce((t, [z, fl]) => z < near + 1 && (onFloor || !fl || z < ground + 0.3) ? Math.max(t, z) : t, ground) - h[2];
+  }
+  // (2265) a scene saved before 9.02, or by hand: a tub that has never been put at a height lies on the ground under it as the scene opens
+  function bedOpened() {
+    const kept = JSON.stringify(sceneDoc()) === S.lastAuto;
+    if (!S.items.map((it, k) => it.stage?.holes && it.rec.place.z === undefined && bedTub(k)).some(Boolean)) return;
+    if (kept) S.lastAuto = JSON.stringify(sceneDoc());
+    draw();
   }
   function bedAt(k, z) {   // (true when it moved, with whoever's in it)
     const r = S.scene.items[k], by = z - (r.place.z || 0);

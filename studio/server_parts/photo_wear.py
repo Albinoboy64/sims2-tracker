@@ -309,19 +309,24 @@ def made_item_name(pkg_path):
 
 
 def _told_apart(items):
-    """(2218) Custom hair colours of the same name (a set's purple, pink and blue were all "Brown") get what colour they are after it, then a number."""
+    """(2218) Custom hair colours of the same name (a set's purple, pink and blue were all "Brown") get what colour they are after it, then a number.
+    (2271) One named after a game colour it plainly isn't, alone or not, is named by its own: a set's silver was "Brown", its white "Brown, white"."""
     often = {}
     for it in items:
         often[it["name"]] = often.get(it["name"], 0) + 1
     seen = {}
     for it in items:
-        if often[it["name"]] > 1:
+        theirs = it["name"].strip().lower() in ("black", "brown", "blond", "blonde", "red")   # (the game's names for hair, but its grey)
+        if often[it["name"]] > 1 or theirs:
             h, light, sat = colorsys.rgb_to_hls(*(c / 255 for c in it["rgb"][:3]))
-            plain = sat < 0.12 or light > 0.35 and max(it["rgb"][:3]) - min(it["rgb"][:3]) < 23   # (pale hair: a slight tint isn't a colour, whatever share of its lightness it is)
+            plain = sat < 0.16 or light > 0.35 and max(it["rgb"][:3]) - min(it["rgb"][:3]) < 23   # (pale hair: a slight tint isn't a colour, whatever share of its lightness it is)
             word = ("black" if light < 0.12 else "white" if light > 0.7 else "grey") if plain or light < 0.12 or light > 0.85 else \
                 next(w for top, w in ((15, "red"), (45, "orange"), (70, "yellow"), (165, "green"), (255, "blue"), (290, "purple"), (345, "pink"), (361, "red")) if h * 360 < top)
             word = "brown" if word == "orange" and light < 0.45 else word
-            it["name"] = "%s, %s" % (it["name"], word) if word != it["name"].lower() else it["name"]
+            if theirs and word in ("white", "grey", "green", "blue", "purple", "pink"):
+                it["name"] = word.capitalize()
+            elif often[it["name"]] > 1 and word != it["name"].lower():
+                it["name"] = "%s, %s" % (it["name"], word)
         n = seen[it["name"]] = seen.get(it["name"], 0) + 1
         if n > 1:
             it["name"] = "%s %d" % (it["name"], n)
@@ -487,7 +492,7 @@ def hair_outline(V, T, box, grid=HAIR_GRID, head=None, turn=0.0, mid=(0.0, 0.0))
 
 def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, head=False, turn=0.0, mid=(0.0, 0.0), only=None):
     """(0.48) {"total", "items": [[key, name, file, outline (base64 of hair_outline, "" if it can't be read), colour, its file's size and time,
-    its own hair colour or ""], ...]}
+    its own hair colour or "", 1 if Put in the game can't write it yet (2272: _games_own_hair)], ...]}
     for the hairstyles a Sim of this age and sex can wear (wardrobe's, custom content first), count of them from
     start; each worked out once (meshes only, no textures). downloads: that game folder's Downloads, readied first, as
     the wardrobe route does (the cache goes with each reading of the install)."""
@@ -520,7 +525,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
                 if len(cache) > 4000:
                     cache.clear(); cache["idx"] = planner.install.idx
                 cache[(key, box, bool(head), age, sex, turn, mid)] = got
-            out.append([key, name, file, got, colour, hair_stamp(planner, planner.install.idx["gzps"][key][1]), own])   # (Phase 2: its colour by hairtone; 637: its file's size and time)
+            out.append([key, name, file, got, colour, hair_stamp(planner, planner.install.idx["gzps"][key][1]), own, int(_games_own_hair(planner, key))])   # (Phase 2: its colour by hairtone; 637: its file's size and time)
     return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
 
 
