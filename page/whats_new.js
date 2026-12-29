@@ -2,6 +2,12 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.03", ["A sunken hot tub on a slope in Scene shows its sides, with no gap under its deck. Dragged off a floor and back, it goes up on it again; one on the lawn stays there.",
+            "The Lot maker marks the lots you made with the older doors, which stay open, so you know which to make again.",
+            "Writing into Simlish holds back soft or short words on a face for you to choose, and says when writing is too faint to change.",
+            "A photo Sim's hairstyles that can't go in the game yet come last in the list, and one you choose says so.",
+            "Hair colours that aren't black, brown, blond or red are named by the colour they are."],
+    []],
   ["9.02", ["Copying a video with the capture helper: arms and legs follow the person in the video more closely.",
             "Copying a video with the capture helper: people are followed through a cut, and two Sims no longer copy the same person when one of them isn't in the next shot.",
             "Photo Sims: hair goes into the game in the colour you see, whether it's one of the game's or from Downloads.",
