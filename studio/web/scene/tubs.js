@@ -81,11 +81,12 @@
   // (2281) whether a place on the lot (in its own space) is indoors: no way out to bare ground, or off the lot, but through a wall or a doorway.
   // Walked in half metres, looking under the windows and over the doors, just below the floor overhead (roof); every step is remembered, as a drag
   // asks again and again
-  let walled = null;
-  function walledIn(x, y, z, roof) {
+  const WALLED = new WeakMap();   // (a lot's stage -> what its walk has found)
+  function walledIn(x, y, z, roof, onWall = false) {
     const st = S.room.stage, tile = (a, b) => Math.floor(a) + "," + Math.floor(b);
-    if (walled?.st !== st) {
-      walled = {st, was: new Map(), walls: new Map(), tris: new Map()};
+    let walled = WALLED.get(st);
+    if (!walled) {
+      WALLED.set(st, walled = {was: new Map(), walls: new Map(), tris: new Map()});
       for (const [isFloor, v] of lotTris(st)) for (let i = 0; i < v.length; i += 9) overSquares(v[i], v[i + 1], v[i + 3], v[i + 4], v[i + 6], v[i + 7], k => keepIn(walled.tris, k, [isFloor, v, i]));
     }
     const at = z.toFixed(1) + " " + roof.toFixed(1), walls = walled.walls.get(at) || new Map();
@@ -104,7 +105,8 @@
     };
     const spot = (i, j) => [i / 2 + 0.21, j / 2 + 0.33], out = p => !(walled.tris.get(tile(...p)) || []).some(([isFloor, v, i]) => isFloor && triAt([...p, -99], [0, 0, 1], v, i) !== null);
     const i0 = Math.floor((x - 0.21) * 2), j0 = Math.floor((y - 0.33) * 2), name = (i, j) => at + "," + i + "," + j;
-    const round = [[i0, j0], [i0 + 1, j0], [i0, j0 + 1], [i0 + 1, j0 + 1]], free = round.filter(c => !crosses([x, y], spot(...c))), todo = free.length ? free : round, seen = new Set(todo.map(c => name(...c)));
+    const round = [[i0, j0], [i0 + 1, j0], [i0, j0 + 1], [i0 + 1, j0 + 1]], todo = round.filter(c => !crosses([x, y], spot(...c))), seen = new Set(todo.map(c => name(...c)));
+    if (!todo.length) return onWall || round.every(c => walledIn(...spot(...c), z, roof, true));   // (right on a wall: indoors with both its sides)
     let shut = true;
     for (let n = 0; n < todo.length && shut; n++) {
       const [i, j] = todo[n], here = spot(i, j), known = walled.was.get(name(i, j));
