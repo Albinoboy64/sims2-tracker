@@ -174,7 +174,28 @@ def _lot_made(made, hood_key):
     """The lots this game's record lists in the lot bin and not undone, newest first."""
     rows = [r for r in made.manifest()["made"] if r.get("place") == "lotcatalog" and not r.get("undone")
             and (r.get("state") != "pending" or os.path.isfile(os.path.join(made.lot_bin, r["file"])))]
-    return [{"file": r["file"], "what": r.get("what") or r["file"], "made": r.get("made"), "state": r.get("state")} for r in reversed(rows)]
+    return [{"file": r["file"], "what": r.get("what") or r["file"], "made": r.get("made"), "state": r.get("state"),
+             **({"open": True} if _lot_doors_open(os.path.join(made.lot_bin, r["file"])) else {})} for r in reversed(rows)]
+
+
+_DOORS_OPEN = {}   # {a made lot's file: (its size and time, whether a door of its stays open)}
+
+
+def _lot_doors_open(path):
+    """(2274) lotthings.doors_open for a lot's file, kept until the file changes: by the lot itself, as an older copy of the tracker can still put one
+    in. False where it can't be read."""
+    import dbpf
+    from studio import lotthings
+    try:
+        st = os.stat(path)
+        sign = (st.st_mtime_ns, st.st_size)
+        if _DOORS_OPEN.get(path, (None,))[0] != sign:
+            pk = dbpf.Package(path)
+            _DOORS_OPEN[path] = sign, lotthings.doors_open([(*e[:4], pk.data(e)) for e in pk.entries if e[0] in (lotthings.T_OBJM, lotthings.T_XOBJ, lotthings.T_OBJECT)])
+        return _DOORS_OPEN[path][1]
+    except Exception as e:  # noqa: BLE001 - a hint only
+        log.info("The Lot maker couldn't read the doors of %s: %s", os.path.basename(path), e)
+        return False
 
 
 LOT_PLAN_KEYS = ("kind", "width", "depth", "name", "description", "plan")

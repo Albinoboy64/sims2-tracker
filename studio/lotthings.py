@@ -678,6 +678,25 @@ def wakes(times):
     return bool(times) and all(v >> 16 == DOOR_KIND and v & 0xFFFF < DOOR_MOST for v in times)
 
 
+def doors_open(parts):
+    """(2274) Whether a made lot has a door that stays open once a Sim goes through it: "never" in ObjM's table, as every copied thing had before
+    9.01 (wakes). parts: its (type, group, instance, instance-high, bytes). Not the game's bookcase door, which has no time in its own lots."""
+    by = {(t, i): d for t, _, i, _, d in parts}
+    if (T_OBJM, 1) not in by:
+        return False
+    om = read_objm(by[T_OBJM, 1])
+    for i, _ in om["pairs"]:
+        d = by.get((T_XOBJ, i))
+        if d is not None and i <= len(om["table"]) and om["table"][i - 1] == NEW_SLOT and b"bookcase" not in by.get((T_OBJECT, i), b"").lower():
+            try:
+                st = read_state(d, om["version"])
+            except Bad:
+                continue
+            if field(d, st, F_LEAD) == i and field(d, st, F_WALLS) & 0xFF == 4:
+                return True
+    return False
+
+
 def place_things(parts, things, multi=False, tiles=None):
     """The lot's parts with things copied in. parts: the made lot's (type, group, instance, instance-high, bytes);
     things: [{"src": a shipped bin lot's parts, "lead": its set's lead id there, "x", "y" (the lead's tile), "level",

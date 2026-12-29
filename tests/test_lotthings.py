@@ -274,6 +274,10 @@ class Copy(unittest.TestCase):
         # and that order hung the game on saving with a Sim on the lot)
         self.assertEqual(om["pairs"], [(7, 0), (9, 2), (8, 1), (11, 3), (10, 3), (12, 4)])
         # (28 Dec: a door's parts keep their own entries, or it never shut again; everything else has "never")
+        self.assertFalse(lt.doors_open(out), "(2274)")
+        never = [r if r[0] != lt.T_OBJM or r[2] != 1 else (*r[:4], lt.objm_bytes({**om, "table": [lt.NEW_SLOT] * len(om["table"])})) for r in out]
+        self.assertTrue(lt.doors_open(never), "as every lot had before 9.01")
+        self.assertFalse(lt.doors_open(place(lot, bin_lot(), THINGS[1:])), "no door on it")
         kept = [lt.read_objm(next(r[4] for r in bin_lot() if r[0] == lt.T_OBJM and r[2] == 1))["table"][i - 1] for i in (20, 21)]
         self.assertTrue(lt.wakes(kept))
         self.assertEqual(om["table"][7:12], kept + [lt.NEW_SLOT] * 3)
