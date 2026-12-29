@@ -340,7 +340,7 @@
       const got = all === null ? L : all;
       // (its middle on someone's head, large with soft edges, or large, less than crisp and touching a head: it may be skin, hair or cloth, so it's
       // left as it is until it's clicked, 2246. On a head, soft edges are the face's own, and a crisp row much longer than it's high is a title, 2256)
-      const face = over && !(got && got.sharp >= .5), title = got && got.sharp >= .75 && got.long > 2.5 * got.high && b.h >= 30;
+      const face = over && !(got && got.sharp >= .5), title = got && got.sharp >= .75 && got.long > 2.5 * got.high && b.h >= 30 && b.w > 2 * b.h;   // (its box too: a cheek's was square)
       const touches = them.some(h => { const x = h.x - b.x, y = h.y - b.y, u = Math.cos(b.t) * x + Math.sin(b.t) * y, v = Math.cos(b.t) * y - Math.sin(b.t) * x; return b.h > .5 * h.r && Math.hypot(u - Math.max(0, Math.min(b.w, u)), v - Math.max(0, Math.min(b.h, v))) < h.r; });
       return {box: all === null ? b : box, letters: face ? false : got, keep: !!got && (over && !title || touches && got.sharp < .75 || b.h >= 60 && got.sharp < .5)};
     }).filter(p => p.letters !== false));
