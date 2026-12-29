@@ -2,6 +2,11 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.04", ["Copying a video with the capture helper: planted feet slide a little less.",
+            "Copying a video: people are told apart by how they look, so they're followed through cuts and past each other far better. Where it isn't sure who's who, it says so and takes you there.",
+            "Make for the game: single and double beds, from your own headboard, footboard, boards and legs. The mattress and bedding stay the game's.",
+            "Scene: fabric, wood and tiles that repeat across a piece of furniture are drawn as in the game. On about one piece in five they were smeared."],
+    []],
   ["9.03", ["A sunken hot tub on a slope in Scene shows its sides, with no gap under its deck. Dragged off a floor and back, it goes up on it again; one on the lawn stays there.",
             "The Lot maker marks the lots you made with the older doors, which stay open, so you know which to make again.",
             "Writing into Simlish holds back soft or short words on a face for you to choose, and says when writing is too faint to change.",

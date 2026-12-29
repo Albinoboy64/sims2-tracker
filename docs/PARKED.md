@@ -7,12 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 9.03 (29 Dec 2026).
-
-- Copying a video with the capture helper: planted feet slide a little less.
-- Copying a video: people are told apart by how they look, so they're followed through cuts and past each other far better. Where it isn't sure who's who, it says so and takes you there.
-- Make for the game: single and double beds, from your own headboard, footboard, boards and legs. The mattress and bedding stay the game's.
-- Scene: fabric, wood and tiles that repeat across a piece of furniture are drawn as in the game. On about one piece in five they were smeared.
+Everything waiting here went out in 8.91 to 9.04 (29 Dec 2026).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
