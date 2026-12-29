@@ -340,7 +340,8 @@ def _table_body(planner, body):
     for k in ("top_finish", "frame_finish"):
         f = body.get(k)
         if f == "photo":   # (stage 6: the player's own photo, a texture of its own)
-            out[k] = _table_picture(body, k[:-len("_finish")])
+            wide, high, px = _table_picture(body, k[:-len("_finish")])   # (2303: up a made side its finish's first row is at the foot, so the photo goes in bottom row first)
+            out[k] = (wide, high, b"".join(px[4 * wide * y:4 * wide * (y + 1)] for y in range(high - 1, -1, -1)))
             continue
         tex = _cover_texture(planner, f) if isinstance(f, str) and f in floors else None
         if not tex:

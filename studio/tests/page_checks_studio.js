@@ -5237,7 +5237,7 @@
                              fields: {width: ["Width", 125, 198, 160], depth: ["Depth", 70, 90, 84], top: ["Height", 122, 150, 130], leg: ["Rows of drawers", 3, 6, 4]}},
                             {key: "singlebed", label: "Single bed", height: 93, bases: {plain: "Plain boards", slats: "Slatted boards"}, finishes: ["Boards", "Base and legs"], tested: false, deep: 3,
                              legs: {four: "Four legs", solid: "Solid base"}, bedding: {blue: "Blue", leopard: "Leopard print"},
-                             fields: {width: ["Headboard height", 60, 180, 110], depth: ["Footboard height", 40, 110, 65], top: ["Board thickness", 3, 9, 5], leg: ["Leg width", 4, 14, 7]}}],
+                             fields: {width: ["Headboard height", 60, 180, 110], depth: ["Footboard height", 40, 110, 65], top: ["Board thickness", 3, 9, 5], leg: ["Leg and post width", 4, 10, 7]}}],
                     finishes: [["floor_ash", "Oakley Street"], ["floor_oakdark", "KwikGro"]], bases: ["four", "pedestal", "solid"],   // (1020: named as the catalogue does, which says nothing of what they're made of)
                     sizes: {width: [30, 98], depth: [30, 98], top: [2, 8], leg: [3, 12]}, price: [10, 5000], tested: false};
       const realFetch = window.fetch, asked = [], shapes = [];
@@ -5345,6 +5345,14 @@
         await until(() => shapes.some(b => b.bedding === "leopard" && b.legs === "four"), "sent with its shape");
         await until(() => /90 by 234 cm on 3 tiles.*110 cm high.*sketch of the game's own/.test(q("#mkTbSay").textContent), "how much floor it takes");
         ok(q("#mkTbPut").disabled, "Put waits for the beds' own game test");
+        // (2302) no legs and no posts: nothing for their width to change
+        const under = q('[data-tb="legs"]'), wide = () => q('[data-tb="leg"]').disabled, pickOne = (el, v) => { el.value = v; el.dispatchEvent(new Event("change", {bubbles: true})); };
+        const dead = [wide()]; pickOne(under, "solid"); dead.push(wide()); pickOne(q('[data-tb="base"]'), "slats"); dead.push(wide()); pickOne(q('[data-tb="base"]'), "plain"); pickOne(under, "four"); dead.push(wide());
+        eq(dead, [false, true, false, false], "its width only where there are legs or posts");
+        // (2300) the drawing's bedding is its cover's own average, not one spot's colour nor the sheets beside it
+        const sheet = Object.assign(document.createElement("canvas"), {width: 100, height: 50}), sg = sheet.getContext("2d");
+        sg.fillStyle = "#fff"; sg.fillRect(0, 0, 100, 50); sg.fillStyle = "#c80000"; sg.fillRect(0, 8, 33, 42); sg.fillStyle = "#0000c8"; sg.fillRect(33, 8, 33, 42);
+        eq(StudioSizes.coverColour(sheet), "rgb(100,0,100)", "red and blue halves");
         await carryOn("tables");
         await until(() => q('[data-tb="bedding"]')?.value === "leopard", "a draft keeps its bedding");
         // two boxes that can't hide each other (above it but behind it) say nothing, so what covers the drawers' inside comes after it

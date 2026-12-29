@@ -31,6 +31,12 @@
     g.clearRect(0, 0, cv.width, cv.height);
     if (pic) g.drawImage(pic, 0, 0, cv.width, cv.height);
   }
+  // (2300) a bedding picture's cover, averaged: its left two thirds, under the turned-back sheet. Drawn 1 pixel big it gave one spot's colour.
+  function coverColour(pic) {
+    const w = Math.floor(pic.width * 0.66), y = Math.floor(pic.height * 0.16), d = pic.getContext("2d").getImageData(0, y, w, pic.height - y).data, sum = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) sum[j] += d[i + j];
+    return `rgb(${sum.map(v => Math.round(v * 4 / d.length)).join()})`;
+  }
   // furthest first: of two boxes with a gap between them on some side, the one on the viewer's side of the gap is drawn later; where two
   // gaps say opposite things, neither can hide the other, and saying either would only tie the rest in a knot (28 Dec 2026)
   function ordered(boxes, see) {
@@ -91,7 +97,7 @@
       const pic = await picture(got.looks.bedding, "");
       if (!still()) return;
       swatch(root.querySelector('[data-look="bedding"]'), pic);
-      if (pic) { const g = canvasOf(1, 1).getContext("2d"); g.drawImage(pic, 0, 0, 1, 1); look.shade = `rgb(${[...g.getImageData(0, 0, 1, 1).data].slice(0, 3).join()})`; }
+      if (pic) look.shade = coverColour(pic);
     }
     const turn = by => {
       T.yaw = (T.yaw ?? 0.6) + by;
@@ -105,5 +111,5 @@
     cv.onkeydown = e => { if (/^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); turn(e.key === "ArrowLeft" ? -0.15 : 0.15); } };
     turn(0);
   }
-  window.StudioSizes = {show, picture, swatch, draw, ordered};
+  window.StudioSizes = {show, picture, swatch, draw, ordered, coverColour};
 })();

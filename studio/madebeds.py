@@ -24,7 +24,7 @@ HEAD, FOOT = -0.275, 2.01       # (where the boards' inner faces are, clear of t
 NO_FOOT = 0.4                   # (a footboard no higher than the base is none)
 POS, NORM, UV = 0x5B830781, 0x3B83078B, 0xBB8307AB
 BLENDS = 0x5CF2CFE1              # (how far a blend shape moves each point)
-SIZES = {"width": ("Headboard height", 60, 180, 110), "depth": ("Footboard height", 40, 110, 65), "top": ("Board thickness", 3, 9, 5), "leg": ("Leg width", 4, 14, 7)}
+SIZES = {"width": ("Headboard height", 60, 180, 110), "depth": ("Footboard height", 40, 110, 65), "top": ("Board thickness", 3, 9, 5), "leg": ("Leg and post width", 4, 10, 7)}
 _BED = {"family": "bed", "shape": "bed", "sizes": SIZES, "finishes": ("Boards", "Base and legs"), "deep": 3,
         "bases": {"plain": "Plain boards", "posts": "Corner posts", "slats": "Slatted boards", "padded": "Padded headboard"}}
 # middle, half: the middle and half width of its boards along x; base: half the width of its base; rail: how far from
@@ -34,8 +34,9 @@ KINDS = {
     "doublebed": dict(_BED, label="Double bed", source="Bed - Double - Moderate", model="beddoublebasic", objds=7, tiles=2, middle=0.5, half=0.855, base=0.83, rail=(0.803, 0.826), high=1.173, sides=2),
 }
 LEGS = {"four": "Four legs", "solid": "Solid base"}
-# the base game's bedding, by its material (the same for a single and a double), and what the page calls each
-BEDDING = {"blue": "Blue", "gray": "Grey", "offwhite": "Off-white", "yellow": "Yellow", "pink": "Pink", "pinkflowers": "Pink flowers", "stripes": "Stripes", "bstripes": "Blue stripes",
+# the base game's bedding, by its material (the same for a single and a double), and what the page calls each; not its "stripes" and "template"
+# (2299), which are its makers' own layout pictures: slanting lines over the parts of the sheet
+BEDDING = {"blue": "Blue", "gray": "Grey", "offwhite": "Off-white", "yellow": "Yellow", "pink": "Pink", "pinkflowers": "Pink flowers", "bstripes": "Blue stripes",
            "squares": "Squares", "bsquares": "Blue squares", "circles": "Circles", "circlesred": "Red circles", "circlespurple": "Purple circles", "asianblue": "Blue pattern",
            "asianred": "Red pattern", "boys": "Children's", "leopard": "Leopard print"}
 BEDDING_NAME = "beddoublecolonial_bedding_%s"
@@ -74,7 +75,7 @@ def boxes(k, sizes, base, legs):
     footboard's, the boards' thickness and the legs' width."""
     head, foot, thick, leg = sizes
     x0, x1, b0, b1 = k["middle"] - k["half"], k["middle"] + k["half"], k["middle"] - k["base"], k["middle"] + k["base"]
-    post = min(leg, 0.1)
+    post = leg
     tops = _board(x0, x1, HEAD - thick, HEAD, head, post, base, 1)
     end = FOOT
     if foot > NO_FOOT + 1e-9:

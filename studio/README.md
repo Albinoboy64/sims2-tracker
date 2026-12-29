@@ -562,8 +562,10 @@ Create parts) fill the window.
   apart, `put_together` puts it back to the byte (every base game bed, `test_gamebytes`), and `reframed` swaps only its still "frame" group for two of ours,
   boards and base, with that bone's clickable shape. The bedding, its bones, slots and the see-through piece Sims fade under stay byte for byte. The wall shadow
   is stretched to the headboard's height. The checker makes the whole mesh again from the frame it reads and wants the same bytes, then judges the frame by itself:
-  inside its tiles, nothing beside the bedding above the base where Sims get in, something under the mattress, and a headboard. The bedding is one of the
-  game's own 17 materials. If a made name has the number of something of the game's (about one in 300), the next is tried.
+  inside its tiles, nothing beside the bedding above the base where Sims get in, something under the mattress, and a headboard. Its game files hold two bedding
+  pictures more, "stripes" and "template", their makers' layout pictures, never offered (2299). A photo as a finish, on any furniture from sizes, goes in bottom row
+  first, as a made side has its finish's first row at the foot (2303). The bedding is one of the
+  game's own, 16 of them. If a made name has the number of something of the game's (about one in 300), the next is tried.
   The base's points go in right after the boards', never at the end of the mesh: every game bed keeps the pillows' points, the only ones with blend shapes,
   last. In the first sitting they came after those, and as soon as a Sim got in the base and legs were drawn from the wrong memory and flew across
   the lot, while an empty bed looked right. `check_model` and `test_gamebytes` hold both to that order.
