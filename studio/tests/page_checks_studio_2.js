@@ -842,7 +842,7 @@
         cv.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, clientX: r.left + L.pt * 14.5, clientY: r.top + L.pt * 11.5}));
         const now = look(13, 6);
         ok(now[2] > now[0] && String(now) !== String(was), `the tile upstairs they come out on is marked (${was} then ${now})`);
-        q("#lmPut").click(); await until(() => asked.length === 1, "the question");
+        q("#lmPut").click(); await until(() => asked.length === 1, "the question", 60000);   // (a real check of the lot, and the first reads the game's whole catalogue: 8 s, 29 Dec 2026)
         ok(/Walk check: 2 rooms have no door yet, and upstairs has no stairs yet/.test(asked[0].html), asked[0].html);
         const n = q("#lmName"), type = v => { n.value = v; n.dispatchEvent(new Event("input", {bubbles: true})); return q("#lmNameSay").hidden ? "" : q("#lmNameSay").textContent; };
         q("#lmZoomIn").click(); q("#lmZoomIn").click(); q("#lmZoomIn").click(); q("#lmZoomIn").click();

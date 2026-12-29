@@ -69,7 +69,7 @@ localStorage.setItem("s2tp.studioAsk.scene2", JSON.stringify({ask: {guids: ["000
 
 @unittest.skipUnless(test_studio_page.studio and test_studio_page.test_page.EDGE, "the studio folder or Edge isn't here")
 class StudioWindow(test_studio_page.StudioPage):
-    test_studio_page = None
+    test_studio_page = test_studio_page_2 = None   # (test_studio_page runs those)
 
     def _open(self, checks, ask):   # (the window opened at this address, with these checks in it; the results are in self.results)
         body = server.pagefiles.page_bytes(server.HERE)
