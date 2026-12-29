@@ -86,7 +86,7 @@
   // bodyPoints' frames with everyone's number put right after each cut, by how they look over the whole shot (at the cut itself they're only matched
   // by their clothes). Leaves out.doubts: [{k (frame), who, lost}] where it isn't plain: perhaps someone else, or not found from there
   function whoIsWho(out) {
-    const known = new Map(), doubts = [], starts = [0, ...[...out.cuts].filter(c => c > 0 && c < out.length).sort((x, y) => x - y)];
+    const known = new Map(), before = new Set(), doubts = [], starts = [0, ...[...out.cuts].filter(c => c > 0 && c < out.length).sort((x, y) => x - y)];
     let fresh = Math.max(99, ...out.flatMap(ppl => ppl.map(p => p.id))) + 1;
     starts.forEach((a, s) => {
       const b = starts[s + 1] ?? out.length, clicked = new Map();
@@ -102,16 +102,19 @@
       if (s) {
         const {took, left} = settled(new Map([...known].filter(([k]) => !clicked.has(k))), new Map([...here].filter(([t, h]) => !clicked.has(t) && h.looks.length).map(([t, h]) => [t, h.looks.map(x => x[1])])));
         const to = new Map(took.map(([k, t]) => [t, k])), has = new Set(took.map(x => x[0])), free = [...here.keys()].filter(t => !clicked.has(t) && !to.has(t) && here.get(t).at.size >= Math.min(8, (b - a) / 3)), waiting = [...left.keys()];
+        const maybe = new Set(waiting.filter(k => free.some(t => left.get(k).get(t) ?? true)));   // (who could be one of them)
         for (const [k, , plain] of took) if (!plain) doubts.push({k: a, who: k, lost: false});
         for (const k of waiting) {   // (no one plainly them: as their clothes had it, only where there's no choice to make and they aren't more like someone else)
-          const gone = free.length > waiting.length || !free.some(t => left.get(k).get(t) ?? true) || !here.has(k) || to.has(k);
+          const gone = free.length > maybe.size || !maybe.has(k) || !here.has(k) || to.has(k);
           if (free.length) doubts.push({k: a, who: k, lost: gone});
           if (gone && here.has(k) && !to.has(k)) to.set(k, fresh++);
         }
+        for (const k of out.picked) if (before.has(k) && !clicked.has(k) && !has.has(k) && !left.has(k) && free.length) doubts.push({k: a, who: k, lost: !here.has(k)});   // (never looked at, or no one here was: by their clothes alone)
         for (const t of here.keys()) if (!to.has(t) && has.has(t)) to.set(t, fresh++);   // (their number is someone else's now)
         for (let f = a; f < b; f++) for (const p of out[f]) p.id = to.get(p.id) ?? p.id;
         const now = new Map([...here].map(([t, h]) => [to.get(t) ?? t, h])); here.clear(); for (const [t, h] of now) here.set(t, h);
       }
+      for (const t of here.keys()) before.add(t);
       for (const [t, h] of here) if (h.looks.length) {
         if (!known.has(t)) known.set(t, []);
         known.get(t).push([h.looks.map(x => x[1]), [...here].filter(([o]) => o !== t).map(([, o]) => o.looks.filter(([f]) => h.at.has(f)).map(x => x[1])).filter(x => x.length > 1)]);

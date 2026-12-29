@@ -66,13 +66,16 @@ Create parts) fill the window.
     seen beside them, the likest first. Otherwise they aren't in this shot, or, where there's no choice to make, they're whoever is nearest, as before. Both are told to the player ("doubts" in the answer),
     and so is a match with less than 0.06 to spare: Check them for people picked, See the next one otherwise.
     - Counted on eight stretches of six Commons videos with everyone marked by hand, frames on the right person, on someone else, and missed: one person picked, 22,061, 15,178 and 3,879 before, now
-      27,620, 1,700 and 3,265; up to four picked, 21,722, 9,836 and 4,172, now 28,118, 846 and 3,126; nobody picked, 15,773, 5,529 and 1,855, now 16,520, 905 and 2,813. On two stretches
-      nothing was set from: 6,734, 6,966 and 1,840, now 8,883, 1,995 and 1,971; four picked 6,771, 3,988 and 2,113, now 8,883, 1,107 and 1,971; nobody 3,329, 1,394 and 168, now 3,532, 112 and 205.
+      27,620, 1,700 and 3,265; up to four picked, 21,722, 9,836 and 4,172, now 28,118, 794 and 3,126; nobody picked, 15,773, 5,529 and 1,855, now 17,427, 651 and 2,249. On two stretches
+      nothing was set from: 6,734, 6,966 and 1,840, now 8,883, 1,995 and 1,971; four picked 6,771, 3,988 and 2,113, now 8,883, 1,107 and 1,971; nobody 3,329, 1,394 and 168, now 3,865, 112 and 126
+      (though how the people to follow are chosen when nobody is picked was compared on these two as well).
+    - **Whom to follow when nobody is picked:** after a cut, the largest by all the shots they're plainly in, not by their one longest number. Two dancers in a room, a cut to a man on a court and back: he had the second Sim,
+      and one dancer none; now both dancers are followed. Someone not found going on but found coming back from the next shot is there, with no doubt left.
     - The counts hardly move with the bars anywhere from 0.72 to 0.80 (the same person) and 0.78 to 0.86 (a split). Most of what's still wrong is a shot with one other person in it, which is told.
     - **In the window** (`web/scene/looks.js`, 29 Dec 2026): the same two models, run in workers, the same rule and bars. `bodyPoints` still matches people by their clothes as it goes, and `whoIsWho` puts the numbers right
       at the end, a shot at a time: a number that changed hands is split, pieces of one shot that are never there together and look alike (0.87) are made one, then who's who after the cut. Someone clicked keeps their number
       where they were clicked. Only where there's a cut or a second person, so one dancer alone costs nothing. The music video maker keeps its own way.
-    - The same marks, 15 frames a second. Five stretches with cuts: up to four picked, 1,114 right, 683 wrong and 3,340 missed before, now 2,205, 231 and 2,659; nobody picked, 3,523, 775 and 2,624, now
+    - The same marks, 15 frames a second. Five stretches with cuts: up to four picked, 1,114 right, 683 wrong and 3,340 missed before, now 2,205, 174 and 2,716; nobody picked, 3,523, 775 and 2,624, now
       3,943, 246 and 2,430. The two unseen stretches: 279, 174 and 1,521, now 467, 3 and 1,485; 1,462, 427 and 905, now 1,845, 60 and 801. Three stretches without a cut: picked 969, 411 and 2,132, now 1,023, 229 and 2,207;
       nobody picked 2,114, 324 and 1,636, now 2,314, 360 and 1,554, so there it's level (more found, the same share wrong). The window still misses far more people in a crowd than the helper.
     - What it costs: in the helper 0.3 s for each second of video with two people there, up to 1.6 s in a crowd; in the window about 9% more on two dancers.

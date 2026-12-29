@@ -365,6 +365,34 @@ class CaptureHelper(TempCase):
         alone, said = [{1: left}] * 60 + [{3: left}] * 60, []
         out = ex.choose_people(alone, 100, 100, picks[:1], [2], looks=seen(alone, lambda t, f: A if t == 1 else C), doubts=said)[0]
         self.assertEqual((out[60], said), (left, [(0, 60, "check")]))
+        # nobody clicked: not found going on (seen from behind), found coming back from the shot after: no doubt is left (the fix chat's A)
+        F, S, K, O = [1.0, 0.0, 0.0], [0.8, 0.6, 0.0], [0.7, 0.4833, 0.5257], [0.1, 0.1, -1.0]
+        T = [{1: left, 2: right}] * 60 + [{3: [14, 0, 36, 60], 4: [55, 0, 85, 60]}] * 60 + [{5: left, 6: right}] * 60
+        look, said = seen(T, lambda t, f: {1: F, 3: K, 5: S}.get(t, O)), []
+        out = ex.choose_people(T, 100, 100, [[{"t": 1, "x": 0.2, "y": 0.2}]], [2, 4], back=1, looks=look, doubts=said)[0]
+        self.assertEqual((out[90], out[150], said), ([14, 0, 36, 60], left, []))
+        # who's told of doesn't go by the order they were picked in
+        P, Q, near_q, neither = [1.0, 0, 0, 0], [0, 1.0, 0, 0], [0.05, 0.75, 0.6595, 0], [0.05, 0.2, 0, 1.0]
+        T = [{1: left, 2: right}] * 60 + [{3: left, 4: right}] * 60
+        look, sorts = seen(T, lambda t, f: {1: P, 2: Q, 3: neither, 4: near_q}[t]), []
+        for order in (picks, picks[::-1]):
+            said = []
+            ex.choose_people(T, 100, 100, order, [2], looks=look, doubts=said)
+            sorts.append({order[k][0]["x"]: sort for k, _, sort in said})
+        self.assertEqual(sorts[0], sorts[1])
+        # two dancers, a cut to one larger stranger, and back: both dancers are followed, not the stranger (the fix chat's B)
+        with mock.patch.object(sys, "path", [os.path.dirname(self.helper.EXPORT), *sys.path]):
+            import studio_body as bo
+        T = [{1: left, 2: right, 7: [36, 0, 54, 60]}] * 60 + [{3: [30, 0, 60, 60]}] * 60 + [{4: right, 5: left}] * 60
+        look, unsure = seen(T, lambda t, f: {1: A, 5: A, 2: B, 4: B, 3: C, 7: [0.3, 0.0, 0.0, 1.0]}[t]), {}
+
+        def choose(clicks, plainly=False, back=2):
+            unsure[len(clicks)] = []
+            return ex.choose_people(T, 100, 100, [[{"t": f / 30, "x": x / 100, "y": y / 100}] for f, x, y in clicks], [2, 4], back=back, looks=look, doubts=unsure[len(clicks)], plainly=plainly)
+        got = bo.several(T, 2, choose, [60, 120], unsure)
+        self.assertEqual(sorted((g[30], g[150]) for g in got), [(left, left), (right, right)])
+        got = bo.several(T, 1, lambda *a: choose(*a, back=1), [60, 120], unsure)[0]
+        self.assertIn((got[30], got[150]), [(left, left), (right, right)], "for one Sim, a dancer, though the stranger's one number is larger than either of theirs")
         # the page goes by the same rule and bars
         with open(os.path.join(studio.WEB, "scene", "looks.js"), encoding="utf-8") as f:
             js = f.read()

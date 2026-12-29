@@ -65,20 +65,34 @@ def carried_on(boxes, tracks):
     return any(boxes[f] != t.get(own) and any(boxes[f] == b for b in t.values()) for f, t in enumerate(tracks))
 
 
-def several(tracks, most, choose, starts=()):
+def several(tracks, most, choose, starts=(), unsure=None):
     """(None was picked) Up to `most` people, largest first, each followed as if clicked in the middle of their time in the picture, so
     someone lost for a moment and found under a new number stays one person, and into every shot (2204: they were followed only from the shot
-    they're largest in): [their boxes, a frame each]. choose: studio_export's choose_people, given each one's click (its frame and place)."""
-    clicks, out = [], []
-    for i in biggest(tracks)[:4 * most * (1 + len(starts))]:
+    they're largest in): [their boxes, a frame each]. choose: studio_export's choose_people, given each one's click (its frame and place), and whether
+    to go only by where they're plainly them.
+    unsure ({how many were clicked: choose's doubts}, where people are told apart by their looks): after a cut, largest by all the shots they're
+    plainly in, so someone large in one shot doesn't come before someone there in most."""
+    def click(i):
         at = [f for f, t in enumerate(tracks) if i in t]
-        if any(sum(o[f] == tracks[f][i] for f in at) >= 0.3 * len(at) for o in out):   # (someone followed already)
+        b = tracks[at[len(at) // 2]][i]
+        return at, (at[len(at) // 2], (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+    clicks, out, order, ends, alone = [], [], biggest(tracks), [*starts, len(tracks)], {}   # (alone: {a number: {frame: their box}, where they're plainly them})
+    if unsure is not None and starts:
+        order = order[:most * len(ends)]
+        for i in order:
+            got = choose([click(i)[1]], True)[0] or [None] * len(tracks)
+            for a, e in zip([0, *starts], ends):
+                if not any(a == x[1] for x in unsure[1]):
+                    alone.setdefault(i, {}).update({f: b for f in range(a, e) for b in tracks[f].values() if b == got[f]})
+        order.sort(key=lambda i: -sum((b[2] - b[0]) * (b[3] - b[1]) for b in alone.get(i, {}).values()))
+    for i in order[:4 * most * len(ends)]:
+        at, here = click(i)
+        mine = alone.get(i) or {f: tracks[f][i] for f in at}
+        if any(sum(o[f] == b for f, b in mine.items()) >= 0.3 * len(mine) or sum(o[f] == tracks[f][i] for f in at) >= 0.3 * len(at) for o in out):   # (someone followed already)
             continue
-        f = at[len(at) // 2]
-        b = tracks[f][i]
-        got = choose([*clicks, (f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)])
-        if all(got) and (not out or there_enough(got[-1], tracks, starts, f)):
-            clicks.append((f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2))
+        got = choose([*clicks, here])
+        if all(got) and (not out or there_enough(got[-1], tracks, starts, here[0])):
+            clicks.append(here)
             out = got
         if len(out) == most:
             break
@@ -307,7 +321,7 @@ def main():
     L = len(tracks)
     from studio_export import camera_back, choose_people, cut_frames, turned_frames
     starts, most = sharpest(small, cut_frames(job.get("cuts") or [], L), np), int(job.get("most") or 1)   # (the frame each new shot begins on)
-    looks, unsure = {}, {}   # (unsure: {how many were followed: where it wasn't plain who was who})
+    looks, unsure, walks = {}, {}, {}   # (unsure: {how many were followed: where it wasn't plain who was who})
     if job.get("looks") and len({i for t in tracks for i in t}) > 1:
         try:
             import studio_who
@@ -317,14 +331,14 @@ def main():
             looks = {}
             print(f"note people told apart by place only: {e.__class__.__name__}: {e}"[:300], flush=True)
 
-    def clearest(clicks):
+    def clearest(clicks, plainly=False):
         unsure[len(clicks)] = []
-        return choose_people(tracks, W, H, [[{"t": f / 30, "x": x / W, "y": y / H}] for f, x, y in clicks], [c / 30 for c in starts], back=most, looks=looks, doubts=unsure[len(clicks)])
+        return choose_people(tracks, W, H, [[{"t": f / 30, "x": x / W, "y": y / H}] for f, x, y in clicks], [c / 30 for c in starts], back=most, looks=looks, doubts=unsure[len(clicks)], walks=walks, plainly=plainly)
     # (who the player picked, by studio_export's own choice from the tracks; or the clearest few, or one through its cuts (2242) and its numbers (2263))
     if job.get("picks"):
         got = choose_people(tracks, W, H, job["picks"], job.get("cuts") or [], starts=starts, looks=looks, doubts=unsure.setdefault(len(job["picks"]), []))
     else:
-        got = several(tracks, most, clearest, starts)
+        got = several(tracks, most, clearest, starts, unsure if looks else None)
     doubts, ends = [], [*starts, L]
     if job.get("picks") or most > 1 or starts or got and carried_on(got[0], tracks):
         if job.get("picks") and all(b is None for b in got):
@@ -334,8 +348,9 @@ def main():
         xyxy = [torch.tensor(got[k], dtype=torch.float32) for k in who]
         doubts = sorted({(who.index(k), f, sort) for k, f, sort in unsure.get(len(got), []) if k in who}, key=lambda x: (x[1], x[0]))
         if len(who) == 1:   # (one person is there throughout, someone passing in front of them or not, but for a whole shot they weren't found in)
-            gone = {f for _, a, sort in doubts if sort == "lost" for f in range(a, next(e for e in ends if e > a))}
-            there = [[f not in gone for f in range(L)] if gone and len(gone) < L else None]
+            real = [any(t == got[who[0]][f] for t in tracks[f].values()) for f in range(L)]
+            gone = {f for a, e in zip([0, *starts], ends) if not any(real[a:e]) for f in range(a, e)}
+            there = [[f not in gone for f in range(L)] if gone else None]
         who = who if job.get("picks") else [None] * len(who)
     else:   # (one person, the largest, as GVHMR chooses)
         who, there, xyxy = [None], [None], []

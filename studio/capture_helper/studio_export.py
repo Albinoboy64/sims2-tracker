@@ -114,12 +114,14 @@ def choose_boxes(tracks, W, H, picks, cuts, fps=30.0):
     return choose_people(tracks, W, H, [picks], cuts, fps)[0]
 
 
-def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None, looks=None, doubts=None):
+def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None, looks=None, doubts=None, walks=None, plainly=False):
     """[a box a frame, or None for a click on no one, ...]: each of `people` (their own clicks) followed through the shots. In a shot where someone
     wasn't clicked, they're whoever is nearest to where they were, but never someone another of them is (2205: two Sims copied one person). back
     (2204; how many Sims there are): nobody clicked, so also into the shots before, and only ever a shot's that many largest. starts: the frame each new shot begins on, where the pictures have said.
     looks (29 Dec; studio_who.py): how everyone looks, so who's who goes by that first, and a person who isn't in a shot isn't taken for someone else who is. doubts:
-    a list given (which person, the frame, "check": may be someone else, or "lost": not found from there), so the player can be told."""
+    a list given (which person, the frame, "check": may be someone else, or "lost": not found from there), so the player can be told. walks: a dict kept from one call to the next with the
+    same tracks and looks, so what's been worked out isn't again. plainly: how someone looks isn't
+    learnt from a shot they were only guessed in."""
     L = len(tracks)
     if not L:
         return [None] * len(people)
@@ -132,12 +134,14 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None, loo
     shot_of_t = lambda t: sum(1 for c in times if c <= t)   # noqa: E731
     first_of = [sum(1 for c in times if min(starts, key=lambda x: abs(x - c * fps)) <= a) for a, _ in shots]
     outs = [[None] * L for _ in people]
-    known, at_frame, sw = [[] for _ in people], {}, None   # (each person's looks, a pair a shot: theirs, and those of each one seen beside them)
+    known, at_frame, sw = [[] for _ in people], {}, None   # (the middle of each person's looks, a pair a shot: theirs, and that of each one seen beside them)
     if looks:
         import studio_who as sw
         at_frame = {(t, x[0]): x for t, v in looks.items() for x in v}
     seen_as = lambda got: [at_frame[t, f] for f, (t, _) in got.items() if (t, f) in at_frame]   # noqa: E731
     used = [{} for _ in shots]   # (in each shot, {a track's number: whose it is})
+    walks = {} if walks is None else walks
+    told = {}   # ({(person, the frame a shot begins on): "check" or "lost"}: the last word on them there, as the way back may find someone the way on didn't)
 
     def under(f, x, y):
         best, bd = None, 1e9
@@ -168,10 +172,12 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None, loo
         """{frame: (number, box)}: this number from f0 on, and the new ones that carry on from it: once it's been gone five frames, one that
         began near where it was last seen, after it, is them found again, unless their own number is back within a second (2262: a passer-by was
         taken for them). free: whether a number is no one else's. With looks, only someone who looks like them, and then the likest."""
-        got, last, began = {}, None, {}
+        got, last, began, gap = {}, None, {}, (None, [], {})   # (gap: the last frame they were seen in, their looks till then, and how like them each number since is)
         for f in range(f0, f1):
             if last is not None and f - last >= 5 and tid not in tracks[f] and not any(tid in tracks[g] for g in range(f, min(f1, last + 32))):
                 at, near = got[last][1], []
+                if looks and gap[0] != last:
+                    gap = last, sw.middle(seen_as(got)), {}
                 for t in tracks[f]:
                     if (t not in tracks[last] or looks and sw.shared(tracks[last][t], at) > 0.5) and free(t):   # (or a second number on them for a moment)
                         g = began.setdefault(t, f)
@@ -179,7 +185,11 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None, loo
                             g -= 1
                         began[t] = g
                         d = abs(centre(tracks[g][t])[0] - centre(at)[0])
-                        like = sw.alike(seen_as(got), [x for x in looks.get(t, ()) if g <= x[0] < f1][:8]) if looks else None
+                        if looks and (t, g) not in gap[2]:
+                            if (t, g, f1) not in walks:
+                                walks[t, g, f1] = sw.middle([x for x in looks.get(t, ()) if g <= x[0] < f1][:8])
+                            gap[2][t, g] = sw.near(gap[1], walks[t, g, f1])
+                        like = gap[2][t, g] if looks else None
                         if like is None and d < 0.6 * max(1.0, at[2] - at[0]) or like is not None and (
                                 like >= sw.SAME and d < 0.6 * max(1.0, at[2] - at[0]) or like >= sw.SAME + sw.FAR and d < 2 * max(1.0, at[2] - at[0])):
                             near.append((-like if like is not None else -sw.SAME if looks else 0, d, t, g))
@@ -198,10 +208,10 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None, loo
         for f0, f1, tid in plan:
             went = walk(tid, f0, f1, lambda t: mine.get(t, k) == k)
             theirs = seen_as(went)
-            if theirs:
+            if theirs and not (plainly and (k, a) in told):
                 own = {t for t, _ in went.values()}
                 beside = [[x for x in looks.get(t, ()) if x[0] in went] for t in {t for f in went for t in tracks[f]} - own]
-                known[k].append((theirs, [v for v in beside if len(v) > 1]))
+                known[k].append((sw.middle(theirs), [sw.middle(v) for v in beside if len(v) > 1]))
             for f, (t, box) in went.items():
                 mine[t] = k
                 out[f] = box
@@ -219,8 +229,12 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None, loo
         a, b = shots[s]
         size, there, after, face = {}, {}, {}, {}
         for t in {t: 1 for f in range(a, b) for t in tracks[f] if t not in used[s]}:
-            got = walk(t, a, b, lambda x: x not in used[s])
-            there[t], after[t], face[t] = len(got), {x for x, _ in got.values()} - {t}, seen_as(got)
+            key = t, a, frozenset(used[s])
+            if key not in walks:
+                got = walk(t, a, b, lambda x: x not in used[s])
+                walks[key] = got, sw.middle(seen_as(got)) if looks else None
+            got, face[t] = walks[key]
+            there[t], after[t] = len(got), {x for x, _ in got.values()} - {t}
             size[t] = sum((x[2] - x[0]) * (x[3] - x[1]) for _, x in got.values())
         them = {t for t in there if there[t] >= min(15, (b - a) / 3)} or set(there)
         if back:
@@ -230,18 +244,21 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None, loo
                     them.add(t)
             them |= {t for t in some if size[t] >= 0.6 * min(size[x] for x in them)} if them else set()
         if looks:
-            took, left = sw.settled({k: known[k] for k in whose}, {t: face[t] for t in them if face[t]})
+            took, left = sw.settled({k: known[k] for k in whose}, {t: face[t] for t in them if face[t] is not None})
             for k, tid, plain in took:
                 if tid not in used[s]:
                     used[s][tid] = k
                     del whose[k]
+                    if plain:
+                        told.pop((k, a), None)
+                    else:
+                        told[k, a] = "check"
                     follow(s, k, [(a, b, tid)])
-                    if not plain:
-                        said.append((k, a, "check"))
             free = [t for t in them if t not in used[s]]
+            maybe = {k for k in whose if k not in left or any(left[k].get(t, True) for t in free)}   # (who could be one of them)
             for k in [k for k in whose if free]:   # (no one plainly them: whoever is nearest, as without looks, only where there's no choice to make and they aren't more like someone else)
-                gone = k in left and (len(free) > len(whose) or not any(left[k].get(t, True) for t in free))
-                said.append((k, a, "lost" if gone else "check"))
+                gone = k in left and (len(free) > len(maybe) or k not in maybe)
+                told[k, a] = "lost" if gone else "check"
                 if gone:
                     del whose[k]
         begin = next((f for f in range(a, b) if them & tracks[f].keys()), b)
@@ -257,7 +274,7 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None, loo
                 follow(s, k, [(a, b, tid)])
             if not whose:
                 return
-    said = [] if doubts is None else doubts
+        told.update({(k, a): "lost" for k in whose if (k, a) in told})   # (no one was left for them after all)
     plans = [[clicked(s, picks) for picks in people] for s in range(len(shots))]
     for s, theirs in enumerate(plans):
         for k, plan in enumerate(theirs):
@@ -285,6 +302,8 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None, loo
             if out[f] is None:
                 filled[f] = out[min(have, key=lambda g: abs(g - f))]
         outs[k] = filled
+    if doubts is not None:
+        doubts += [(k, a, sort) for (k, a), sort in sorted(told.items(), key=lambda x: (x[0][1], x[0][0]))]
     return outs
 
 

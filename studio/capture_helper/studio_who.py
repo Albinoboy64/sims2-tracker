@@ -22,12 +22,22 @@ def _dot(x, y):
     return float(x.dot(y)) if hasattr(x, "dot") else sum(a * b for a, b in zip(x, y))
 
 
-def alike(a, b):
-    """How alike two people look, 1 the same: the middle of each one's looks against the other's. None where either was never looked at."""
-    if not a or not b:
+def middle(looks):
+    """The middle of someone's looks, made 1 long; None where they were never looked at."""
+    if not looks:
         return None
-    x, y = (sum(v for _, v in s) if hasattr(s[0][1], "dot") else [sum(c) for c in zip(*(v for _, v in s))] for s in (a, b))
-    return _dot(x, y) / max(1e-9, (_dot(x, x) * _dot(y, y)) ** 0.5)
+    x = sum(v for _, v in looks) if hasattr(looks[0][1], "dot") else [sum(c) for c in zip(*(v for _, v in looks))]
+    n = max(1e-9, _dot(x, x) ** 0.5)
+    return x / n if hasattr(x, "dot") else [c / n for c in x]
+
+
+def near(x, y):
+    """How alike two people look, 1 the same, by the middle of each one's looks. None where either was never looked at."""
+    return None if x is None or y is None else _dot(x, y)
+
+
+def alike(a, b):
+    return near(middle(a), middle(b))
 
 
 def parted(tracks, looks, reach=5):
@@ -55,9 +65,9 @@ def shared(x, y):
 
 
 def settled(known, faces):
-    """Who is who after a cut. known: {person: [(their looks, [the looks of each one seen beside them]) a shot]}; faces: {number: looks} of those there now.
+    """Who is who after a cut. known: {person: [(their looks' middle, [that of each one seen beside them]) a shot]}; faces: {number: that} of those there now.
     ([(person, number, whether it's plain)], the ones to be taken, {person: {number: more like them than anyone beside them}} for those who had looks to go by)."""
-    best = lambda t, those: max((v for x in those if (v := alike(x, faces[t])) is not None), default=0)   # noqa: E731
+    best = lambda t, those: max((v for x in those if (v := near(x, faces[t])) is not None), default=0)   # noqa: E731
     like = {}
     for k, shots in known.items():
         for t in faces:
