@@ -139,7 +139,8 @@ def _photo_hair_made(h, sc, body, doing):
             one = world.for_one_check()
             one.add_copied(copied)
             return cc_check.check(dbpf_write.package_bytes(res), one).ok
-        res = madehair.build(_hair_source(planner, install), planner._hair_db(), read, sex, title, body["job"], fits)
+        res = madehair.build(_hair_source(planner, install), planner._hair_db(), read, sex, title, body["job"], fits,
+                             lambda t, g, i, i2: bool(world.clash(t, i)) and world.has(t, g, i, i2) in (None, "game"))   # (not this very hair, already in Downloads: Put says so)
     except (madehair.HairError, hairkit.KitError) as e:
         return {"error": "Couldn't %s: %s." % (doing, e)}
     except (OSError, ValueError, KeyError) as e:

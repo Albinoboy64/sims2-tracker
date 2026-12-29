@@ -1,27 +1,28 @@
 """Pictures of strands for one strip: shade (about -2 to 2) and how solid (0 to 1). Across is x, the root is at the top. Everything is drawn."""
 import numpy as np, cv2
-UP = 3
+UP = 2
 def _done(sh, al, w, h): return cv2.resize(sh, (w, h), interpolation=cv2.INTER_AREA), cv2.resize(al, (w, h), interpolation=cv2.INTER_AREA).clip(0, 1)
 def _line(sh, al, x, y, shade, wide, a=1.):   # one strand, its shade along its length
     p = np.c_[x, y]; q = np.round(p*16).astype(np.int32)
     if np.isscalar(shade): cv2.polylines(sh, [q], False, float(shade), wide, cv2.LINE_AA, 4); cv2.polylines(al, [q], False, float(a), wide, cv2.LINE_AA, 4); return
     for k in range(len(q)-1): cv2.line(sh, tuple(map(int, q[k])), tuple(map(int, q[k+1])), float(shade[k]), wide, cv2.LINE_AA, 4); cv2.line(al, tuple(map(int, q[k])), tuple(map(int, q[k+1])), float(a), wide, cv2.LINE_AA, 4)
-def straight(w, h, wcm, lcm, rng, wave=0., pitch=4., n=70, tip=.35, root=.1):
-    W, H = w*UP, h*UP; sh = np.zeros((H, W), np.float32); al = np.zeros((H, W), np.float32); ph = rng.uniform(0, 6.28); clump = rng.uniform(.2, .8, 4); base = rng.normal(0, .25)
-    for j in range(n):
-        s0 = np.clip(rng.normal(.5, .21), .04, .96); c = clump[np.argmin(np.abs(clump - s0))]; t0 = max(0, rng.uniform(-root, root)); t1 = 1 - abs(rng.normal(0, tip))*(.5 + abs(s0-.5)*1.6); t1 = max(t0 + .35, min(1, t1)); t = np.linspace(t0, t1, 26); s = s0 + (c - s0)*.55*t**2.5 + rng.normal(0, .02)*t; s = s + wave/wcm*np.sin(2*np.pi*t*lcm/pitch + ph + rng.normal(0, .35))*np.clip(t*3, 0, 1); _line(sh, al, s*W, t*H, base + rng.normal(0, .75) + .25*np.sin(j), 2 if t1 < .8 else 3)
-    return _done(sh, al, w, h)
-def ringlet(w, h, wcm, lcm, rng, pitch=1.9, n=2):
-    W, H = w*UP, h*UP; sh = np.full((H, W), -1.7, np.float32); al = np.zeros((H, W), np.float32); seg = []
-    for b in range(n):   # each a lock of hair wound round its own line, wide enough nearly to close
-        x0 = (b + .5)/n + rng.normal(0, .04); ph = rng.uniform(0, 6.28); R0 = .47/n*rng.uniform(.75, 1.0); pt = pitch*rng.uniform(.85, 1.2); end = rng.uniform(.84, 1); dr = rng.normal(0, .05); hand = rng.choice([-1, 1]); m = 26; swell = rng.uniform(0, 6.28); base = rng.normal(0, .25)
-        for j in range(m):
-            o = (j/(m-1) - .5)*3.3 + rng.normal(0, .16); t = np.linspace(0, end - .04*rng.random(), int(lcm*8)); wob = np.cumsum(rng.normal(0, .035, len(t))); a = 2*np.pi*t*lcm/pt + ph; R = R0*np.clip(.5 + t*3, 0, 1)*(1 - .4*t**4)*(1 + rng.normal(0, .07) + .16*np.sin(t*lcm*1.1 + swell)); x = x0 + dr*np.sin(t*4) + hand*R*np.sin(a + wob); y = t + (o/(2*np.pi))*pt/lcm*.98 + .06*pt/lcm*np.cos(a); d = np.cos(a); s = base + .95*d - .35 + rng.normal(0, .4) - .5*(abs(o)/2)**3; k = np.arange(len(t)-1); seg.append(np.c_[d[k], x[k]*W, y[k]*H, x[k+1]*W, y[k+1]*H, s[k]])
-    seg = np.concatenate(seg); seg = seg[np.argsort(np.round(seg[:, 0]*3), kind="stable")]
-    for d, x1, y1, x2, y2, s in seg:
-        if y1 < 0 and y2 < 0: continue
-        p, q = (int(x1*16), int(y1*16)), (int(x2*16), int(y2*16)); cv2.line(sh, p, q, float(s), 2, cv2.LINE_AA, 4); cv2.line(al, p, q, 1., 3, cv2.LINE_AA, 4)
-    return _done(sh, al, w, h)
+def _step(x): x = np.clip(x, 0, 1); return x*x*(3 - 2*x)
+def locks(w, h, wcm, lcm, rng, wide=.27, wave=0., pitch=4., tip=.22, fan=.5, own=.0, lit=.0, root=.06):
+    """Painted locks, as the game's artists draw them: each one broad, light down its middle and dark at its sides, coming to a point. wide: centimetres
+    across one; wave and pitch: how far it swings and how often (cm); own: how much each swings in its own time; lit: how much lighter it is where it swings out."""
+    W, H = w*UP, h*UP; X = (np.arange(W) + .5)[None]/W*wcm; t = ((np.arange(H) + .5)/H)[:, None]
+    sh, al = np.full((H, W), -1.6, np.float32), np.zeros((H, W), np.float32); n = max(5, int(round(wcm/wide*2.1))); ph = rng.uniform(0, 6.28)
+    place = np.linspace(.09, .91, n)[rng.permutation(n)]; meet = np.sort(rng.uniform(.15, .85, 3))
+    for k, s0 in enumerate(place):   # (the first ones lie underneath, and are darker)
+        up = k/(n - 1); half = wide/2*rng.uniform(1.0, 1.9); c = meet[np.argmin(np.abs(meet - s0))]
+        t0 = 0 if k < n*.6 else rng.uniform(0, root*2); t1 = max(t0 + .45, 1 - abs(rng.normal(0, tip)) - .35*abs(s0 - .5)**1.5*rng.uniform(.4, 1.6))
+        a = 2*np.pi*t*lcm/(pitch*(1 + own*rng.normal(0, .18))) + ph + own*rng.uniform(-3, 3) + rng.normal(0, .25); grow = _step(t*3)
+        x = (s0 + (c - s0)*fan*t**2)*wcm + wave*(1 + own*rng.normal(0, .25))*np.sin(a)*grow + .05*np.sin(t*rng.uniform(3, 8) + rng.uniform(0, 6.28))
+        hw = half*np.clip((t1 - t)/(.30*rng.uniform(.7, 1.3)), 0, 1)**.75*np.clip(.55 + (t - t0)*6, 0, 1)*(t >= t0); d = (X - x)/np.maximum(hw, 1e-3)
+        m = np.clip((1 - np.abs(d))*hw/(.7*wcm/W) , 0, 1)*(hw > 1e-3); f = rng.uniform(2.2, 3.6)
+        s = -.75 + 1.0*up + rng.normal(0, .22) + .85*(1 - np.abs(d + .15)**2.2*1.7) + .20*np.sin(d*f + rng.uniform(0, 6.28)) + lit*np.cos(a - .5)*grow - .25*_step((t - .75)*4)
+        sh = sh*(1 - m) + s*m; al = np.maximum(al, m)
+    return _done(sh.astype(np.float32), al.astype(np.float32), w, h)
 def frizz(w, h, wcm, lcm, rng, r=.22, dens=46.):   # small loose coils, thick in the middle, thin at the edges
     W, H = w*UP, h*UP; sh = np.zeros((H, W), np.float32); al = np.zeros((H, W), np.float32); sx, sy = W/wcm, H/lcm
     for j in range(int(dens*wcm*lcm)):

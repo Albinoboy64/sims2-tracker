@@ -101,7 +101,7 @@ def view(parts, head, size=300):
     low = min(float(p["V"][:, 2].min()) for p in parts)
     high = max(float(p["V"][:, 2].max()) for p in parts)
     k = size/max(.36, high - min(low, 1.60) + .04)
-    look = [hm.draw([face] + parts, np.array([y, .10, 0, k, size/2, size/2 + k*((high + min(low, 1.60))/2 - hm.MIDDLE[2])]), size, layers=6, ss=2)[0] for y in (0, .7, 1.57, 3.14)]
+    look = [hm.draw([face] + parts, np.array([y, .10, 0, k, size/2, size/2 + k*((high + min(low, 1.60))/2 - hm.MIDDLE[2])]), size, layers=10, ss=2)[0] for y in (0, .7, 1.57, 3.14)]
     return np.vstack([np.hstack(look[:2]), np.hstack(look[2:])])
 
 

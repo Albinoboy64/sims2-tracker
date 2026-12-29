@@ -26,8 +26,16 @@ Create parts) fill the window.
      change sign; its outside is found from the box's edge, with a place that has skin above it and on all four sides taken as inside; and a smooth surface round that is moved
      onto the model's own. Before this, one head's face couldn't be found at all.
   4. `madehair.build` makes the package: at each age a copy of one of the game's own styles (CRES, GMND, SHPE and the Create-a-Sim entry renamed as `hairstyles.copies`
-     does), with the made meshes, groups and pictures; one family for all ages, elders in grey, and the far mesh without its loose strands. It's checked by the made
+     does), with the made meshes, groups and pictures; one family for all ages, elders in grey, and the far mesh without its loose strands. A name with the number of
+     something of the game's steps to the next (`free_name`: one hair in sixteen was refused for it, and another lost an age). It's checked by the made
      hairstyles' own rules, unchanged, and `tests/test_gamebytes.py` builds one from the real game's files. An age the game has nothing to copy for is left out.
+  - **The game's style** (measured on more than 80 of the game's hairstyles; none of its pictures are copied): broad painted locks 2 to 3 mm across, light down the middle, warm in the
+    shade, a lit band over the crown and a pointed, ragged hem (`hair_strands.locks`, `Finish.painted`). About 2,800 to 3,300 triangles; the game's have 140 to 2,500.
+  - **No loose hair:** strips are tucked into the hair, `hair_mend.joined` clears what isn't joined to the rest in each picture, and `hair_mend.swept` looks at the finished hair from
+    round about, level and from above, and clears what stands apart. On sixteen heads the worst view of any showed under 0.2 square cm loose; the game's own styles show 0 to 0.9.
+  - **What the photo doesn't show:** hair cut off by the photo's edge is carried on below it (`reach`); a lost side or back is filled in from the rest, to one even hem, with no hole
+    or ledge (`curtain`); an afro is made round, both sides nearly alike (`ball`). The photo's own hairline, fringe and locks are kept where it shows them (`hair_fit`).
+  - `tests/hair_checks.py` holds the last two to made-up shapes, run in the hair maker's own Python (`S2T_HAIR_MAKER`; skipped without it).
   A shape is kept with its hair, so Make it again with another kind takes about a minute without the card. Put it back goes by `made/photohair/<sha>.json` (the styles copied
   from). The download's files are listed in `hair_kit.json` (`tools/hair_kit.py`; made with `tools/hair_model_export.py`), each kept only if its size and SHA-256 match.
 - **Do this with that** (E8; 28 Dec 2026, for the release after 8.91). The right-click menu's **Do**: 16 things to do with furniture or a thing in both hands and 8 to do standing with something held.

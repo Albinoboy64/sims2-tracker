@@ -16,25 +16,25 @@ import hair_strands as hs
 
 # strips: how many, how wide and long (m), how far one hangs past the skin's edge. thick: the crown's usual height and the most it can be (m)
 KINDS = {
-    "straight": dict(n=88, w=.026, long=.15, over=.018, thick=(.011, .022), pitch=6),
-    "wavy": dict(n=88, w=.028, long=.14, over=.018, thick=(.014, .028)),
-    "curly": dict(n=104, w=.026, long=.12, over=.02, thick=(.018, .035)),
-    "tight": dict(n=124, w=.021, long=.12, over=.022, thick=(.018, .026)),
+    "straight": dict(n=88, w=.026, long=.15, over=.011, thick=(.011, .022), pitch=6),
+    "wavy": dict(n=88, w=.028, long=.14, over=.011, thick=(.014, .028)),
+    "curly": dict(n=104, w=.026, long=.12, over=.012, thick=(.018, .035)),
+    "tight": dict(n=124, w=.021, long=.12, over=.012, thick=(.018, .026)),
     "afro": dict(n=130, w=.036, long=.045, over=.0, thick=(.04, .09)),
     "braids": dict(n=100, w=.019, long=.17, over=.012, thick=(.012, .02)),
 }
 SHORT = dict(n=110, w=.021, long=.042, over=.004)
 COILED = ("tight", "curly", "braids")
-DARK = {"braids": .72, "tight": .66, "curly": .72, "afro": .9}      # (how much darker the skin under the strips is)
+DARK = {"braids": .82, "tight": .80, "curly": .84, "afro": .9}      # (how much darker the skin under the strips is)
 INSIDE = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1/3]*3, [.7, .15, .15], [.15, .7, .15], [.15, .15, .7]])
 
 
-def clear(v, f, head, want=.0012):
-    """Every triangle moved out until no point tried on it is in the head."""
+def clear(v, f, head, want=.0012, crown=0.):
+    """Every triangle moved out until no point tried on it is in the head. crown: how much further out over the forehead, where the head's own mesh has its rim."""
     v = v.copy()
     for _ in range(14):
         p = np.einsum("bk,tkc->tbc", INSIDE, v[f])
-        w = np.clip(want - hm.at(head["field"], p.reshape(-1, 3)).reshape(len(f), -1), 0, .012)
+        w = np.clip(want + crown*np.clip((p[..., 2] - 1.80)/.01, 0, 1) - hm.at(head["field"], p.reshape(-1, 3)).reshape(len(f), -1), 0, .012)
         if w.max() < 1e-5:
             break
         g = hm.slope(head["slope"], p.reshape(-1, 3)).reshape(p.shape)
@@ -47,7 +47,7 @@ def clear(v, f, head, want=.0012):
     return v
 
 
-def mesh(solid, triangles, head, soft=1.1):
+def mesh(solid, triangles, head, soft=1.1, crown=0.):
     """The outside of a solid, at the game's detail: (points, triangles, normals)."""
     field, slope = head["field"], head["slope"]
     while True:
@@ -67,7 +67,7 @@ def mesh(solid, triangles, head, soft=1.1):
         if len(f2) < triangles*1.15 or soft > 4:
             break
         soft *= 1.5
-    v2, f2 = clear(v2.astype(np.float64), f2, head), f2.astype(np.int64)
+    v2, f2 = clear(v2.astype(np.float64), f2, head, crown=crown), f2.astype(np.int64)
     n = hm.normals(v2, f2)
     if (n*(v2 - v2.mean(0))).sum() < 0:
         f2, n = f2[:, ::-1], -n
@@ -157,10 +157,14 @@ class Finish:
         r = np.random.default_rng(3)
         self.noise = nd.gaussian_filter(r.standard_normal((72, 72, 72)), .7, mode="wrap")
         self.noise /= self.noise.std()
-        body, self.filled, self.dropped = hair_mend.curtain(fit["body"], head["field"], head["grid"], hm.STEP, hm.LOW, look["low"])
+        body, self.filled, self.dropped = hair_mend.curtain(fit["body"], head["field"], head["grid"], hm.STEP, hm.LOW, look["low"], {"afro": .24, "curly": .14, "tight": .14}.get(self.kind, .108))
         # (what was filled in is hair too, and drawn as such; what was dropped isn't)
         new, gone = [nd.gaussian_filter(q.astype(np.float32), 1.2) for q in (body & ~fit["body"], fit["body"] & ~body)]
-        fit = dict(fit, hairy=np.where(gone > .3, 0, np.maximum(fit["hairy"].astype(np.float32), np.clip(new*2, 0, 1))))
+        hairy = np.where(gone > .3, 0, np.maximum(fit["hairy"].astype(np.float32), np.clip(new*2, 0, 1)))
+        if self.filled:                                                        # (hair that hangs is hair right up to where the rest was trimmed off it)
+            hangs = nd.binary_dilation(body, iterations=3) & (head["grid"][..., 2] < 1.72) & (head["field"] > .004)
+            hairy = np.maximum(hairy, nd.gaussian_filter(hangs.astype(np.float32), .8))
+        fit = dict(fit, hairy=hairy)
         self.shape(body, fit)
         self.plan(look.get("share") or [1, 0, 0, 0, 0, 0])
 
@@ -174,7 +178,10 @@ class Finish:
         q = sum(k*hm.picture_at(self.smooth, *hm.project(p*m, self.cam)[:, :2].T) for k, m in ((.7, np.array([1, 1, 1])), (.3, np.array([-1, 1, 1]))))
         keep = .35 if np.hypot(*self.seen[1:]) < 40 else .6
         light = .6 if self.seen[0] < 50 else .3
-        return np.c_[self.seen[0] + np.clip((q[:, 0] - self.seen[0])*light, -12, 12), self.own[1:] + np.clip((q[:, 1:] - self.seen[1:])*keep, -5, 5)]
+        # lit over the crown and darker towards the ends, as the game's artists paint it
+        z = p[:, 2] - self.head["top"]
+        paint = np.clip(self.seen[0]/55, .25, 1)*(5*np.exp(-((z + .05)/.032)**2) - 4*np.clip((-.14 - z)/.16, 0, 1))
+        return np.c_[self.seen[0] + np.clip((q[:, 0] - self.seen[0])*light, -9, 9) + paint, self.own[1:] + np.clip((q[:, 1:] - self.seen[1:])*keep, -5, 5)]
 
     def shape(self, body, fit):
         """The solid as it's to be covered: no bare scalp, the crown as high as the photo shows it."""
@@ -182,6 +189,11 @@ class Finish:
         grid, field, gap, top = head["grid"], head["field"], head["gap"], head["top"]
         x, y, z = grid[..., 0], grid[..., 1], grid[..., 2]
         hairy = np.maximum(fit["hairy"].astype(np.float32), np.clip((top - .030 - z)/-.012, 0, 1)*np.clip((.052 - y)/.012, 0, 1))
+        if kind in ("afro", "tight") or fit["low"] > 1.665:                    # (a thin tongue down the cheek is where the edge was misread, not a lock)
+            on = hairy > .5
+            wide = nd.binary_dilation(nd.binary_opening(np.pad(on, 8, mode="edge"), nd.generate_binary_structure(3, 1), iterations=4), iterations=2)[8:-8, 8:-8, 8:-8]
+            thin = on & ~wide & (y > (-.03 if kind in ("afro", "tight") else .035)) & (z < 1.72) & (field < .02)
+            hairy = np.where(nd.gaussian_filter(thin.astype(np.float32), .8) > .3, np.minimum(hairy, .2), hairy)
         close = nd.binary_closing(np.pad(hairy > .5, 8), iterations=6)[8:-8, 8:-8, 8:-8] & (z > 1.745) & (y < .072)
         if fit["ears"]:
             v = head["V"]
@@ -239,13 +251,20 @@ class Finish:
         wave = .02 + .55*share[1] + .3*share[2]                                 # (how wavy: as sure as the reading is)
         self.short = kind in ("straight", "wavy", "curly") and not self.long
         k = dict(SHORT if self.short else KINDS[kind])
+        locks = {                                                               # (how broad a lock is, how it swings and what of it is lit)
+            "straight": dict(wave=wave*.5, pitch=6), "wavy": dict(wide=.30, wave=.26, pitch=4.2, own=.25, lit=.55),
+            "curly": dict(wide=.36, wave=.42, pitch=2.7, own=.6, lit=.75, tip=.12), "tight": dict(wide=.27, wave=.24, pitch=1.5, own=.8, lit=.7, tip=.12)}
         if self.short:
-            self.strands = (lambda *a: hs.ringlet(*a, 1.5, 1)) if kind == "curly" else (lambda *a: hs.straight(*a, wave*.6, 3.6, 64, .3, .12))
+            locks = dict(locks, straight=dict(wide=.24, wave=wave*.3, pitch=3.6), wavy=dict(wide=.26, wave=.12, pitch=3.0, own=.4, lit=.35), curly=dict(locks["curly"], wide=.30, wave=.30, pitch=1.9))
+        q = dict(dict(wide=.27, wave=0, pitch=4, own=0, lit=0), **locks.get(kind, {}))
+        if kind == "braids":
+            q.update(wide=.55)
+        # (the same locks, in metres, for the skin under the strips)
+        self.lock = dict(q, wide=q["wide"]*.021, wave=q["wave"]*.01, pitch=q["pitch"]*.01, long=.035 if self.short or self.up else {"curly": .06, "tight": .05}.get(kind, .11))
+        if kind in locks:
+            self.strands = lambda *a: hs.locks(*a, **locks[kind])
         else:
-            self.strands = {
-                "straight": lambda *a: hs.straight(*a, wave, 6), "wavy": lambda *a: hs.straight(*a, .26, 4.6),
-                "curly": lambda *a: hs.ringlet(*a, 2.1, 1), "tight": lambda *a: hs.ringlet(*a, 1.5, 1),
-                "afro": lambda *a: hs.frizz(*a, .2, 34), "braids": lambda *a: hs.braid(*a, 2)}[kind]
+            self.strands = {"afro": lambda *a: hs.frizz(*a, .2, 34), "braids": lambda *a: hs.braid(*a, 2)}[kind]
         if self.up:
             k.update(long=min(k["long"], .06), n=110, over=.003)
         self.k = k
@@ -285,7 +304,7 @@ class Finish:
         skin, f, _ = mesh(self.body, 9000, self.head)
         area = np.linalg.norm(np.cross(skin[f[:, 1]] - skin[f[:, 0]], skin[f[:, 2]] - skin[f[:, 0]]), axis=1)
         mid = skin[f].mean(1)
-        area = area*(hm.at(self.out, mid) > -.02)
+        area = area*(hm.at(self.out, mid) > -.02)*~((hm.slope(self.out_slope, mid)[:, 2] < -.45) & (mid[:, 2] < 1.74))   # (none from under the hem)
         p = mid[rng.choice(len(mid), 6000, p=area/area.sum())]
         got = [int(rng.integers(len(p)))]
         d = np.linalg.norm(p - p[got[0]], axis=1)
@@ -294,10 +313,10 @@ class Finish:
             got.append(j)
             d = np.minimum(d, np.linalg.norm(p - p[j], axis=1))
         q, n = p[got], len(got)
-        seg = 5 if k["long"] > .08 else 3
+        seg = 4 if k["long"] > .08 else 3
         step, own, tip = k["long"]/(seg*2), rng.uniform(.8, 1.2, n), rng.uniform(.3, .85, n)
         flat = self.up or self.short
-        rise, apart, lay = (.0015, .0007, None) if flat else (.003, .0012, None)
+        rise, apart = (.0018, .0006) if flat else (.0026, .0009)              # (close to the skin: any higher and they show as loose from the side)
         lay = rng.permutation(n) % 3
 
         def trace(q, sign, steps, a, b, over):
@@ -323,7 +342,7 @@ class Finish:
             return out
         q = self.settle(q, lay*apart)
         before = int(round(seg*2*.45))
-        back, fore = trace(q, -1, before, .001, -.003, 1), trace(q, 1, seg*2 - before, .001, rise, k["over"])
+        back, fore = trace(q, -1, before, .0014, -.0025, 1), trace(q, 1, seg*2 - before, .0014, rise, k["over"])
         path = np.stack(back[::-1] + [q] + fore, 1)
         path = path + (lay[:, None, None]*apart)*self.outward(path)
         path = hair_mend.even(nd.gaussian_filter1d(path, 1.0, axis=1, mode="nearest"), path.shape[1]//2 + 1)
@@ -358,9 +377,13 @@ class Finish:
         b /= np.linalg.norm(b, axis=2, keepdims=True) + 1e-9
         w_ = k["w"]*rng.uniform(.85, 1.15, n)[:, None, None]*np.interp(np.linspace(0, 1, m), [0, .25, .8, 1], [.8, 1, 1, .85])[None, :, None]/2
         tw = rng.normal(0, .12, n)[:, None, None]
-        v = np.stack([path - b*w_ + nn*w_*tw, path + b*w_ - nn*w_*tw], 2).reshape(-1, 3)
-        ix = np.arange(n*m*2).reshape(n, m, 2)
-        f = np.concatenate([np.stack(q, -1).reshape(-1, 3) for q in ((ix[:, :-1, 0], ix[:, 1:, 0], ix[:, :-1, 1]), (ix[:, :-1, 1], ix[:, 1:, 0], ix[:, 1:, 1]))])
+        v = np.stack([path - b*w_ + nn*w_*tw, path, path + b*w_ - nn*w_*tw], 2).reshape(-1, 3)
+        ix = np.arange(n*m*3).reshape(n, m, 3)
+        f = np.concatenate([np.stack(q, -1).reshape(-1, 3) for c in (0, 1) for q in (
+            (ix[:, :-1, c], ix[:, 1:, c], ix[:, :-1, c + 1]), (ix[:, :-1, c + 1], ix[:, 1:, c], ix[:, 1:, c + 1]))])
+        at = np.repeat(hm.at(self.out, path.reshape(-1, 3)), 3)                # (bent round the hair, its sides tucked into it so none stands off, but where it hangs free)
+        lies = np.clip(1 - (at - .005)/.004, 0, 1)[:, None]
+        v = v*(1 - lies) + lies*self.settle(v, np.where(np.arange(len(v)) % 3 == 1, np.minimum(at, .005), -.003))
         v = clear(v, f, self.head, .0016)
         size, pad = 1024, 2
         tall = min(float(np.median(size_m)/k["w"]), 6)
@@ -372,14 +395,16 @@ class Finish:
         uv, drawn = np.zeros((len(v), 2)), []
         for j in range(n):
             s, a = self.strands(w, h, k["w"]*100, float(size_m[j])*100, rng)
-            ragged = (np.sin(ss*37 + j) + np.sin(ss*61 + 2*j) + np.sin(ss*113 + 3*j))[None]*(.38 if plain else .2)
-            thin = (.25 if plain else 0)*np.clip(1 - (1 - tt)[:, None]/.3, 0, 1)
-            a = a*np.clip((tt + .02)/.10, 0, 1)[:, None]*np.clip((1 - tt)[:, None]/(.24 if plain else .14) + ragged - thin, 0, 1)
+            ragged = (np.sin(ss*37 + j) + np.sin(ss*61 + 2*j) + np.sin(ss*113 + 3*j))[None]*(.10 if plain else .08)
+            thin = 0*np.clip(1 - (1 - tt)[:, None]/.3, 0, 1)
+            top = .07*(1 + np.sin(ss*43 + 5*j)*np.sin(ss*17 + 2*j))[None]              # (its locks start at different heights: a straight edge would show)
+            a = a*np.clip((tt[:, None] - top)/.05, 0, 1)*np.clip((1 - tt)[:, None]/(.06) + ragged - thin, 0, 1)
             p = np.stack([np.interp(tt*(m - 1), np.arange(m), path[j, :, c]) for c in range(3)], 1)
             x, y = (j % across)*cw + pad, (j//across)*ch + pad
+            s = s - (s*a).sum()/max(a.sum(), 1)
             drawn.append((s, a, self.colour(p), x, y))
-            u = np.stack([np.full(m, x + .5), np.full(m, x + w - .5)], 1)/size
-            uv[ix[j].ravel()] = np.stack([u, np.repeat((y + .5 + np.linspace(0, 1, m)*(h - 1))[:, None], 2, 1)/size], -1).reshape(-1, 2)
+            u = np.stack([np.full(m, x + .5), np.full(m, x + w/2), np.full(m, x + w - .5)], 1)/size
+            uv[ix[j].ravel()] = np.stack([u, np.repeat((y + .5 + np.linspace(0, 1, m)*(h - 1))[:, None], 3, 1)/size], -1).reshape(-1, 2)
         shade = np.mean([s[a > .3].std() for s, a, *_ in drawn if (a > .3).any()])
         amp = max(self.amp, 9.) if coiled else self.amp
 
@@ -391,12 +416,78 @@ class Finish:
                 root = 1 + self.lit*(np.interp(tt, [0, .3, 1], [.86, 1, 1.03])[:, None] - 1)
                 light = np.clip(own*root + s/shade*amp*room*(1.25 if coiled else 1), 0, 99)
                 c = np.clip((light + 6)/(col[:, 0][:, None] + 6), .4, 1.35)
-                rgb = hm.unlab(np.dstack([light, col[:, 1][:, None]*c, col[:, 2][:, None]*c]).reshape(-1, 3)).reshape(h, w, 3)
+                warm = np.clip((own - light)*.10, 0, 3)                         # (the game's shadows are warm)
+                rgb = hm.unlab(np.dstack([light, col[:, 1][:, None]*c + warm, col[:, 2][:, None]*c]).reshape(-1, 3)).reshape(h, w, 3)
                 tex[y - pad:y + h + pad, x - pad:x + w + pad, :3] = cv2.copyMakeBorder(rgb.astype(np.float32), pad, pad, pad, pad, cv2.BORDER_REPLICATE)
-                tex[y:y + h, x:x + w, 3] = a*255
+                tex[y:y + h, x:x + w, 3] = np.clip((a - .2)/.7, 0, 1)*255
             return tex.clip(0, 255).astype(np.uint8)
-        layers = [f[np.tile(np.repeat(lay == j, m - 1), 2)] for j in range(3)]
-        return dict(V=v, N=np.repeat(nn[:, :, None], 2, 2).reshape(-1, 3), UV=uv), layers, paint
+        layers = [f[np.tile(np.repeat(lay == j, m - 1), 4)] for j in range(3)]
+        return dict(V=v, N=np.repeat(nn[:, :, None], 3, 2).reshape(-1, 3), UV=uv), layers, paint
+
+    def fuzz(self, p):
+        """An afro's close coils: small soft spots, light and dark."""
+        line = sum(k*nd.map_coordinates(self.noise, (p/g).T % 72, order=1, mode="grid-wrap") for k, g in ((1, .0024), (.6, .0048)))
+        return line/(line.std() + 1e-9)
+
+    def painted(self, p, v, f):
+        """How light each place of the skin is: locks painted one over another the way the hair runs, each light down its middle, as the game's are. And how
+        far over the hem (m) its lock ends there: each has a length of its own, and a point."""
+        rng, k = np.random.default_rng(11), self.lock
+        area = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)/2
+        n = int(np.clip(area.sum()/(k["wide"]*k["long"])*2.6, 300, 5200))
+        t = rng.choice(len(f), n, p=area/area.sum())
+        q = np.einsum("nk,nkc->nc", rng.dirichlet([1, 1, 1], n), v[f[t]])
+        p = self.settle(p, -.002)                                              # (the skin's flat triangles stand a little off the hair's own outside)
+        line, ends, bare = np.full(len(p), -1.2), np.full(len(p), .03), np.arange(len(p))
+        for back in (.12, .04, 0, 0):
+            line[bare], ends[bare], done = self.laid(self.settle(q, -.002), p[bare], rng)
+            bare = bare[~done]
+            if len(bare) < .02*len(p):
+                break
+            q = p[rng.choice(bare, max(20, int(n*1.5*len(bare)/len(p))))]      # (more where the first ones left it bare, begun a little higher up)
+            q = q - self.along(q, hm.slope(self.out_slope, q))*k["long"]*back   # (not far, or it would begin over the parting and run off the other way)
+        return (line - line.mean())/(line.std() + 1e-9), ends
+
+    def laid(self, q, p, rng, steps=26):
+        """Locks from the places q, as they show at the places p: (how light, how far over the hem each ends, whether there's one there)."""
+        k, n, path = self.lock, len(q), []
+        step = k["long"]*rng.uniform(.7, 1.3, n)/steps
+        for _ in range(steps):
+            nn = hm.slope(self.out_slope, q)
+            d = self.along(q, nn)
+            path.append(np.stack([q, np.cross(d, nn)], 1))
+            q = self.settle(q + d*step[:, None], -.002)
+        path = np.stack(path, 1)                                               # (lock, step, place or the way across)
+        tree = cKDTree(path[:, :, 0].reshape(-1, 3))
+        high, half, start, tone = rng.permutation(n), k["wide"]/2*rng.uniform(.7, 1.4, n), rng.uniform(0, 6.28, n), rng.normal(0, .30, n)
+        short = .020*rng.random(n)**1.5
+        start = start*k["own"] + (1 - k["own"])*6.28*(path[:, 0, 0, 2]/k["pitch"])
+        best, line, ends, reach = np.full(len(p), -1), np.full(len(p), -1.2), np.full(len(p), .03), k["wide"]*.8 + k["wave"]
+        for part in np.array_split(np.arange(len(p)), max(1, len(p)//60000)):
+            far, j = tree.query(p[part], k=32, distance_upper_bound=reach)
+            ok = np.isfinite(far)
+            j = np.where(ok, j, 0)
+            who, at = j//steps, j % steps
+            o = p[part][:, None] - path[who, at, 0]
+            across = path[who, at, 1]
+            side = (o*across).sum(2)
+            way = np.cross(hm.slope(self.out_slope, p[part])[:, None], across)
+            ahead = (o*way).sum(2)
+            u = np.clip((at + ahead/step[who])/(steps - 1), 0, 1)
+            a = 2*np.pi*u*(steps - 1)*step[who]/k["pitch"] + start[who]
+            taper = np.clip(u*4, .2, 1)**.7*np.clip((1 - u)*3.2, 0, 1)**.75
+            d = (side - k["wave"]*np.sin(a))/(half[who]*taper + 1e-6)
+            ok &= (np.abs(d) < 1) & (np.abs(ahead) < step[who]*1.6)
+            top = np.where(ok, high[who], -1)
+            c = top.argmax(1)
+            r = np.arange(len(part))
+            d, a, w1, best[part] = d[r, c], a[r, c], who[r, c], top.max(1)
+            s = tone[w1] + .85*(1 - np.abs(d + .15)**2.2*1.7) + .25*np.sin(d*3 + start[w1]*7) + k["lit"]*np.cos(a - .5)
+            if self.kind == "braids":
+                s = tone[w1]*.4 + 1.3*np.cos(2*np.pi*u[r, c]*(steps - 1)*step[w1]/.0075 + np.abs(d)*3) - 1.6*d**4
+            line[part] = np.where(best[part] >= 0, s, -1.2)
+            ends[part] = np.where(best[part] >= 0, short[w1] + .022*np.abs(d)**1.5, .03)
+        return line, ends, best >= 0
 
     def surface(self, v, f, n, size, soft, dark, hairy):
         """A mesh wrapped in a picture of its own: (mesh, go(gain) for the picture). soft: its edges fade out."""
@@ -408,40 +499,36 @@ class Finish:
         w = np.c_[1 - b.sum(1), b][..., None]
         p, pn = (v[t]*w).sum(1), (n[t]*w).sum(1)
         pn /= np.linalg.norm(pn, axis=1, keepdims=True) + 1e-9
-        col, line = self.colour(p), np.zeros(len(p))
-        plain = self.kind in ("straight", "wavy")
-        grain = .0024 if self.kind in ("afro", "tight", "curly") else .0010
-        for sign in (1, -1):                                                   # (noise smeared the way the hair runs)
-            q = p.copy()
-            for _ in range(22 if plain else {"afro": 2, "tight": 5}.get(self.kind, 14)):   # (an afro is fuzz, not streaks)
-                line += nd.map_coordinates(self.noise, (q/grain).T % 72, order=1, mode="grid-wrap")
-                q = q + sign*.0011*self.along(q, pn)
-        line /= line.std() + 1e-9
+        col, plain = self.colour(p), self.kind in ("straight", "wavy")
+        line, ends = (self.fuzz(p), 0) if self.kind == "afro" else self.painted(p, v, f)
         a, shown, own = np.ones(len(p)), np.zeros(len(p)), 0
         if soft:
             if self.bare is not None:
-                a = np.clip((hm.at(hairy, p) - .5)/.22 + line*.28 + .12, 0, 1)
+                a = np.clip((hm.at(hairy, p) - .5)/.13 + np.maximum(line, -.6)*.45 + .3, 0, 1)
             if self.long:
                 turn = ((np.arctan2(p[:, 0], p[:, 1]) + np.pi)/(2*np.pi)*96).astype(int) % 96
                 low = np.full(96, 9.)
                 np.minimum.at(low, turn, p[:, 2])
                 low = nd.gaussian_filter1d(nd.minimum_filter1d(low, 3, mode="wrap"), 1, mode="wrap")
-                a = a*np.clip((p[:, 2] - low[turn])/(.022 if self.kind != "afro" else .008)*2 - .9 + line*.45, 0, 1)
+                up = np.where(low[turn] > 1.70, 1, p[:, 2] - low[turn])        # (over the face its lower edge is the hairline, not a hem)
+                a = a*np.clip(up/.008*2 - .9 + line*.3 if self.kind == "afro" else (up - .004 - ends)/.0025 + .5, 0, 1)
+                if self.kind not in ("afro", "tight"):                         # (those are as thick below as above)
+                    a = np.where((pn[:, 2] < -.6) & (up < .035), 0, a)        # (the solid's underside, which would show as a line under the points)
             if plain:                                                          # (the photo's own strands, where it shows them)
                 c, px, py = self.pixel(p)
                 shown = np.clip(((pn @ self.turn.T)[:, 1] - .35)/.3, 0, 1)*(self.near[py, px] - c[:, 2] < .014)*(self.sure[py, px] > 0)
-                own = hm.picture_at(self.fine[..., None], c[:, 0], c[:, 1])[:, 0]
+                own = .5*hm.picture_at(self.broad[..., None], c[:, 0], c[:, 1])[:, 0]
         empty = np.ones((size, size), bool)
         empty[y, x] = False
         fill = tuple(nd.distance_transform_edt(empty, return_distances=False, return_indices=True))
-        amp = self.amp*(.75 if self.seen[0] < 50 else .5)
+        amp = self.amp*(.9 if self.seen[0] < 50 else .8)
 
         def go(gain):
             r = np.clip(col[:, 0] + gain, 1, 98)
-            light = np.clip(r*dark + line*amp*np.clip((r + 8)/26, .5, 1)*(1 - .7*shown) + own*shown, 0, 99)
+            light = np.clip(r*dark + line*amp*np.clip((r + 8)/26, .5, 1)*(1 - .35*shown) + own*shown, 0, 99)
             c = np.clip((light + 6)/(col[:, 0] + 6), .35, 1.5)
             im = np.zeros((size, size, 4), np.float32)
-            im[y, x, :3] = hm.unlab(np.c_[light, col[:, 1:]*c[:, None]])
+            im[y, x, :3] = hm.unlab(np.c_[light, col[:, 1]*c + np.clip((r - light)*.10, 0, 3), col[:, 2]*c])
             im[y, x, 3] = a*255
             return im[fill].clip(0, 255).astype(np.uint8)
         return dict(V=v, N=n, F=f, UV=uv), go
@@ -452,6 +539,7 @@ class Finish:
         grid, field, gap, z = head["grid"], head["field"], head["gap"], head["grid"][..., 2]
         a, b = hm.blurred(self.lab, self.sure, .8/self.px)
         self.fine = self.lab[..., 0] - (a/np.maximum(b, 1e-4)[..., None])[..., 0]
+        self.broad = cv2.GaussianBlur(self.fine, (0, 0), .10/self.px)          # (locks, not single hairs: the game's are painted)
         self.amp = float(np.clip(float(np.std(self.fine[self.sure > 0]))*1.1, 5, 10))
         self.lit = float(np.clip((92 - self.seen[0])/55, .15, 1))
         strips, layers, paint = self.strips()
@@ -459,13 +547,15 @@ class Finish:
         hairy = nd.grey_closing(self.hairy, 7)
         hole = nd.binary_closing(self.body, iterations=3) & (hairy > .5) & (z > 1.78) & (field > 0)
         body, out = self.body | hole, np.where(hole, np.minimum(self.out, -.0021), self.out)
-        sv, sf, sn = mesh((out < -.002) & body | (field < .004) & (self.hairy > .5) & body, 620, head)
-        inner = (out < -.007) & (self.hairy > .75) | (field < .0032) & (nd.gaussian_filter(self.hairy, 1.5) > .80) & (z > 1.70) & body
+        sv, sf, sn = mesh((out < -.0015) & body | (field < .0055) & (self.hairy > .5) & body, 1100, head, crown=.0026)
+        over = np.zeros_like(body)                                             # (none near the hem: its ends are the skin's points and the strips')
+        over[..., 10:] = body[..., :-10]
+        inner = (out < -.008) & (self.hairy > .75) & (over | (z > 1.70)) | (field < .0018) & (nd.gaussian_filter(self.hairy, 1.5) > .80) & (z > 1.70) & body
         cv, cf, cn = mesh(inner & ~((grid[..., 1] > .03) & (gap < .024) & (z > 1.74)), 440, head)
         top = scalp(head)
         self.own_cap = (cv, cf)
-        dark = 1 - (1 - DARK.get(self.kind, .9))*self.lit
-        cap, cap_go = self.surface(np.concatenate([cv, top[0]]), np.concatenate([cf, top[1] + len(cv)]), np.concatenate([cn, top[2]]), 256, False, dark*(1 - .15*self.lit), hairy)
+        dark = 1 - (1 - DARK.get(self.kind, .94))*self.lit
+        cap, cap_go = self.surface(np.concatenate([cv, top[0]]), np.concatenate([cf, top[1] + len(cv)]), np.concatenate([cn, top[2]]), 512, False, dark*(1 - .15*self.lit), hairy)
         skin, skin_go = self.surface(sv, sf, sn, 1024 if self.long else 512, True, dark, hairy)
 
         def parts(gain):
@@ -483,7 +573,7 @@ class Finish:
             if m.sum() > 50:
                 gain += float(np.clip(self.seen[0] - np.median(hm.lab(im[:h][m]), 0)[0], -14, 14))*.9
         self.gain = gain
-        return parts(gain)
+        return hair_mend.swept(hair_mend.joined(parts(gain)), head)
 
     def nearest(self, parts):
         """How near the head any of it comes, in metres (less than 0: inside it)."""

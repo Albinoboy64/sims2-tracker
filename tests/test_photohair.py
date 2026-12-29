@@ -9,6 +9,7 @@ import json
 import os
 import re
 import struct
+import subprocess
 import unittest
 import zipfile
 import zlib
@@ -23,6 +24,7 @@ except ImportError:
     ss = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MAKER = os.environ.get("S2T_HAIR_MAKER") or os.path.join(os.path.dirname(ROOT), "downloads", "hair-maker-29dec")   # (its py and lib folders)
 
 
 def png(side=1024, h=None):
@@ -210,6 +212,15 @@ class OneHair(helpers.TempCase):
             for x in ast.walk(tree):
                 for name in ([a.name for a in x.names] if isinstance(x, ast.Import) else [x.module or ""] if isinstance(x, ast.ImportFrom) else []):
                     self.assertIn(name.split(".")[0], ok, "%s.py" % n)
+
+
+class ItsSums(unittest.TestCase):
+    @unittest.skipUnless(os.path.isfile(os.path.join(MAKER, "py", "python.exe")), "set S2T_HAIR_MAKER to the hair maker's folder")
+    def test_no_loose_hair_and_what_the_photo_doesnt_show(self):
+        """tests/hair_checks.py in the hair maker's own Python: loose pieces cleared, hair cut off by the photo gone on with, the hidden side filled in."""
+        r = subprocess.run([os.path.join(MAKER, "py", "python.exe"), "-B", os.path.join(ROOT, "tests", "hair_checks.py"), os.path.join(ROOT, "studio", "hair_helper"), os.path.join(MAKER, "lib")],
+                           capture_output=True, text=True, timeout=120)
+        self.assertEqual((r.returncode, r.stdout.count("ok ")), (0, 5), r.stderr[-2000:])
 
 
 def made(change=None):

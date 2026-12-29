@@ -104,6 +104,25 @@ def raster(p, f, w, h, layers=1):
     return near, which, where
 
 
+def outline(p, f, w, h):
+    """Every triangle's pixels, one behind another and in no order: (pixel, triangle, where in it, how near). All that an outline needs, and many times as fast
+    as raster's layers. p: x, y and nearness."""
+    a, b, c = p[f[:, 0]], p[f[:, 1]], p[f[:, 2]]
+    low, high = np.floor(np.minimum(np.minimum(a, b), c)[:, :2]).astype(int).clip(0), np.ceil(np.maximum(np.maximum(a, b), c)[:, :2]).astype(int)
+    high = np.minimum(high, [w - 1, h - 1])
+    d = (b[:, 0] - a[:, 0])*(c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0])*(b[:, 1] - a[:, 1])
+    wide, tall = (high - low + 1).T
+    t = np.nonzero((wide > 0) & (tall > 0) & (np.abs(d) > 1e-9))[0]
+    many = wide[t]*tall[t]
+    t, n = np.repeat(t, many), np.arange(many.sum()) - np.repeat(np.cumsum(many) - many, many)
+    x, y = low[t, 0] + n % wide[t], low[t, 1] + n//wide[t]
+    u = ((x + .5 - a[t, 0])*(c[t, 1] - a[t, 1]) - (c[t, 0] - a[t, 0])*(y + .5 - a[t, 1]))/d[t]
+    v = ((b[t, 0] - a[t, 0])*(y + .5 - a[t, 1]) - (x + .5 - a[t, 0])*(b[t, 1] - a[t, 1]))/d[t]
+    ok = (u >= -1e-4) & (v >= -1e-4) & (u + v <= 1.0001)
+    t, u, v = t[ok], u[ok], v[ok]
+    return y[ok]*w + x[ok], t, np.stack([u, v], 1), a[t, 2] + u*(b[t, 2] - a[t, 2]) + v*(c[t, 2] - a[t, 2])
+
+
 def spots(v, size):
     """The nearest point of a dense shape behind every pixel of a size x size picture, -1 for none. v: x right, y up, z near, all within 1."""
     x, y = ((v[:, 0] + 1)*size/2).astype(int), ((1 - v[:, 1])*size/2).astype(int)
@@ -145,8 +164,13 @@ def unlab(x):
 
 def blurred(x, w, s):
     """x smoothed where w counts it, and how much was counted."""
-    a = cv2.GaussianBlur((x*w[..., None]).astype(np.float32), (0, 0), s)
-    return a.reshape(x.shape), cv2.GaussianBlur(w.astype(np.float32), (0, 0), s)
+    a, b = (x*w[..., None]).astype(np.float32), w.astype(np.float32)
+    k = int(s/5)
+    if k > 1:                                                                  # (a wide blur is the same on a small picture, and many times as fast)
+        size = (max(1, b.shape[1]//k), max(1, b.shape[0]//k))
+        a, b = [cv2.resize(cv2.GaussianBlur(cv2.resize(q, size, interpolation=cv2.INTER_AREA), (0, 0), s/k), b.shape[::-1], interpolation=cv2.INTER_LINEAR) for q in (a, b)]
+        return a.reshape(x.shape), b
+    return cv2.GaussianBlur(a, (0, 0), s).reshape(x.shape), cv2.GaussianBlur(b, (0, 0), s)
 
 
 def draw(parts, cam, size, skin=SKIN, bg=235., layers=8, ss=2):

@@ -149,8 +149,28 @@ def shape_with(d, parts):
     return d[:at] + struct.pack("<I", len(parts)) + b"".join(cc_check.s7_bytes(g) + cc_check.s7_bytes(m) + bytes(9) for g, m in parts)
 
 
-def base_name(label, tag):
-    return re.sub(r"lod(\d)", r"l0d\1", "s2t_%s_ph%s" % (rc.slug(label) or "hair", tag[:10]))[:80]
+def base_name(label, tag, again=1):
+    return re.sub(r"lod(\d)", r"l0d\1", "s2t_%s_ph%s" % (rc.slug(label) or "hair", tag[:10]))[:80] + ("x%d" % again if again > 1 else "")
+
+
+def free_name(src, db, sex, tone, groups, pictures, ages, label, tag, clash):
+    """The first of base_name's names none of whose parts has the number of something of the game's (about one name in a few hundred has: the game's numbers
+    are short). clash(type, group, instance, second instance): whether something else has it. Up to 8 are tried."""
+    chains = {}
+    for age in ages:
+        try:
+            chains[age] = base_for(src, db, sex, age, "grey" if age == 16 else tone)[1]
+        except HairError:
+            continue
+    for again in range(1, 9):
+        base = base_name(label, tag, again)
+        keys = [(t, w.GROUP) + cc_check.name_key(w.PREFIX + "%s%s_%s%d_%s" % (base, grey, m, n, end), t)[1:] for grey in ("", "_grey")
+                for t, m, end, many in ((T["TXMT"], "m", "txmt", len(groups)), (T["TXTR"], "", "txtr", len(pictures))) for n in range(many)]
+        for age, ch in chains.items():
+            keys += [r[:4] for r in hs.copies(src, ch, None, "%s_%s" % (base, LETTER[age]))[0]]
+        if not any(clash(*k) for k in keys):
+            break
+    return base
 
 
 def _looks(src, ch, groups, pictures, base):
@@ -186,14 +206,14 @@ def _part(src, key, ch, name, family, refs, groups):
             (T["BINX"], w.GROUP, binst, 0, rc.cpf_bytes(bitems)), (T["3IDR"], w.GROUP, binst, 0, w.part_list(brefs))]
 
 
-def build(src, db, made, sex, label, tag, accept=None):
+def build(src, db, made, sex, label, tag, accept=None, clash=None):
     """{"resources", "copied" (the game's models and mesh nodes, for World.add_copied), "from" [the parts copied], "part" (the grown Sim's, "group:instance"),
     "family", "tone", "ages", "kind", "name"} of the hair read_made gave. An age the game has nothing to copy for, or accept(resources, copied) turns down, is left
-    out, but never the grown Sim's."""
-    groups, base = made["groups"], base_name(label, tag)
-    family = str(uuid.uuid5(hs.FAMILY_NS, base))
-    a, b, px = made["pictures"][0]
+    out, but never the grown Sim's. clash: free_name's."""
+    groups, (a, b, px) = made["groups"], made["pictures"][0]
     tone = rc.nearest_hair(rc.mean_lab(a, b, px))
+    base = free_name(src, db, sex, tone, groups, made["pictures"], AGES[sex].values(), label, tag, clash) if clash else base_name(label, tag)
+    family = str(uuid.uuid5(hs.FAMILY_NS, base))
     res, copied, froms, ages, part, looks = [], [], [], [], "", {}
     for head, age in AGES[sex].items():
         places = made["ages"].get(head)

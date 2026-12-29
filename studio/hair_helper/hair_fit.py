@@ -195,7 +195,7 @@ def solid(p, lab, head, photo, cam, high):
     full, word = full[..., si], word[..., si]
     hairy = nd.gaussian_filter(word, 2.8)
     # the hairline from the photo, over the forehead and temples (from whichever side shows it best)
-    c = np.argwhere((field < .02) & (field > -.006) & (grid[..., 1] > .015) & (grid[..., 2] > (1.66 if head["sex"] == 2 else CHIN)) & (grid[..., 2] < 1.80))
+    c = np.argwhere((field < .02) & (field > -.006) & (grid[..., 1] > .015) & (grid[..., 2] > (1.66 if head["sex"] == 2 else CHIN)) & (grid[..., 2] < 1.88))
     q = grid[tuple(c.T)].astype(float)
     g = hm.slope(head["slope"], q)
     soft = cv2.GaussianBlur(photo["hair"], (0, 0), .25*cam[3]/100)
@@ -208,8 +208,12 @@ def solid(p, lab, head, photo, cam, high):
     own = (side[0][0] > .35) | (side[0][0] >= side[1][0])
     facing, hair = np.where(own, side[0][0], side[1][0]), np.where(own, side[0][1], side[1][1])
     bare = np.zeros(size, np.float32)
-    bare[tuple(c.T)] = (facing > .3) & (hair < .35)
+    bare[tuple(c.T)] = (facing > .3) & (hair < .35) & (q[:, 2] < 1.80)
     hairy = np.where(nd.gaussian_filter(bare, 1.0) > .4, np.minimum(hairy, .2), hairy)
+    told = np.zeros(size, np.float32)                                          # (and a lock or fringe over the forehead that the shape has lost)
+    told[tuple(c.T)] = (facing > np.where(q[:, 2] > 1.82, .1, .45)) & (hair > .6) & (q[:, 2] > EYES) & (np.abs(q[:, 0]) < .065)
+    told = nd.grey_closing(np.pad(np.clip(nd.gaussian_filter(told, 1.8)*1.9, 0, 1), 8), 7)[8:-8, 8:-8, 8:-8]
+    hairy = np.maximum(hairy, told)
     body = full & (hairy > .5)
     body = nd.binary_opening(body, iterations=2) & body
     # what hangs below the chin is often thinner than that, and all of it is kept, at least 1.5 cm thick (the finish's smoothing loses thinner)

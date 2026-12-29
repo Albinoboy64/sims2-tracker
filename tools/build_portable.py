@@ -1020,7 +1020,7 @@ def deal_tests(others, took, measured, groups=8, shuffle=None):
 # (audit of 8.47, item 55) {why: how many} tests the last run skipped. The build used to say "OK" whatever was skipped, so
 # all the page checks could be missing without a word. release.py stops on any reason not named here.
 SKIPPED = {}
-SKIPS_ALLOWED = ("set S2T_SIMS2PACK_SAMPLES", "needs TS2_REAL_BIRTH=1")   # (tried by hand, with real files the repo can't hold)
+SKIPS_ALLOWED = ("set S2T_SIMS2PACK_SAMPLES", "set S2T_HAIR_MAKER", "needs TS2_REAL_BIRTH=1")   # (tried by hand, with real files the repo can't hold)
 LUA_TESTS = ["test_live", "test_probe"]
 
 

@@ -258,6 +258,20 @@ class HairFromAPhoto(helpers.TempCase):
         self.assertTrue(all(math.isfinite(x) for held in ages.values() for h in held for p in h["v"] for x in p))
         return {"v": 1, "groups": groups, "ages": ages, "pictures": [(128, 128, bytes((120, 80, 40, 255)) * (128 * 128))]}
 
+    def test_a_name_the_game_has_the_number_of(self):
+        """The game's numbers are 24 bits, so one hair in a few hundred had one of its own, and was refused or lost an age: the next name is taken."""
+        made, first = self.made(1), self.mh.base_name("A test", "0123456789abcdef")
+        plain = self.mh.build(self.src, self.db, made, 1, "A test", "0123456789abcdef", None, lambda *k: False)
+        self.assertEqual(plain["name"], first)
+        named = [r[:4] for r in plain["resources"] if r[0] in (cc_check.T[k] for k in ("TXTR", "TXMT", "GMDC", "GMND", "SHPE", "CRES"))]
+        asked = set()
+        self.mh.free_name(self.src, self.db, 1, plain["tone"], made["groups"], made["pictures"], self.mh.AGES[1].values(), "A test", "0123456789abcdef", lambda *k: asked.add(k))
+        self.assertEqual(set(named), asked)                                    # (every one of them is asked about)
+        for taken in (named[0], named[-1], next(k for k in named if k[0] == cc_check.T["TXTR"])):
+            got = self.mh.build(self.src, self.db, made, 1, "A test", "0123456789abcdef", None, lambda *k: k == taken)
+            self.assertEqual((got["name"], got["ages"]), (first + "x2", plain["ages"]))
+            self.assertNotIn(taken, [r[:4] for r in got["resources"]])
+
     def test_put_together_and_checked(self):
         from studio import dbpf_write, recolour
         for sex in (1, 2):
