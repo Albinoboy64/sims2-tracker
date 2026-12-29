@@ -821,7 +821,7 @@
           for (const k of ["photo", "hair", "what"]) { const im = new Image(); im.src = sent[k]; await im.decode(); eq([im.width, im.height], [1024, 1024], `the ${k} picture`); }
           eq(sent.marks[0].map(v => Math.round(v / 10)), [47, 45], "the first eye where it is in the square");
           change9(q("#phKind"), "curly"); ok(/Make it again to see/.test(q(".mk-photohair").textContent), "a change says it isn't made yet");
-          q("#phMake").click(); await until(() => sent.kind === "curly" && !Z.job, "made again"); eq(sent.again, job, "from the same shape");
+          q("#phMake").click(); await until(() => sent.kind === "curly" && !Z.job && !Z.busy && /curly/.test(Z.madeAs), "made again"); eq(sent.again, job, "from the same shape");
           ok(q("#phPut").disabled, "not in the game until it's been tried there");
           q("#phCheck").click(); await until(() => /Checked: 5 MB, for adults and elders/.test(q(".mk-tb-form").textContent), "checked"); eq(got[0].job, job, "that hair");
         });
