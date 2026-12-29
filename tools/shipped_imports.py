@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OTHER_PYTHON = "studio/capture_helper/"   # (run by the capture helper's own Python, with its own packages)
+OTHER_PYTHON = ("studio/capture_helper/", "studio/hair_helper/")   # (each run by its helper's own Python, with its own packages)
 NOT_ON_WINDOWS = {"fcntl", "termios", "pwd", "grp", "resource"}   # (always behind a try or an os.name check)
 
 # Run by the Python being asked: argv[1] is {"wanted": [[module, name or None]], "blocked": [module]}.
