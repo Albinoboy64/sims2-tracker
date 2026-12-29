@@ -3085,9 +3085,10 @@
         liveChanged();
         openPanel({kind: "live"}); panel.gameBox = true; renderPanel();
         await sleep(100);   // after the heading takes focus
-        const fold = await until(() => q("#liveGame details.more"), "More about this in Live's TS2 Extender section");
-        fold.open = true; fold.querySelector("summary").focus();
-        await until(() => moreOpen.has(fold.dataset.moreKey), "the toggle event, as after a click");   // (a fixed 50 ms was too short once, in a full build)
+        await until(() => q("#liveGame details.more"), "More about this in Live's TS2 Extender section");
+        // (2297: a redraw between opening it and its toggle event takes the opened one away, so the one on the page now is opened)
+        await until(() => { const f = q("#liveGame details.more"); if (f && !f.open) f.open = true; return f && moreOpen.has(f.dataset.moreKey); }, "the toggle event, as after a click");
+        q("#liveGame details.more > summary").focus();
         fbState[current] = {...fbState[current], bridge: {installed: true, current: true, live: {seen: now - 7200}}};   // its text changes
         liveNow = {...liveNow, clock: {text: "5:03 pm", paused: false}};
         liveChanged();
