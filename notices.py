@@ -121,7 +121,10 @@ class _Watched:
         self.ready = threading.Event()   # its first read is on its way, so nothing after this is missed
 
     def ours(self, name, action):
-        """Whether a change to `name` (under the folder watched) is one in Downloads, or of a folder it's in."""
+        """Whether a change to `name` (under the folder watched) is one in Downloads, or of a folder it's in. Not a folder's own date: Windows tells of that
+        only once something opens the folder, such as the check that has just read it (2260), and has told of what was put in it already."""
+        if action == 3 and os.path.isdir(os.path.join(self.base, name)):
+            return False
         if not self.inside or "~" in name:   # (Windows may give a short name, DOWNLO~1)
             return True
         n = os.path.normcase(name)

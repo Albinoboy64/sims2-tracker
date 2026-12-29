@@ -357,7 +357,7 @@ def photo_custom_items(planner, sex="f", age=3):
             game["eye"][e] = got["rgb"]
     hair_parts = {}   # hairtone -> a hair part key in it, for its colour
     for k, v in sorted(idx.get("gzps", {}).items()):
-        if len(v) > 8 and v[8] and not (v[5] or 0) & 3:
+        if len(v) > 8 and v[8] and not (v[5] or 0) & 3 and v[1] < idx.get("cc_from", 1 << 30):   # (2269: the game's own, or its colours were read off made hair)
             hair_parts.setdefault(v[8], k)
     tones = {"0000000%d-0000-0000-0000-000000000000" % n: c for n, c in enumerate(PHOTO_HAIR, 1)}
 
@@ -409,7 +409,11 @@ def photo_custom_items(planner, sex="f", age=3):
                 made_name = made_item_name(pkgs[v[1]]) if isinstance(v[1], int) and 0 <= v[1] < len(pkgs) else ""
                 out["makeup"][v[3]].append({"id": v[2], "name": made_name or (v[0] or "Custom")[:60], "rgb": m["rgb"], "alpha": m["alpha"], "layer": got[2],
                                             **({"areas": a} if v[3] in ("beard", "stubble") and (a := _tex_areas(planner, got[0])) else {})})
-    for guid, part in sorted(hair_parts.items()):
+    own, bit = {}, face3d.AGE_BITS[3 if age == 4 else age]   # (2270: only the colours that come in a hairstyle for them; an elder's, in one for when they're younger)
+    for p in sorted(photo_hair_db(planner)["parts"], key=lambda p: p["key"]):
+        if _own_tone(p) and p["ages"] & bit and p["sex"] in (sex, "u"):
+            own.setdefault(_own_tone(p), p["key"])
+    for guid, part in sorted(own.items()):
         if guid in tones or re.fullmatch(_GAME_GUID, guid) or not re.fullmatch(_GUID, guid):
             continue
         rgb = hair_rgb(part)

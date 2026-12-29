@@ -159,10 +159,11 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None):
 
     def walk(tid, f0, f1, free):
         """{frame: (number, box)}: this number from f0 on, and the new ones that carry on from it: once it's been gone five frames, one that
-        began near where it was last seen, after it, is them found again. free: whether a number is no one else's."""
+        began near where it was last seen, after it, is them found again, unless their own number is back within a second (2262: a passer-by was
+        taken for them). free: whether a number is no one else's."""
         got, last, began = {}, None, {}
         for f in range(f0, f1):
-            if last is not None and f - last >= 5 and tid not in tracks[f]:
+            if last is not None and f - last >= 5 and tid not in tracks[f] and not any(tid in tracks[g] for g in range(f, min(f1, last + 32))):
                 at, near = got[last][1], []
                 for t in tracks[f]:
                     if t not in tracks[last] and free(t):
@@ -198,7 +199,8 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None):
     def nearest(s, whose):
         """Those not clicked in this shot ({person: where they were}): the closest pairs first, each track once. Not someone seen for under half
         a second, when anyone else is there (a chair taken for a person for a moment was one); a number counts together with those that carry on
-        from it (2241: someone whose number changed early in a shot was passed over for whoever stayed). With nobody clicked, only its largest, as many as there are Sims."""
+        from it (2241: someone whose number changed early in a shot was passed over for whoever stayed). With nobody clicked, only its largest, as many
+        as there are Sims, and anyone at least 60% as large (2254: people of like size changed over from shot to shot)."""
         a, b = shots[s]
         size, there, after = {}, {}, {}
         for t in {t: 1 for f in range(a, b) for t in tracks[f] if t not in used[s]}:
@@ -211,6 +213,7 @@ def choose_people(tracks, W, H, people, cuts, fps=30.0, back=0, starts=None):
             for t in sorted(some, key=size.get, reverse=True):
                 if len(them) < most and not any(t in after[x] for x in them):   # (not one person's two numbers)
                     them.add(t)
+            them |= {t for t in some if size[t] >= 0.6 * min(size[x] for x in them)} if them else set()
         begin = next((f for f in range(a, b) if them & tracks[f].keys()), b)
         for f in range(begin, min(b, begin + 16)):   # (someone may be found a moment later than the rest)
             free = [t for t in tracks[f] if t in them and t not in used[s]]

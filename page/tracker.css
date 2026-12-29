@@ -1342,6 +1342,7 @@ h1, h2, .brand, .empty h2, dialog.ask h2 { font-family: var(--font-display); }
 @media (forced-colors: active) {
   .btn, .tag, .chip2, .chip-btn, .badge, .card, .fact, .tab, dialog.ask, .toast, .mods-note, .banner { border: 1px solid CanvasText; forced-color-adjust: auto; }
   .btn.primary, .btn.primary:hover:not(:disabled) { background: Highlight; color: HighlightText; forced-color-adjust: none; }   /* (2233: adjusted, Windows put a black plate behind the black letters) */
+  :is(.btn, .chip-btn):is(.on, [aria-pressed="true"]) { background: Highlight; color: HighlightText; forced-color-adjust: none; }   /* (2273: which of a row is on) */
   .btn.primary:disabled { background: Canvas; color: GrayText; opacity: 1; }
   .tab[aria-selected="true"] { border-bottom: 3px solid Highlight; }
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }

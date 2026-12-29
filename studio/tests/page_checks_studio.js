@@ -2976,7 +2976,11 @@
       const soft = on(600, 600, (x, w, h) => { const l = x.createRadialGradient(250, 260, 20, 300, 300, 280); l.addColorStop(0, "#e8b99a"); l.addColorStop(1, "#5a3a2c"); x.fillStyle = l; x.fillRect(0, 0, w, h); x.filter = "blur(9px)"; x.fillStyle = "#6b2f2a"; x.fillRect(210, 400, 180, 34); x.fillStyle = "#2a1a16"; x.fillRect(150, 220, 90, 30); x.fillRect(360, 220, 90, 30); }).getContext("2d").getImageData(0, 0, 600, 600).data;
       eq([[200, 390, 200, 56], [140, 210, 110, 50]].map(([x, y, w, h]) => SS.lettersIn(soft, 600, 600, {x, y, w, h, t: 0})).map(l => !l || l.sharp < 0.5), [true, true], "soft shading, as on a face, has soft edges");
       const two = on(640, 400, x => { x.fillStyle = "#14532d"; x.fillRect(0, 0, 640, 400); x.fillStyle = "#ffffff"; x.font = "bold 64px Arial"; x.fillText("MARKET", 60, 130); x.fillText("Tea rooms", 60, 300); }), say = p => p.map(x => [x.box.y > 200, x.keep]);
-      eq([say(await SS.read(two, [])), say(await SS.read(two, [{x: 200, y: 105, r: 60}])), say(await SS.read(two, [{x: 90, y: 105, r: 60}]))], [[[false, false], [true, false]], [[true, false]], [[false, false], [true, false]]], "nothing on a head; crisp writing beside one is still writing (2246)");
+      eq([say(await SS.read(two, [])), say(await SS.read(two, [{x: 200, y: 105, r: 60}])), say(await SS.read(two, [{x: 90, y: 105, r: 60}]))], [[[false, false], [true, false]], [[false, false], [true, false]], [[false, false], [true, false]]], "a crisp title over a head, or beside one, is still writing (2246, 2256)");
+      const over = async (font, text, blur = 0) => (await SS.read(on(640, 400, x => { x.fillStyle = "#14532d"; x.fillRect(0, 0, 640, 400); x.filter = `blur(${blur}px)`; x.fillStyle = "#ffffff"; x.font = font; x.textAlign = "center"; x.fillText(text, 320, 220); }), [{x: 320, y: 200, r: 120}])).map(p => !!p.keep);
+      eq([await over("bold 90px Arial", "OK"), await over("bold 64px Arial", "MARKET", 5)], [[true], []], "a short one on a head waits for a click, and soft shading on one isn't writing");
+      const rows = []; for (const [size, blur] of [[20, 1.5], [24, 2], [30, 2.5], [40, 3]]) rows.push((await SS.read(on(700, 300, (x, w, h) => { x.fillStyle = "#f4f1e8"; x.fillRect(0, 0, w, h); x.filter = `blur(${blur}px)`; x.fillStyle = "#222233"; x.font = `bold ${size}px Arial`; x.fillText("The bakery is open today", 30, 150); }), [])).filter(p => p.letters && !p.keep).length);
+      eq(rows, [1, 1, 1, 1], "soft small print isn't one solid shape (2257)");
     });
     await check("8.37 controls: in Make for the game, Undo takes back a change of a wall's picture size", async () => {
       await k37Maker("walls", k37Item, k37Wall(), async M => {
@@ -3400,6 +3404,15 @@
             X.kit.bedTub(0); eq([it.rec.place.z, z()], [0.25, -0.661], "up on the highest of it"); it.rec.place.x = -4; X.kit.bedTub(0); eq([it.rec.place.z, z()], [-0.15, -1.061], "and down again");
             it.rec.place.turn = Math.PI / 2; X.kit.bedTub(0); eq(it.rec.place.z, -0.35, "turned"); it.rec.place.z = 2.8; X.kit.bedTub(0); eq(it.rec.place.z, 2.65, "upstairs, on that floor");
             S0.view.places[90] = {x: 1, y: 0, turn: Math.PI}; Object.assign(it.rec.place, {x: 1, y: 0, turn: 0, z: 0}); X.kit.bedTub(0); eq(it.rec.place.z, 0.05, "a lot that's turned and moved");
+            // (2255) past the upper floor's edge and back in one drag; (2264) lowered where the ground is below 0
+            const wide = flat.map((v, n) => n % 3 ? v : v * 3), high = up.map((v, n) => n % 3 === 0 && v > 0 ? 3 : v);
+            S0.room = {slot: 90, stage: {body: {parts: [mesh(wide, {ground: true}), mesh(high, {floor: true})]}}}; S0.view.places[90] = {x: 0, y: 0, turn: 0}; Object.assign(it.rec.place, {x: -3, y: 0, turn: 0, z: 2.8}); sit();
+            X.kit.bedTub(0); const top = it.rec.place.z; ok(top > 2, "on the upper floor"); S.sel = ["i0"];
+            X.kit.dragStart(["items", "s0"], "test"); it.rec.place.x = 6; X.kit.bedTub(0); ok(it.rec.place.z < 1, "past its edge: on the ground"); it.rec.place.x = -3; X.kit.bedTub(0); eq(it.rec.place.z, top, "and back up on it"); X.kit.dragEnd(); S.sel = [];
+            it.rec.place.z = -0.4; rec.place.z = -1.311; S.sel = ["i0"]; X.kit.raiseSel(false, false); X.kit.dragEnd(); eq([it.rec.place.z, z()], [-0.4, -1.311], "lowered below 0: it stays"); X.kit.raiseSel(true, false); X.kit.dragEnd(); ok(it.rec.place.z > -0.4 && Math.abs(it.rec.place.z - 0.911 - z()) < 0.002, "raised: with them in it"); S.sel = [];
+            // (2259) the lot gone: on the scene's own floor, one step of Undo
+            it.rec.place.z = 0.47; rec.place.z = -0.441; const steps = S.done.length; await X.kit.change(["bg"], () => { S.scene.lot = null; });
+            eq([it.rec.place.z || 0, z(), S.done.length, S.done.at(-1).parts], [0, -0.911, steps + 1, ["bg", "items", "s0"]], "no lot: down on the floor");
           } finally { [S0.room, S0.scene.lot, it.stage] = was; if (was[3]) S0.view.places[90] = was[3]; else delete S0.view.places[90]; X.unseat(0, true); Object.assign(it.rec.place, {x: 0, y: 0, turn: 0}); delete it.rec.place.z; delete rec.place.z; }
         }
         {   // (1944) stood up out of it: on the floor beside it, facing away, not on its water

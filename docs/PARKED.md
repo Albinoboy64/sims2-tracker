@@ -15,8 +15,10 @@ Everything waiting here went out in 8.91 to 9.01 (29 Dec 2026).
 - Photo Sims: the closest hairstyles come in the person's hair colour where there is one, and each style is listed once.
 - Make for the game, Simlish: all of the old letters are covered, see-through pictures work, and faces are left alone. The real writing can be put back later too, all of it or a piece at a time.
 - Make for the game: New shapes for hair works again with hair recolours in Downloads.
+- Custom content check: it no longer says Downloads has changed straight after checking a file you put in a folder there.
+- Photo Sims: only hair colours that come in a hairstyle for them are offered.
 - Game stability names the right file when several change the same thing, and says when it can't tell.
-- Studio's Scene: a sunken hot tub moved on a slope sits on the ground, with no gap and no ground in the water.
+- Studio's Scene: a sunken hot tub moved on a slope sits on the ground, with no gap and no ground in the water, and it settles again when you change its style, the lot or the setting.
 - The main buttons can be read with Windows' own contrast themes.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)

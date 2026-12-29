@@ -37,20 +37,28 @@ def brighten_by(light):
     return 1.0 if light >= DARK else round(min(MOST_BRIGHT, 1.6 * DARK / max(light, 1.0)), 2)
 
 
-def biggest(tracks, starts=(), share=0.25, least=0.1):
-    """The people to follow when none was picked, largest in the picture first, as GVHMR chooses its one: the sum of a track's boxes. Anyone after
-    the first must be there for a quarter of a shot (starts: the frame each new one begins on), and for half a second or a tenth of the part,
-    whichever is less (2243: with ten shots or more nobody's own number is there for a tenth)."""
-    ends = [0, *starts, len(tracks)]
-    area, n = {}, {}
-    for f, t in enumerate(tracks):
-        s = sum(1 for x in starts if x <= f)
+def biggest(tracks):
+    """The people to follow when none was picked, largest in the picture first, as GVHMR chooses its one: the sum of a track's boxes."""
+    area = {}
+    for t in tracks:
         for i, b in t.items():
             area[i] = area.get(i, 0) + (b[2] - b[0]) * (b[3] - b[1])
-            n.setdefault(i, {}).setdefault(s, 0)
-            n[i][s] += 1
-    order = sorted(area, key=area.get, reverse=True)
-    return [i for k, i in enumerate(order) if not k or sum(n[i].values()) >= min(15, least * len(tracks)) and any(v > share * (ends[s + 1] - ends[s]) for s, v in n[i].items())]
+    return sorted(area, key=area.get, reverse=True)
+
+
+def there_enough(boxes, tracks, starts, at, share=0.25, least=0.1):
+    """Whether someone followed is really there: seen for half a second or a tenth of the part, whichever is less (2243), and for more than a quarter
+    and more than a second of the shot they were found in (at: the frame), or over half of one under two seconds (2261: a chair taken for a person
+    for a moment, which had the real person's time in the other shots). Whatever numbers they had count together (2263)."""
+    seen = [any(b == boxes[f] for b in t.values()) for f, t in enumerate(tracks)]
+    a, b = max([0, *(s for s in starts if s <= at)]), min([len(tracks), *(s for s in starts if s > at)])
+    return sum(seen) >= min(15, least * len(tracks)) and sum(seen[a:b]) > max(share * (b - a), min(30, 0.5 * (b - a)))
+
+
+def carried_on(boxes, tracks):
+    """Whether the one followed is there under more numbers than the largest's own."""
+    own = biggest(tracks)[0]
+    return any(boxes[f] != t.get(own) and any(boxes[f] == b for b in t.values()) for f, t in enumerate(tracks))
 
 
 def several(tracks, most, choose, starts=()):
@@ -58,14 +66,14 @@ def several(tracks, most, choose, starts=()):
     someone lost for a moment and found under a new number stays one person, and into every shot (2204: they were followed only from the shot
     they're largest in): [their boxes, a frame each]. choose: studio_export's choose_people, given each one's click (its frame and place)."""
     clicks, out = [], []
-    for i in biggest(tracks, starts)[:4 * most * (1 + len(starts))]:
+    for i in biggest(tracks)[:4 * most * (1 + len(starts))]:
         at = [f for f, t in enumerate(tracks) if i in t]
         if any(sum(o[f] == tracks[f][i] for f in at) >= 0.3 * len(at) for o in out):   # (someone followed already)
             continue
         f = at[len(at) // 2]
         b = tracks[f][i]
         got = choose([*clicks, (f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)])
-        if all(got):
+        if all(got) and (not out or there_enough(got[-1], tracks, starts, f)):
             clicks.append((f, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2))
             out = got
         if len(out) == most:
@@ -261,8 +269,9 @@ def main():
     from studio_export import camera_back, choose_people, cut_frames
     starts, most = sharpest(small, cut_frames(job.get("cuts") or [], L), np), int(job.get("most") or 1)   # (the frame each new shot begins on)
     clearest = lambda clicks: choose_people(tracks, W, H, [[{"t": f / 30, "x": x / W, "y": y / H}] for f, x, y in clicks], [c / 30 for c in starts], back=most)   # noqa: E731
-    if job.get("picks") or most > 1 or starts:   # (who the player picked, by studio_export's own choice from the tracks; or the clearest few, or one through its cuts: 2242)
-        got = choose_people(tracks, W, H, job["picks"], job.get("cuts") or [], starts=starts) if job.get("picks") else several(tracks, most, clearest, starts)
+    # (who the player picked, by studio_export's own choice from the tracks; or the clearest few, or one through its cuts (2242) and its numbers (2263))
+    got = choose_people(tracks, W, H, job["picks"], job.get("cuts") or [], starts=starts) if job.get("picks") else several(tracks, most, clearest, starts)
+    if job.get("picks") or most > 1 or starts or got and carried_on(got[0], tracks):
         if job.get("picks") and all(b is None for b in got):
             return 5
         who = [k for k, b in enumerate(got) if b is not None]

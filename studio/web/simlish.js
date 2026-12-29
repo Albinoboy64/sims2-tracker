@@ -189,8 +189,10 @@
     while (top > 0 && rows[top - 1] > plenty) top--;
     while (foot < h - 1 && rows[foot + 1] > plenty) foot++;
     const high = Math.max(5, foot - top + 1), thick = 2 * mid(depth, .8);
-    if (thick > .45 * high && h > 16) return false;   // (one solid shape, as a sun in the sky: the heaviest lettering's strokes are about a quarter of its height)
-    if (apart2 < 45) return sharp < .5 ? false : null;   // (2247: a plain shaded picture isn't faint writing)
+    // (one solid shape, as a sun in the sky: the heaviest lettering's strokes are about a quarter of its height. Soft small print runs together to
+    // half of it or more, so a row much longer than it's high has to be solid nearly all through: 2257)
+    if (thick > (right - left < 1.8 * high ? .45 : .7) * high && h > 16) return false;
+    if (apart2 < 45) return sharp < .5 || apart2 < 20 ? false : null;   // (2247: a plain shaded picture isn't faint writing)
     return {w, h, on, top, left, high, long: Math.max(5, right - left + 1), thick, colour: vals.map(l => mid(l)), cut, ink, sharp};
   }
   // (2210, 2246) the finder can take a face for writing, so the photo Sims' own models say where the heads are: [{x, y, r}], in the picture's points.
@@ -331,16 +333,16 @@
   async function read(cv, them = null) {   // (them: where the heads are, looked for when not given)
     const W = cv.width, H = cv.height, on = flat(cv), boxes = await find(on), px = on.getContext("2d").getImageData(0, 0, W, H).data;
     them ||= boxes.length ? await heads(on) : [];
-    return apart(boxes.filter(b => {   // (2246: not one whose middle is on someone's head)
-      const x = b.x + (Math.cos(b.t) * b.w - Math.sin(b.t) * b.h) / 2, y = b.y + (Math.sin(b.t) * b.w + Math.cos(b.t) * b.h) / 2;
-      return !them.some(h => Math.hypot(h.x - x, h.y - y) < h.r);
-    }).sort((p, q) => p.y - q.y || p.x - q.x).map(b => {
+    return apart(boxes.sort((p, q) => p.y - q.y || p.x - q.x).map(b => {
+      const x = b.x + (Math.cos(b.t) * b.w - Math.sin(b.t) * b.h) / 2, y = b.y + (Math.sin(b.t) * b.w + Math.cos(b.t) * b.h) / 2, over = them.some(h => Math.hypot(h.x - x, h.y - y) < h.r);
       const L = lettersIn(px, W, H, b), box = whole(px, W, H, b, L);
       const all = box === b ? L : lettersIn(px, W, H, box);
       const got = all === null ? L : all;
-      // (large with soft edges, or large, less than crisp and touching a head, may be skin, hair or cloth: left as it is until it's clicked)
+      // (its middle on someone's head, large with soft edges, or large, less than crisp and touching a head: it may be skin, hair or cloth, so it's
+      // left as it is until it's clicked, 2246. On a head, soft edges are the face's own, and a crisp row much longer than it's high is a title, 2256)
+      const face = over && !(got && got.sharp >= .5), title = got && got.sharp >= .75 && got.long > 2.5 * got.high && b.h >= 30;
       const touches = them.some(h => { const x = h.x - b.x, y = h.y - b.y, u = Math.cos(b.t) * x + Math.sin(b.t) * y, v = Math.cos(b.t) * y - Math.sin(b.t) * x; return b.h > .5 * h.r && Math.hypot(u - Math.max(0, Math.min(b.w, u)), v - Math.max(0, Math.min(b.h, v))) < h.r; });
-      return {box: all === null ? b : box, letters: got, keep: !!got && (touches && got.sharp < .75 || b.h >= 60 && got.sharp < .5)};
+      return {box: all === null ? b : box, letters: face ? false : got, keep: !!got && (over && !title || touches && got.sharp < .75 || b.h >= 60 && got.sharp < .5)};
     }).filter(p => p.letters !== false));
   }
   // lines close together: each no taller than leaves a gap to the next
@@ -367,11 +369,13 @@
       const n = pieces.filter(p => p.letters && !p.keep).length;
       ok.disabled = !n && !changed;
       body.querySelector("#slSay").textContent = n ? `${n} piece${n === 1 ? "" : "s"} of writing changed. Click one to put its real writing back.` : `${changed ? "All the real writing is back" : "Nothing is changed"}. Click a piece to change it.`;
+      const left = unsure.filter(p => p.keep).length, said = body.querySelector("#slUnsure");   // (2268: not those clicked since)
+      said.hidden = !left; said.textContent = `${left} ${left === 1 ? "piece" : "pieces"} may not be writing, so ${left === 1 ? "it's" : "they're"} left as ${left === 1 ? "it is" : "they are"}. Click ${left === 1 ? "it" : "one"} to change it.`;
       body.querySelectorAll("[data-sl]").forEach(b => { const p = pieces[+b.dataset.sl]; b.setAttribute("aria-pressed", String(!p.keep)); });
     };
     try { pieces = await read(cv); await wait(0); } catch (e) { err = String(e?.message || e); }
     if (!body.isConnected) return null;   // (closed meanwhile)
-    const can = (pieces || []).map((p, k) => [p, k]).filter(([p]) => p.letters), faint = (pieces || []).length - can.length, unsure = can.filter(([p]) => p.keep).length;
+    const can = (pieces || []).map((p, k) => [p, k]).filter(([p]) => p.letters), faint = (pieces || []).length - can.length, unsure = can.map(([p]) => p).filter(p => p.keep);
     if (err || !can.length) {
       body.innerHTML = `<p${err ? ' class="err" role="alert"' : ""}>${err ? `Couldn't look for writing: ${esc(err.replace(/\.$/, ""))}. Try again.` : faint ? "There's writing here, but it's too faint to change." : "No writing was found in this picture."}</p>`;
       await asked; return null;
@@ -380,7 +384,7 @@
     body.innerHTML = `<div class="sl-pic" style="aspect-ratio:${cv.width}/${cv.height};max-width:min(100%, ${Math.round(56 * cv.width / cv.height)}vh)"><canvas width="${cv.width}" height="${cv.height}" role="img" aria-label="Your picture with its writing changed"></canvas>`
       + can.map(([{box: b}, k], j) => `<button type="button" data-sl="${k}" aria-pressed="true" aria-label="Piece ${j + 1} of writing in Simlish" style="left:${pc(b.x / cv.width)};top:${pc(b.y / cv.height)};width:${pc(b.w / cv.width)};height:${pc(b.h / cv.height)};transform:rotate(${b.t.toFixed(4)}rad)"></button>`).join("") + `</div>`
       + `<p class="hint" id="slSay" role="status"></p>` + (faint ? `<p class="hint">${faint} more ${faint === 1 ? "is" : "are"} too faint to change.</p>` : "")
-      + (unsure ? `<p class="hint">${unsure} ${unsure === 1 ? "piece" : "pieces"} may not be writing, so ${unsure === 1 ? "it's" : "they're"} left as ${unsure === 1 ? "it is" : "they are"}. Click ${unsure === 1 ? "it" : "one"} to change it.</p>` : "")
+      + `<p class="hint" id="slUnsure" hidden></p>`
       + `<p><button type="button" class="btn small" id="slOther">Different letters</button></p>`
       + `<p class="hint">Screens, printed signs and plain lettering come out best. Crowded shop fronts, curved or carved letters and writing over a busy background come out rough. The letters are the tracker's own, not the game's.</p>`;
     body.onclick = e => {

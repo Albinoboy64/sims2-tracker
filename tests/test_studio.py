@@ -346,14 +346,14 @@ class CaptureHelper(TempCase):
         self.assertEqual(bo.seen_at([1, 0, 0, 1, 0, 0, 0], gap=3), [1, True, True, 1, 0, 0, 0])
         # three people: 1 the largest throughout, 2 lost and found again as 5, 3 there for a moment only
         T = [{1: [0, 0, 50, 90], **({2: [60, 0, 80, 50]} if f < 20 else {5: [61, 0, 81, 50]} if f >= 26 else {}), **({3: [90, 0, 99, 20]} if f < 5 else {})} for f in range(50)]
-        self.assertEqual(bo.biggest(T), [1, 5, 2])
+        self.assertEqual(bo.biggest(T), [1, 5, 2, 3])
 
         def several(T, most, starts=()):
             return bo.several(T, most, lambda clicks: ex.choose_people(T, 100, 100, [[{"t": f / 30, "x": x / 100, "y": y / 100}] for f, x, y in clicks], [s / 30 for s in starts], back=most), starts)
         got = several(T, 6)
         self.assertEqual([g[45] for g in got][0], [0, 0, 50, 90])
         self.assertIn([61, 0, 81, 50], [g[45] for g in got])
-        self.assertLessEqual(len(got), 3)
+        self.assertEqual(len(got), 2, "3 isn't followed")
         # (2204) nobody picked, two people, a cut: both followed through every shot, not only the one they're largest in
         left, right = [10, 0, 30, 60], [60, 0, 80, 60]
         two = [{1: left, 2: right}] * 60 + [{3: [12, 0, 36, 70], 4: [58, 0, 82, 70]}] * 120
@@ -386,6 +386,20 @@ class CaptureHelper(TempCase):
         self.assertEqual(several([{1: right}] * 60 + [{2: left}] * 90, 1, [60]), [[right] * 60 + [left] * 90])
         shots = [{2 * (f // 60) + 1: left, 2 * (f // 60) + 2: right} for f in range(720)]   # (2243: twelve shots alike)
         self.assertEqual(sorted(several(shots, 2, list(range(60, 720, 60)))), [[left] * 720, [right] * 720])
+        # (2254) more people than Sims, whoever's a little larger changing from shot to shot: still the same person
+        grown = lambda b, by: [b[0], b[1], b[2], b[3] + by]   # noqa: E731
+        turns = [{2 * (f // 90) + 1: grown(left, 6 * (f // 90 % 2 == 0)), 2 * (f // 90) + 2: grown(right, 6 * (f // 90 % 2))} for f in range(270)]
+        self.assertEqual({g[0] for g in several(turns, 1, [90, 180])[0]}, {left[0]})
+        # (2261) a chair taken for a person for a moment in each shot isn't the second Sim's
+        moment = [{2 * (f // 90) + 1: left, **({2 * (f // 90) + 2: right} if f % 90 < 28 else {})} for f in range(270)]
+        self.assertEqual(several(moment, 2, [90, 180]), [[left] * 270])
+        # (2263) and with no cut, someone's numbers count together: found at all, and followed through them
+        renum = [{100 + f // 40: left, 200 + (f + 20) // 40: right} for f in range(400)]
+        self.assertEqual(sorted(several(renum, 2)), [[left] * 400, [right] * 400])
+        self.assertEqual([bo.carried_on(several(t, 1)[0], t) for t in (renum, [{1: left, 2: [60, 0, 70, 30]}] * 60)], [True, False])
+        # (2262) lost while someone passes, and back within a second under their own number: not whoever passed
+        passed = [{**({1: left} if f < 40 or f >= 62 else {}), **({9: [20 + f - 45, 0, 40 + f - 45, 60]} if 42 <= f < 90 else {})} for f in range(150)]
+        self.assertEqual([[round(x) for x in g] for g in ex.choose_people(passed, 100, 100, [[{"t": 0.5, "x": 0.2, "y": 0.2}]], [])[0]], [left] * 150)
         # (2244) a click on a new shot's first frame, its cut a little after that frame's own time
         crossed = [{1: left, 2: right}] * 40 + [{3: right, 4: left}] * 60
         a = ex.choose_people(crossed, 100, 100, [[{"t": 1.33, "x": 0.7, "y": 0.2}]], [1.33], starts=[40])[0]
