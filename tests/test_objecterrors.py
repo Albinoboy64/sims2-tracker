@@ -111,8 +111,9 @@ class Reading(Folder):
         self.put("ObjectError_N001_t5.txt", log().replace("Zoë", "Z@").encode().replace(b"@", b"\xeb\x7f"))   # Windows-1252 with a stray byte
         self.put("ObjectError_N001_t6.txt", log(steps=(IDLE,) * 2000))
         got = {g["logs"][0]["file"][-6:-4]: g for g in self.explain()}
-        for k in ("t1", "t2", "t3"):
-            self.assertIn("couldn't follow", got[k]["verdict"])
+        for k in ("t1", "t2"):
+            self.assertIn("is empty, or isn't written", got[k]["verdict"], "(2221) its first lines aren't promised where there are none")
+        self.assertIn("couldn't follow", got["t3"]["verdict"])
         self.assertEqual(len(got["t3"]["lines"][0]), 200, "long lines are cut")
         both = O.read(self.tmp)
         self.assertIn("Zë\x7f", [w for g in both for w in g["who"]], "read as Windows-1252 only on its own line")
@@ -159,6 +160,29 @@ class Matching(Folder):
         self.package("a.package", NOW + 500)
         [g] = self.explain({"a.package": cache["a.package"]})
         self.assertIn("added or changed since", g["verdict"])
+
+    def test_two_files_that_change_the_same_step(self):
+        """(2212) The game keeps the one it reads last: a folder's files as Windows lists them, a subfolder when its name comes up."""
+        os.makedirs(os.path.join(self.dl, "m"))
+        for n in ("a.package", "z_last.package", "m\\deep.package"):
+            self.package(n)
+        self.put("ObjectError_N001_t1.txt", log())
+        [g] = self.explain({n: beh((0x7FD46CD0, 280)) for n in ("a.package", "z_last.package", "m\\deep.package")})
+        self.assertEqual([f["file"] for f in g["files"]], ["z_last.package", "m\\deep.package", "a.package"])
+        self.assertEqual(g["verdict"], "3 of your files change the very step it stopped at. The game reads z_last.package last, so it uses that one: look there first.")
+
+    def test_no_false_all_clear(self):
+        """(2211) Nothing found is only said when the steps were there to look up, and the check's notes could be used."""
+        self.put("ObjectError_N001_t1.txt", log())
+        gone = {"gone.package": beh((0x7FD46CD0, 280)), "other.package": beh((1, 1))}
+        [g] = self.explain(gone, checked=True)
+        self.assertEqual((g["files"], g["verdict"]), ([], "gone.package changed the very step it stopped at, and it has left Downloads since the last check, so it may already be put right."))
+        for kept in ({"a.package": {"rec": None}}, {"a.package": {"rec": {"beh": [[1]]}}, "b.package": beh((1, 1))}):
+            [g] = self.explain(kept, checked=True)
+            self.assertTrue(g["verdict"].startswith("Check Downloads"), "notes that can't be used")
+        self.put("ObjectError_N001_t1.txt", log().split("    Node:")[0].encode())
+        [g] = self.explain({"b.package": beh((1, 1))}, checked=True)
+        self.assertIn("stops before it says which steps", g["verdict"])
 
     def test_an_object_by_its_name(self):
         self.package("ottoman.package")

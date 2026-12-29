@@ -10,6 +10,14 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 Everything waiting here went out in 8.91 to 9.01 (29 Dec 2026).
 
 - Copying a video with the capture helper: arms and legs follow the person in the video more closely.
+- Copying a video with the capture helper: people are followed through a cut, and two Sims no longer copy the same person when one of them isn't in the next shot.
+- Photo Sims: hair goes into the game in the colour you see, whether it's one of the game's or from Downloads.
+- Photo Sims: the closest hairstyles come in the person's hair colour where there is one, and each style is listed once.
+- Make for the game, Simlish: all of the old letters are covered, see-through pictures work, and faces aren't taken for writing. The real writing can be put back later too.
+- Make for the game: New shapes for hair works again with hair recolours in Downloads.
+- Game stability names the right file when several change the same thing, and says when it can't tell.
+- Studio's Scene: a sunken hot tub moved on a slope sits on the ground, with no gap and no ground in the water.
+- The main buttons can be read with Windows' own contrast themes.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

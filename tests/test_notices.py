@@ -149,6 +149,8 @@ class SharedReading(TempCase):
                 f.write(b"new")
             wait_for(lambda: any(i.get("why") == "changed" and notices.same_folder(i.get("folder"), self.dl) for i in told),
                      "a changed notice for the Downloads folder")
+            at = next(i["at"] for i in told if i.get("why") == "changed")
+            self.assertLess(at, time.time() - 0.19, "(2234) it says when it changed, not when this was told")
         w.stop()
         self.assertFalse(w.watched(self.dl))
 

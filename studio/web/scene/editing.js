@@ -97,7 +97,7 @@
     for (const i of selSims()) { const r = simRec(i); if (r.locked) continue; r.place.x += mx; r.place.y += my; if (r.seat) unseat(i, true); }
     for (const k of selItems()) {
       const r = S.scene.items[k]; if (r.locked) continue;
-      r.place.x += mx; r.place.y += my;
+      r.place.x += mx; r.place.y += my; bedTub(k);
       S.scene.sims.forEach((s, i) => { if (s.seat?.item === k) seatPlace(i); });
     }
   }
@@ -143,6 +143,7 @@
       for (const [r, i, k] of recs) {
         r.place.turn = (r.place.turn || 0) + by;
         if (i >= 0 && r.seat) unseat(i);
+        if (k !== undefined) bedTub(k);
         if (k !== undefined) S.scene.sims.forEach((s, j) => { if (s.seat?.item === k) seatPlace(j); });
       }
     });

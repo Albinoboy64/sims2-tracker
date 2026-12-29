@@ -35,6 +35,32 @@
     for (const w of moved) putUp(w.r, (w.z || 0) - w.sink + sinkOf(w.r));
     if (moved.length) draw();
   }
+  // (2213) a sunken tub moved on a lot lies on the highest of the ground (or floor) under it, with whoever's in it: left at the height it had,
+  // the ground of a slope came up through the water, or was cut away behind it. Another storey's floor, a metre or more above, isn't under it
+  function bedTub(k) {
+    const it = S.items[k], h = it?.stage?.holes?.[0], pl = S.scene.lot && S.room?.stage && S.view?.places?.[S.room.slot];
+    if (!h || !pl) return;
+    const p = it.rec.place, was = p.z || 0, a = pl.turn || 0, w = (p.turn || 0) + h[3] - a, c = Math.cos(w), s = Math.sin(w), [x0, y0, x1, y1] = h.slice(4, 8);
+    const cp = Math.cos(p.turn || 0), sp = Math.sin(p.turn || 0), ox = p.x + cp * h[0] - sp * h[1] - (pl.x || 0), oy = p.y + sp * h[0] + cp * h[1] - (pl.y || 0);
+    const lx = Math.cos(a) * ox + Math.sin(a) * oy, ly = Math.cos(a) * oy - Math.sin(a) * ox, lz = pl.z || 0;   // (where it is in the lot's own space)
+    const edges = [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]], under = [], mid = [];
+    for (const [, v] of lotTris(S.room.stage)) for (let i = 0; i < v.length; i += 9) {
+      if (Math.min(v[i], v[i + 3], v[i + 6]) > lx + 4 || Math.max(v[i], v[i + 3], v[i + 6]) < lx - 4 || Math.min(v[i + 1], v[i + 4], v[i + 7]) > ly + 4 || Math.max(v[i + 1], v[i + 4], v[i + 7]) < ly - 4) continue;
+      let pts = [0, 3, 6].map(n => { const dx = v[i + n] - lx, dy = v[i + n + 1] - ly; return [c * dx + s * dy, c * dy - s * dx, v[i + n + 2] + lz]; });
+      for (const [e, at, way] of edges) pts = pts.flatMap((q, n) => {   // (what of it is inside the tub's edges)
+        const r = pts[(n + 1) % pts.length], dq = way * (q[e] - at), dr = way * (r[e] - at), cut = dq * dr < 0 ? [q.map((o, j) => o + dq / (dq - dr) * (r[j] - o))] : [];
+        return dq >= 0 ? [q, ...cut] : cut;
+      });
+      if (pts.length) under.push(...pts.map(q => q[2]));
+      const m = triAt([lx + c * (x0 + x1) / 2 - s * (y0 + y1) / 2, ly + s * (x0 + x1) / 2 + c * (y0 + y1) / 2, 100], [0, 0, -1], v, i);
+      if (m !== null) mid.push(100 - m + lz);
+    }
+    if (!mid.length) return;
+    const near = mid.reduce((b, z) => Math.abs(z - was - h[2]) < Math.abs(b - was - h[2]) ? z : b), by = under.reduce((t, z) => z < near + 1 ? Math.max(t, z) : t, near) - h[2] - was;
+    if (Math.abs(by) < 0.02) return;   // (a floor's own thickness)
+    putUp(it.rec, was + by);
+    for (const r of S.scene.sims) if (r.seat?.item === k) putUp(r, (r.place.z || 0) + by);
+  }
   // (1822) one that's hidden with Sims still in it: its floor stays open, or it would close over them
   const hiddenTubs = () => S.items.filter((it, n) => it.stage?.holes && it.rec.hidden && onPiece(n).length).map(it => [it.stage.holes, it.rec.place]);
   // the ground a lot's own sunken tubs take up, near this height, for finding a clear place: what's drawn of one is too low to be met at the knee

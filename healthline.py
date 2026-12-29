@@ -94,11 +94,12 @@ def snapshot(save_findings, cc_kept, changed_at, crash_at, good, peak):
     dl = None
     if cc_kept:
         rep, at = cc_kept["report"], cc_kept.get("finished")
+        read = cc_kept.get("started") or at   # (2234: a check lists the folder as it starts, so a change since then isn't in it)
         found = [f for f in rep.get("findings") or [] if f.get("level") == "problem"]
         dl = {"at": at, "exists": bool(rep.get("exists", True)),
               "damaged": sum(f.get("kind") == "damaged_inside" for f in found),
               "problems": sum(f.get("kind") != "damaged_inside" for f in found),
-              "changed": bool(changed_at and at and changed_at > at)}
+              "changed": bool(changed_at and read and changed_at > read)}
     crash = {"last": crash_at, "good_end": (good or {}).get("end")} if crash_at or good else None
     memory = {"mb": peak["mb"], "limit_mb": peak["limit_mb"]} if peak else None
     return {"save": save, "downloads": dl, "crash": crash, "memory": memory}

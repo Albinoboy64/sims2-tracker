@@ -936,6 +936,11 @@
         const whole = {...tr, f: Array(45).fill(one)}, all = K.turnRound(whole), part = K.turnRound(tr, d, 15, 30), twice = K.turnRound(all.track);
         eq([all.track.f.some(p => facing(p) === facing(one)), JSON.stringify(twice.track.f[7].w.map(q => q.map(v => v + 0))) === JSON.stringify(one.w), all.track.hands[0]], [false, true, {l: "R", r: "L"}], "turned round all through, and back");
         eq([part.a, part.b, new Set(part.track.f.map(facing)).size, part.detail[20], part.detail[5], part.detail.handsSeen, part.track.hands[5]], [12, 33, 1, {l: 2, r: 1, lSeen: false, rSeen: true}, {l: 1, r: 2, lSeen: true, rSeen: false}, [1, 0], {l: "L", r: "R"}], "a part of it, to where the reading turned about");
+        // (2207) with the camera's own turn taken out of the points, turned about in the camera's view: 40 degrees on, once off by 80
+        const cam = 40 * Math.PI / 180, B = [[Math.cos(cam), 0, Math.sin(cam)], [0, 1, 0], [-Math.sin(cam), 0, Math.cos(cam)]], by = q => [0, 1, 2].map(r => B[r][0] * q[0] + B[r][1] * q[1] + B[r][2] * q[2]);
+        const heading = p => K.M.bodyFrame(p.w).heading, plain = K.turnRound({f: Array(20).fill(one)}).track.f[9], seen = {...one, w: one.w.map(q => [...by(q), q[3]])}, right = plain.w.map(q => [...by(q), q[3]]);
+        const got = K.turnRound({f: Array(20).fill(seen), back: Array(20).fill(B)}).track.f[9].w;
+        ok(got.every((q, i) => q.every((v, k) => Math.abs(v - right[i][k]) < 1e-9)) && Math.abs(K.M.wrap(heading({w: got}) - heading(seen))) > 3, "turned round with a camera that had turned (2207)");
         const flick = K.turnRound({f: Array.from({length: 45}, (_, f) => f === 9 || (f > 20 && f < 25) ? other : one), cuts: new Set()});
         eq(new Set(flick.track.f.map(facing)).size, 1, "a few frames read the right way already stay so");
         // (three badly read frames in a row, by way of a side view: they once swapped which half counted as the wrong one)
@@ -1441,6 +1446,7 @@
         // (28 Dec 2026) several people: each their own, one gone for a while with nothing in those frames, and a camera that turned isn't a still one
         const both = kt.helperTracks({fps: 30, still: false, people: [{who: 1, frames: seven}, {who: 4, frames: seven.map((x, j) => j < 5 ? x : null)}]}, 7, 1 / 30, true);
         eq(JSON.stringify(both.map(t => [t.pick, +t.seen.toFixed(2), t.stillCamera, t.f.map(p => p && p.id), t.root[5], t.hands[5]])), '[[1,1,false,[0,0,0,0,0,0,0],[5,0],{"l":4}],[4,0.71,false,[1,1,1,1,1,null,null],null,null]]', "two people");
+        eq(kt.helperTracks({fps: 30, still: false, back: seven.map((_, j) => j), people: [{who: null, frames: seven}]}, 4, 2 / 30, true)[0].back, [0, 2, 4, 6], "the camera's turn, at Studio's own rate");
         // (650) a quick sit in the middle of standing: 0.8 s is one, 0.6 s isn't
         const quick = n => { const P = Array.from({length: 48}, (_, f) => f >= 18 && f < 18 + n ? pose(0.33, 0.07) : pose(0.02, 0.45)); return M3.seatFix(P)[18 + (n >> 1)] > 0.9; };
         eq([12, 9].map(quick), [true, false], "sitting down for 0.8 s, and for 0.6");
@@ -2941,8 +2947,26 @@
         const one = px(show); q("#slOther").click(); ok(off(px(show), one, 0, 400) > 300, "other letters"); q("#askOk").click();
         await until(() => M.recipes[0].picture.img !== was, "on the wall"); ok(off(px(M.recipes[0].picture.img.full), real, 60, 150) > 1500, "the changed picture is the one used");
         await go(); eq(qa("#ask [data-sl]").length, 2, "from the real writing again, not from the Simlish"); q("#askNo").click(); await sleep(50);
-        q("#mkUndo").click(); eq(M.recipes[0].picture.img === was, true, "Undo puts the real picture back");
+        const kept = StudioMaker.draftOut().state.pics[0]; ok(kept.real && kept.real !== kept.img, "the real picture kept with a draft, or a painting put in the game (2222)");
+        q("#mkUndo").click(); eq(M.recipes[0].picture.img === was, true, "Undo puts the real picture back"); eq("real" in StudioMaker.draftOut().state.pics[0], false, "and nothing more kept");
       });
+      // (2208 to 2210) old letters all gone, whatever's behind them; and only writing taken for writing
+      const SS = window.StudioSimlish, on = (w, h, draw) => { const c = Object.assign(document.createElement("canvas"), {width: w, height: h}); draw(c.getContext("2d", {willReadFrequently: true}), w, h); return c; };
+      const word = (colour, font, text, back) => on(600, 400, (x, w, h) => { if (back) { x.fillStyle = back; x.fillRect(0, 0, w, h); } x.fillStyle = colour; x.font = font; x.textAlign = "center"; x.fillText(text, w / 2, 250, 540); });
+      const left = async (c, is) => {   // (how much of the real letters is outside what was painted out, in every hundred)
+        const p = await SS.read(c), a = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let all = 0, out = 0;
+        for (let k = 0; k < a.length / 4; k++) if (is(a.subarray(4 * k, 4 * k + 4))) { const x = k % c.width, y = (k - x) / c.width; all++; if (!p.some(({box: b, letters: L}) => L && x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1)) out++; }
+        return [p, 100 * out / all];
+      };
+      for (const f of ["bold 139px Impact", "bold 110px Georgia"]) { const c = word("#111111", f, "OPEN NOW", "#ffffff"), [p, out] = await left(c, q4 => q4[0] < 100); ok(p.length && p.every(x => x.letters.ink === 0) && out < 0.5, f + ": the whole of the letters: " + out.toFixed(1)); }
+      for (const [colour, light] of [["#f28c28", false], ["#111111", false], ["#ffffff", true]]) {
+        const c = word(colour, "bold 120px Arial", "PIZZA"), [p, out] = await left(c, q4 => q4[3] > 200), now = SS.redraw(c, p).getContext("2d").getImageData(0, 0, 600, 400).data;
+        ok(p.length === 1 && out < 0.5, colour + " on see-through: found");
+        let other = 0; for (let k = 0; k < now.length; k += 4) if (now[k + 3] > 200 && Math.abs(now[k] - parseInt(colour.slice(1, 3), 16)) > 40) other++;
+        eq(other, 0, colour + ": nothing left of the old letters");
+      }
+      const soft = on(600, 600, (x, w, h) => { const l = x.createRadialGradient(250, 260, 20, 300, 300, 280); l.addColorStop(0, "#e8b99a"); l.addColorStop(1, "#5a3a2c"); x.fillStyle = l; x.fillRect(0, 0, w, h); x.filter = "blur(9px)"; x.fillStyle = "#6b2f2a"; x.fillRect(210, 400, 180, 34); x.fillStyle = "#2a1a16"; x.fillRect(150, 220, 90, 30); x.fillRect(360, 220, 90, 30); }).getContext("2d").getImageData(0, 0, 600, 600).data;
+      eq([[200, 390, 200, 56], [140, 210, 110, 50]].map(([x, y, w, h]) => SS.lettersIn(soft, 600, 600, {x, y, w, h, t: 0})), [false, false], "soft shading, as on a face, isn't letters");
     });
     await check("8.37 controls: in Make for the game, Undo takes back a change of a wall's picture size", async () => {
       await k37Maker("walls", k37Item, k37Wall(), async M => {
@@ -3356,6 +3380,17 @@
           delete it.rec.place.z; const was = it.stage; it.stage = {...was, holes: [[0, 0, 0, 0, -1, -1, 1, 1]]}; sit();
           eq(X.kit.hiddenTubs().length, 0, "in sight: drawn as it is"); it.rec.hidden = true; eq(X.kit.hiddenTubs(), [[it.stage.holes, it.rec.place]], "hidden, with someone in it");
           X.unseat(0, true); eq(X.kit.hiddenTubs().length, 0, "hidden and empty"); it.rec.hidden = false; it.stage = was;
+        }
+        {   // (2213) moved on a sloping lot: on the highest ground under it, them with it; the floor above isn't under it
+          const S0 = StudioScene.state, was = [S0.room, S0.scene.lot, it.stage, S0.view.places[90]], flat = [-10, -10, -1, 10, -10, 1, 10, 10, 1, -10, 10, -1], up = flat.map((v, n) => n % 3 === 2 ? v + 3 : v);
+          const b64 = a => { let s = ""; for (const x of new Uint8Array(a.buffer)) s += String.fromCharCode(x); return btoa(s); }, mesh = (v, more) => ({mesh: {pos: b64(new Float32Array(v)), tri: b64(new Uint16Array([0, 1, 2, 0, 2, 3])), ...more}});
+          try {
+            S0.room = {slot: 90, stage: {body: {parts: [mesh(flat, {ground: true}), mesh(up, {floor: true})]}}}; S0.scene.lot = {id: 1}; S0.view.places[90] = {x: 0, y: 0, turn: 0};
+            it.stage = {...it.stage, holes: [[0, 0, 0, 0, -0.5, -0.5, 2.5, 2.5, 0.42]]}; Object.assign(it.rec.place, {x: 0, y: 0, turn: 0}); delete it.rec.place.z; sit();
+            X.kit.bedTub(0); eq([it.rec.place.z, z()], [0.25, -0.661], "up on the highest of it"); it.rec.place.x = -4; X.kit.bedTub(0); eq([it.rec.place.z, z()], [-0.15, -1.061], "and down again");
+            it.rec.place.turn = Math.PI / 2; X.kit.bedTub(0); eq(it.rec.place.z, -0.35, "turned"); it.rec.place.z = 2.8; X.kit.bedTub(0); eq(it.rec.place.z, 2.65, "upstairs, on that floor");
+            S0.view.places[90] = {x: 1, y: 0, turn: Math.PI}; Object.assign(it.rec.place, {x: 1, y: 0, turn: 0, z: 0}); X.kit.bedTub(0); eq(it.rec.place.z, 0.05, "a lot that's turned and moved");
+          } finally { [S0.room, S0.scene.lot, it.stage] = was; if (was[3]) S0.view.places[90] = was[3]; else delete S0.view.places[90]; X.unseat(0, true); Object.assign(it.rec.place, {x: 0, y: 0, turn: 0}); delete it.rec.place.z; delete rec.place.z; }
         }
         {   // (1944) stood up out of it: on the floor beside it, facing away, not on its water
           sit(); const {x: sx, y: sy} = rec.place; X.kit.offSeat(0); const b = X.kit.pieceBox(it.stage), p = it.rec.place;

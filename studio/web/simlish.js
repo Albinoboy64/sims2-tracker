@@ -111,25 +111,34 @@
       if (Math.hypot(...e) < Math.hypot(...f)) [e, f] = [f, e];
       if (e[0] < 0 && Math.abs(e[0]) > .2 * Math.abs(e[1]) || Math.abs(e[0]) <= .2 * Math.abs(e[1]) && e[1] > 0) e = e.map(v => -v);
       const w = 2 * Math.hypot(...e), h = 2 * Math.hypot(...f), t = Math.atan2(e[1], e[0]), X = (b.cx + .5) * sx, Y = (b.cy + .5) * sy, C = Math.cos(t), D = Math.sin(t);
-      out.push({x: X - C * w / 2 + D * h / 2, y: Y - D * w / 2 - C * h / 2, w, h, t});
+      out.push({x: X - C * w / 2 + D * h / 2, y: Y - D * w / 2 - C * h / 2, w, h, t, sure: sum / n});
     }
+    return out;
+  }
+  // a see-through picture on what its writing shows up against: white, or black when what's in it is light
+  function flat(cv) {
+    const out = canvasOf(cv.width, cv.height), g = out.getContext("2d", {willReadFrequently: true}), px = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+    let light = 0, n = 0, clear = false;
+    for (let k = 0; k < px.length; k += 4) if (px[k + 3] < 128) clear = true; else { n++; light += .299 * px[k] + .587 * px[k + 1] + .114 * px[k + 2]; }
+    g.fillStyle = clear && light > 170 * n ? "#000" : "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(cv, 0, 0);
     return out;
   }
   async function find(cv) {
     const f = Math.min(1, 960 / Math.max(cv.width, cv.height)), nw = Math.max(32, Math.round(cv.width * f / 32) * 32), nh = Math.max(32, Math.round(cv.height * f / 32) * 32);
     const small = canvasOf(nw, nh), g = small.getContext("2d", {willReadFrequently: true});
-    g.fillStyle = "#fff"; g.fillRect(0, 0, nw, nh); g.imageSmoothingQuality = "high"; g.drawImage(cv, 0, 0, nw, nh);
+    g.imageSmoothingQuality = "high"; g.drawImage(cv, 0, 0, nw, nh);
     const px = g.getImageData(0, 0, nw, nh).data, N = nw * nh, x = new Float32Array(3 * N), M = [.485, .456, .406], D = [.229, .224, .225];
     for (let k = 0; k < N; k++) for (let c = 0; c < 3; c++) x[c * N + k] = (px[4 * k + 2 - c] / 255 - M[c]) / D[c];   // (blue first, as it was taught)
     return boxesFrom(await (await finder())(x, [1, 3, nh, nw]), nw, nh, cv.width, cv.height);
   }
 
-  // ---- one piece of writing: which of its points are letters, and what they're like. null: too faint to tell from what's behind it
+  // ---- one piece of writing: which of its points are letters, and what they're like. null: too faint to tell from what's behind it;
+  // false: not writing at all
   function lettersIn(px, W, H, b) {
     const w = Math.max(8, Math.round(b.w)), h = Math.max(6, Math.round(b.h)), c = Math.cos(b.t), s = Math.sin(b.t), grey = new Uint8Array(w * h), at = new Int32Array(w * h);
     for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
       const x = Math.max(0, Math.min(W - 1, Math.round(b.x + c * (u + .5) - s * (v + .5) - .5))), y = Math.max(0, Math.min(H - 1, Math.round(b.y + s * (u + .5) + c * (v + .5) - .5))), k = y * W + x;
-      at[v * w + u] = k; grey[v * w + u] = .299 * px[4 * k] + .587 * px[4 * k + 1] + .114 * px[4 * k + 2];
+      at[v * w + u] = k; grey[v * w + u] = .299 * px[4 * k] + .587 * px[4 * k + 1] + .114 * px[4 * k + 2] + .001;
     }
     const hist = new Uint32Array(256), n = w * h;
     let all = 0;
@@ -143,10 +152,16 @@
     }
     let rim = 0, light = 0, dark = 0;
     for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) { const k = v * w + u; if (grey[k] <= cut) dark++; if (!v || v === h - 1 || !u || u === w - 1) { rim++; light += grey[k] > cut; } }
-    let ink = light * 2 > rim ? 0 : 1;   // (the box's edge is background: 0, the letters are the dark ones)
+    // (what's behind them is the box's edge and what's a little way outside it: heavy letters fill most of the edge)
+    let ring = 0, bright = 0;
+    for (const v of [-.35 * h - 1, 1.35 * h]) for (let u = 0; u < w; u++) {
+      const x = Math.round(b.x + c * (u + .5) - s * (v + .5) - .5), y = Math.round(b.y + s * (u + .5) + c * (v + .5) - .5), k = 4 * (y * W + x);
+      if (x >= 0 && y >= 0 && x < W && y < H) { ring++; bright += Math.floor(.299 * px[k] + .587 * px[k + 1] + .114 * px[k + 2] + .001) > cut; }
+    }
+    let ink = .8 * light / rim + 1.25 * (ring > w / 2 ? bright / ring : light / rim) + 1.2 * ((n - dark) / n - .5) > 1 ? 0 : 1;   // (0: the letters are the dark ones)
     const many = i => i ? n - dark : dark;
-    if ((many(ink) > .6 * n || many(ink) < 8) && many(1 - ink) >= 8 && many(1 - ink) <= .6 * n) ink = 1 - ink;
-    if (many(ink) < 8 || many(ink) > .8 * n) return null;
+    if ((many(ink) > .92 * n || many(ink) < 8) && many(1 - ink) >= 8 && many(1 - ink) <= .6 * n) ink = 1 - ink;
+    if (many(ink) < 8 || many(ink) > .92 * n) return false;
     const on = new Uint8Array(n), cols = new Uint32Array(w), rows = new Uint32Array(h), vals = [[], [], []], sides = [[], []];
     for (let k = 0; k < n; k++) {
       const is = (grey[k] > cut) === !!ink;
@@ -156,7 +171,12 @@
       for (let q = 0; q < 3; q++) vals[q].push(px[4 * at[k] + q]);
     }
     const mid = (l, f = .5) => l.sort((p, q) => p - q)[Math.min(l.length - 1, Math.floor(l.length * f))];
-    if (Math.abs(mid(sides[0]) - mid(sides[1])) < 45) return null;
+    const apart2 = Math.abs(mid(sides[0]) - mid(sides[1])), step = Math.max(2, Math.round(.04 * h)), edge = [];
+    // (2210: lettering has sharp edges, 0.6 or more of the way from its colour to what's behind it within a few points; a face, which the
+    // finder can take for writing, shades from one to the other: 0.3 to 0.45)
+    for (let v = 0; v < h; v++) for (let u = step; u < w - step; u++) { const k = v * w + u; if (on[k] !== on[k - 1]) edge.push(Math.abs(grey[k + step - 1] - grey[k - step])); }
+    if (edge.length && mid(edge) < (h < 24 ? .4 : .5) * apart2) return false;
+    if (apart2 < 45) return null;
     // how thick the strokes are: how far each point of a letter is from its edge
     const far = new Float32Array(n);
     for (let k = 0; k < n; k++) { if (!on[k]) continue; const x = k % w, y = (k - x) / w; far[k] = Math.min(x && y ? far[k - w - 1] + 1.41 : 1, y ? far[k - w] + 1 : 1, x ? far[k - 1] + 1 : 1, y && x < w - 1 ? far[k - w + 1] + 1.41 : 1); }
@@ -170,7 +190,33 @@
     for (let r = 0; r < h / 3 && rows[top] <= plenty; r++) { const up = Math.floor(h / 2) - r, down = Math.floor(h / 2) + r; top = foot = rows[up] > plenty ? up : down; }
     while (top > 0 && rows[top - 1] > plenty) top--;
     while (foot < h - 1 && rows[foot + 1] > plenty) foot++;
-    return {w, h, on, top, left, high: Math.max(5, foot - top + 1), long: Math.max(5, right - left + 1), thick: 2 * mid(depth, .8), colour: vals.map(l => mid(l))};
+    return {w, h, on, top, left, high: Math.max(5, foot - top + 1), long: Math.max(5, right - left + 1), thick: 2 * mid(depth, .8), colour: vals.map(l => mid(l)), cut, ink};
+  }
+  // (2209) the finder marks large letters short, leaving their tops outside: the box made taller, or longer, line by line for as long as
+  // the letters' strokes go on into it. As it was on a side where they don't stop (they run into something of their own colour)
+  function whole(px, W, H, b, L) {
+    if (!L) return b;
+    const c = Math.cos(b.t), s = Math.sin(b.t), wide = b.w / L.w, tall = b.h / L.h;
+    const inkAt = (u, v) => {
+      const x = Math.round(b.x + c * (u + .5) * wide - s * (v + .5) * tall - .5), y = Math.round(b.y + s * (u + .5) * wide + c * (v + .5) * tall - .5), j = 4 * (y * W + x);
+      return x >= 0 && y >= 0 && x < W && y < H && (Math.floor(.299 * px[j] + .587 * px[j + 1] + .114 * px[j + 2] + .001) > L.cut) === !!L.ink;
+    };
+    // side: how many points along it; at(p, k): point p, k lines out from its edge (0 the last one inside); far: at most; most: more ink than this and it isn't letters
+    const more = (side, at, far, most) => {
+      let was = Uint8Array.from({length: side}, (_, p) => +inkAt(...at(p, 0)));
+      for (let k = 1; k <= far; k++) {
+        const now = new Uint8Array(side);
+        let n = 0;
+        for (let p = 0; p < side; p++) if (!now[p] && (was[p] || p && was[p - 1] || p < side - 1 && was[p + 1]) && inkAt(...at(p, k))) { let q = p; while (q && !now[q - 1] && inkAt(...at(q - 1, k))) q--; for (; q < side && inkAt(...at(q, k)); q++) if (!now[q]) { now[q] = 1; n++; } }
+        if (!n) return k > 1 ? k : 0;   // (and one line of what's behind them)
+        if (n > most) return 0;
+        was = now;
+      }
+      return 0;
+    };
+    const w = L.w - 1, h = L.h - 1, up = more(L.w, (p, k) => [p, -k], .6 * L.h, .97 * L.w), down = more(L.w, (p, k) => [p, h + k], .6 * L.h, .97 * L.w);
+    const left = more(L.h, (p, k) => [-k, p], .5 * L.h, L.h), right = more(L.h, (p, k) => [w + k, p], .5 * L.h, L.h);
+    return up || down || left || right ? {...b, x: b.x + s * up * tall - c * left * wide, y: b.y - c * up * tall - s * left * wide, w: b.w + (left + right) * wide, h: b.h + (up + down) * tall} : b;
   }
 
   // ---- the letters painted out: each point filled from the known ones round it, the nearest counting most (coarse to fine), with the
@@ -178,7 +224,14 @@
   function paintOut(px, W, H, hide) {
     const levels = [];
     let w = W, h = H, col = new Float32Array(3 * W * H), know = new Float32Array(W * H);
-    for (let k = 0; k < W * H; k++) if (!hide[k]) { know[k] = 1; for (let c = 0; c < 3; c++) col[3 * k + c] = px[4 * k + c]; }
+    const solid = new Uint8Array(W * H).fill(1), thin = new Uint8Array(W * H);   // (2208: a see-through picture's points: filled as see-through as those beside them)
+    for (let k = 0; k < W * H; k++) if (!hide[k]) { know[k] = 1; for (let c = 0; c < 3; c++) col[3 * k + c] = px[4 * k + c]; if (px[4 * k + 3] < 128) solid[k] = 0; }
+    if (solid.includes(0)) {
+      const near = [];   // (nearest known point first: whether it's see-through)
+      for (let k = 0; k < W * H; k++) if (!hide[k]) { const x = k % W; if (x && hide[k - 1] || x < W - 1 && hide[k + 1] || k >= W && hide[k - W] || k < W * (H - 1) && hide[k + W]) near.push(k); }
+      const got = new Uint8Array(W * H);
+      for (let q = 0; q < near.length; q++) { const k = near[q], x = k % W; for (const j of [x ? k - 1 : -1, x < W - 1 ? k + 1 : -1, k - W, k + W]) if (j >= 0 && j < W * H && hide[j] && !got[j]) { got[j] = 1; thin[j] = hide[k] ? thin[k] : +!solid[k]; near.push(j); } }
+    }
     levels.push({w, h, col, know});
     while (Math.max(w, h) > 1) {
       const p = levels.at(-1), nw = Math.ceil(w / 2), nh = Math.ceil(h / 2), nc = new Float32Array(3 * nw * nh), nk = new Float32Array(nw * nh);
@@ -210,7 +263,7 @@
       const l = x ? k - 1 : k, q = x < W - 1 ? k + 1 : k, e = hide[l] || hide[q] ? null : Math.abs(px[4 * k + 1] - (px[4 * l + 1] + px[4 * q + 1]) / 2);
       soft[k] = (x ? soft[k - 1] : e || 0) * .95 + (e === null ? (x ? soft[k - 1] : 0) : Math.min(e, 12)) * .05;
     }
-    for (let k = 0; k < W * H; k++) if (hide[k]) { const g = (r() + r() - 1) * 1.6 * soft[k]; for (let c = 0; c < 3; c++) px[4 * k + c] = Math.max(0, Math.min(255, f[3 * k + c] + g)); }
+    for (let k = 0; k < W * H; k++) if (hide[k]) { if (thin[k]) { px[4 * k + 3] = 0; continue; } const g = (r() + r() - 1) * 1.6 * soft[k]; for (let c = 0; c < 3; c++) px[4 * k + c] = Math.max(0, Math.min(255, f[3 * k + c] + g)); }
   }
 
   // ---- the whole picture. pieces: find's boxes with what's in them (`read`); those with `keep` are left as they are
@@ -256,8 +309,12 @@
     return out;
   }
   async function read(cv) {
-    const boxes = await find(cv), px = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
-    return apart(boxes.sort((p, q) => p.y - q.y || p.x - q.x).map(box => ({box, letters: lettersIn(px, cv.width, cv.height, box), keep: false})));
+    const W = cv.width, H = cv.height, on = flat(cv), boxes = await find(on), px = on.getContext("2d").getImageData(0, 0, W, H).data;
+    return apart(boxes.sort((p, q) => p.y - q.y || p.x - q.x).map(b => {
+      const L = lettersIn(px, W, H, b), box = whole(px, W, H, b, L);
+      const all = box === b ? L : lettersIn(px, W, H, box);
+      return {box: all === null ? b : box, letters: all === null ? L : all, keep: false};
+    }).filter(p => p.letters !== false));
   }
   // lines close together: each no taller than leaves a gap to the next
   function apart(pieces) {
@@ -305,5 +362,5 @@
     draw();
     return await asked ? now : null;
   }
-  window.StudioSimlish = {open, read, redraw, boxesFrom, apart, lettersIn, wording, LETTERS};
+  window.StudioSimlish = {open, read, redraw, boxesFrom, apart, lettersIn, whole, find, wording, LETTERS};
 })();

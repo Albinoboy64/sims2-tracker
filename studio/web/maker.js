@@ -565,7 +565,7 @@
     if (!M.view || M.paintOn) return;
     const [lo, hi] = M.view.range || [0, 1.8], hair = (M.kind === "hair" || overlay()) && M.stage?.face, piece = M.kind === "furniture";
     // (8.37, item 52: the player's tilt and zoom on top of the framing; Home and F put both back)
-    M.view.draw(M.yaw, (hair ? 0.05 : piece ? 0.35 : 0.08) + M.tilt, (hair ? 3.2 : piece ? M.fit : 1) * M.zoom, hair ? hi - 0.14 - (lo + hi) / 2 : 0);
+    M.view.draw(M.yaw, (hair ? 0.05 : piece ? -0.35 : 0.08) + M.tilt, (hair ? 3.2 : piece ? M.fit : 1) * M.zoom, hair ? hi - 0.14 - (lo + hi) / 2 : 0);
   };
   // (a piece of furniture: zoomed out so its widest side fits, as the view frames a Sim's height)
   function fitOf(stg) {
@@ -1126,6 +1126,7 @@
       + `<label class="sc-field"><span>Kind</span><select data-tb="kind">${I.kinds.map(x => `<option value="${x.key}"${x.key === k.key ? " selected" : ""}>${esc(x.label)}${x.fields ? "" : ` (top at ${x.height} cm)`}</option>`).join("")}</select></label>`
       + TB_FIELDS.map(num).join("") + `<p class="hint" id="mkTbFit" role="status">${esc(T.fit || "")}</p>`
       + `<label class="sc-field"><span>Style</span><select data-tb="base">${Object.entries(k.bases || TB_BASES).map(([b, w]) => `<option value="${b}"${b === T.base ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>`
+      + (k.key === "wardrobe" ? `<p class="hint">The doors stay shut here, so the picture is the same for both.</p>` : "")   // (2223)
       + fin("top_finish", finishes[0]) + fin("frame_finish", finishes[1])
       + `<label class="sc-field"><span>Price (§)</span><input type="number" data-tb="price" min="${I.price[0]}" max="${I.price[1]}" step="1" value="${T.price}"></label>`
       + `<label class="sc-field"><span>Name</span><input type="text" data-tb="name" maxlength="40" value="${esc(T.name)}" placeholder="Oak side table"></label>`
@@ -1724,5 +1725,5 @@
   // (audit of 8.47, item 5) for leaving.js: what closing now would lose, and whether a draft is still to be kept
   const unsaved = () => !M.open ? [] : M.putting ? ["What's being put in the game right now"] : M.dirty && !draftable() ? ["What you're making in Make for the game"] : [];
   const waiting = () => M.open && draftable() && draftSig() !== M.draftSig;
-  window.StudioMaker = {open, close, unsaved, waiting, keepDraft, get state() { return M; }, makeView, recipeOut, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine, cards, itemCard};
+  window.StudioMaker = {open, close, unsaved, waiting, keepDraft, draftOut, get state() { return M; }, makeView, recipeOut, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine, cards, itemCard};
 })();

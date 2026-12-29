@@ -4645,6 +4645,8 @@
         ok(!q("#ccChangedSince"), "nothing said while Downloads hasn't changed");
         ccLast = {...ccLast, changed_at: at + 60}; renderCc();
         ok(q("#ccChangedSince") && /changed since this check/.test(q("#ccChangedSince").textContent) && q('#ccChangedSince [data-cc="start"]'), "changed since, with Check again");
+        ccLast = {...ccLast, changed_at: at - 2}; renderCc();
+        ok(q("#ccChangedSince"), "and one while it ran, which it may have missed (2234)");
         ccLast = {...ccLast, changed_at: at - 60}; renderCc();
         ok(!q("#ccChangedSince"), "a change before the check isn't mentioned");
       } finally { ccLast = kept; }

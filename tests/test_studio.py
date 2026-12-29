@@ -176,15 +176,20 @@ class CaptureHelper(TempCase):
             for p in (old, new, other):
                 open(p, "wb").close()
             os.utime(old, (time.time() - 2 * 86400,) * 2)
+            gone, kept = (os.path.join(tmpdir, n) for n in ("studio-gvhmr-abc_12", "studio-gvhmr-new"))   # (2239: the helper's working folder, with the part cut out)
+            for p in (gone, kept):
+                os.makedirs(os.path.join(p, "out"))
+            os.utime(gone, (time.time() - 2 * 86400,) * 2)
             a = h.upload_part(self.folder, {"index": 0, "data": base64.b64encode(b"x" * 10).decode()})
             self.assertEqual((os.path.exists(old), os.path.exists(new), os.path.exists(other)), (False, True, True))
+            self.assertEqual((os.path.exists(gone), os.path.exists(kept)), (False, True))
             part = h._uploads[a["token"]]["path"]
             self.assertEqual(os.path.dirname(part), tmpdir)
             out = os.path.join(tmpdir, "studio-helper-job.json")
             open(out, "wb").close()
-            with mock.patch.dict(h._job, {"out": out}), mock.patch.dict(h._proc, {"p": None}):
+            with mock.patch.dict(h._job, {"out": out, "work": kept}), mock.patch.dict(h._proc, {"p": None}):
                 h._at_exit()
-            self.assertEqual((os.path.exists(part), os.path.exists(out), h._uploads), (False, False, {}))
+            self.assertEqual((os.path.exists(part), os.path.exists(out), os.path.exists(kept), h._uploads), (False, False, False, {}))
 
     def test_video_in_pieces(self):
         mp4 = b"\x00\x00\x00\x18ftypmp42" + bytes(range(256)) * 20
@@ -341,15 +346,44 @@ class CaptureHelper(TempCase):
         self.assertEqual(bo.seen_at([1, 0, 0, 1, 0, 0, 0], gap=3), [1, True, True, 1, 0, 0, 0])
         # three people: 1 the largest throughout, 2 lost and found again as 5, 3 there for a moment only
         T = [{1: [0, 0, 50, 90], **({2: [60, 0, 80, 50]} if f < 20 else {5: [61, 0, 81, 50]} if f >= 26 else {}), **({3: [90, 0, 99, 20]} if f < 5 else {})} for f in range(50)]
-        self.assertEqual(bo.biggest(T, 6), [1, 5, 2])
-        got = bo.several(T, 6, lambda f, x, y: ex.choose_boxes(T, 100, 100, [{"t": f / 30, "x": x / 100, "y": y / 100}], []))
+        self.assertEqual(bo.biggest(T), [1, 5, 2])
+
+        def several(T, most, starts=()):
+            return bo.several(T, most, lambda clicks: ex.choose_people(T, 100, 100, [[{"t": f / 30, "x": x / 100, "y": y / 100}] for f, x, y in clicks], [s / 30 for s in starts], back=True), starts)
+        got = several(T, 6)
         self.assertEqual([g[45] for g in got][0], [0, 0, 50, 90])
         self.assertIn([61, 0, 81, 50], [g[45] for g in got])
         self.assertLessEqual(len(got), 3)
+        # (2204) nobody picked, two people, a cut: both followed through every shot, not only the one they're largest in
+        left, right = [10, 0, 30, 60], [60, 0, 80, 60]
+        two = [{1: left, 2: right}] * 60 + [{3: [12, 0, 36, 70], 4: [58, 0, 82, 70]}] * 120
+        got = several(two, 2, [60])
+        self.assertEqual(sorted((g[0], g[59], g[60], g[179]) for g in got), [(left, left, [12, 0, 36, 70], [12, 0, 36, 70]), (right, right, [58, 0, 82, 70], [58, 0, 82, 70])])
+        many = [{10 * s + 1: left, 10 * s + 2: right} for s in range(5) for _ in range(30)]   # (five shots: nobody's own number is there for a quarter of the part)
+        self.assertEqual(sorted(map(tuple, (map(tuple, g) for g in several(many, 2, [30, 60, 90, 120])))), [(tuple(left),) * 150, (tuple(right),) * 150])
+        # (2205) two people clicked in the first shot, one gone from the second: the other isn't given to both
+        gone = [{1: left, 2: right}] * 60 + [{3: [30, 0, 50, 60]}] * 60
+        a, b = ex.choose_people(gone, 100, 100, [[{"t": 1, "x": 0.2, "y": 0.2}], [{"t": 1, "x": 0.7, "y": 0.2}]], [2])
+        self.assertEqual((a[0], b[0], [30, 0, 50, 60] in a, [30, 0, 50, 60] in b), (left, right, True, False))
+        self.assertIsNone(ex.choose_people(gone, 100, 100, [[{"t": 1, "x": 0.2, "y": 0.2}], [{"t": 1, "x": 0.95, "y": 0.9}]], [2])[1], "a click on no one")
+        chair = [{1: left, 2: right}] * 60 + [{3: left, 4: right, **({5: [55, 40, 65, 60]} if f < 20 else {})} for f in range(90)]   # (something taken for a person for a moment)
+        near = [{"t": 1, "x": 0.65, "y": 0.2}]
+        self.assertEqual(ex.choose_people(chair, 100, 100, [near], [2])[0][140], right)
+        # and someone found again under a new number isn't taken by the one who's left the picture
+        again = [{1: left, 2: right}] * 30 + [{3: left}] * 30 + [{}] * 6 + [{5: left}] * 30
+        a, b = ex.choose_people(again, 100, 100, [[{"t": 0.5, "x": 0.2, "y": 0.2}], [{"t": 0.5, "x": 0.7, "y": 0.2}]], [1])
+        self.assertEqual((a[90], b[90]), (left, right))
+        # (2206) a cut is on the frame ffmpeg puts it on: the nearest, a half upwards; and the pictures say which where they can
+        self.assertEqual([ex.cut_frames([c], 900) for c in (1 / 25, 2 / 25, 3 / 25, 1 / 60, 3 / 60, 5 / 24, 0, 40)], [[1], [2], [4], [1], [2], [6], [], []])
+        import types
+        np = types.SimpleNamespace(int16=int, abs=lambda x: types.SimpleNamespace(mean=lambda: abs(x)))
+        shade = [types.SimpleNamespace(astype=lambda t, v=v: v) for v in (10, 11, 10, 200, 201, 200, 200)]
+        self.assertEqual([bo.sharpest(shade, [s], np) for s in (2, 3, 4)], [[3], [3], [3]])
+        self.assertEqual(bo.sharpest(shade, [], np), [])
         turned = lambda d: [[math.cos(math.radians(d)), 0.0, -math.sin(math.radians(d))], [0.0, 1.0, 0.0], [math.sin(math.radians(d)), 0.0, math.cos(math.radians(d))]]
         pan = lambda end, n: [turned(end * k / (n - 1)) for k in range(n)]
         with open(self.helper.BODY, encoding="utf-8") as f:   # (1596: the fitting step's own errors are only noted, so a name gone from there would switch it off unseen)
-            taken = re.findall(r"from studio_export import (\w+)", f.read())
+            taken = [n for line in re.findall(r"from studio_export import ([\w, ]+)", f.read()) for n in line.split(", ")]
         self.assertIn("camera_back", taken)
         self.assertEqual([n for n in taken if not hasattr(ex, n)], [])
         self.assertIsNone(ex.camera_back(None, []))
@@ -382,7 +416,12 @@ class CaptureHelper(TempCase):
 
     def test_only_the_helpers_answer(self):
         frame = {"w": [[0.1, 0.2, 0.3, 1.0]] * 33, "img": [[0.5, 0.5]] * 33, "root": [0.0, 2.5]}
-        self.assertEqual(self.helper._check({"fps": 30, "still": True, "frames": [frame]}), {"fps": 30.0, "still": True, "people": [{"who": None, "frames": [frame]}]})
+        self.assertEqual(self.helper._check({"fps": 30, "still": True, "frames": [frame]}), {"fps": 30.0, "still": True, "alone": False, "back": None, "people": [{"who": None, "frames": [frame]}]})
+        level = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]   # (2207: what took the camera's turn out, a frame each)
+        self.assertEqual([self.helper._check({"fps": 30, "frames": [frame], "alone": True, "back": [level]})[k] for k in ("back", "alone")], [[level], True])
+        for bad in ([level, level], [level[:2]], [[[1, 0, 0], [0, 1, 0], [0, 0, 9]]], "no"):
+            with self.assertRaises(ValueError):
+                self.helper._check({"fps": 30, "frames": [frame], "back": bad})
         two = {"v": 2, "fps": 30, "people": [{"who": 0, "frames": [frame, None]}, {"who": 3, "frames": [None, frame]}]}   # (several people, each gone for a while)
         self.assertEqual(self.helper._check(two)["people"], two["people"])
         for bad in ({"people": []}, {"people": two["people"] * 4}, {"people": [{"who": 9, "frames": [frame]}]}, {"people": [{"who": 0, "frames": [None, None]}, two["people"][1]]},
@@ -2145,6 +2184,16 @@ class SceneFiles(TempCase):
         self.assertEqual([x[0] for x in studio.hair_colours(Planner(), 3, "f", "00000004:00000004")], ["00000004:00000004", "00000006:00000006"])
         self.assertEqual([x[0] for x in studio.hair_colours(Planner(), 3, "f", "00000005:00000005")], ["00000005:00000005"])
         self.assertEqual(studio.hair_colours(Planner(), 3, "f", "ffffffff:ffffffff"), [])
+        # (2202) a recolour from Downloads is the same style, in whichever file; its name ends in its real colour (2203), its own one by its own name
+        fam, wine, black = "0000000f-0000-0000-0000-000000000000", "00000009-1111-2222-3333-444444444444", "00000001-0000-0000-0000-000000000000"
+        Planner.install.idx = dict(Planner.install.idx, gzps={"%08x:%08x" % (n, n): [name, cc, fam, 8, None, 0, 1, 1, tone] for n, (name, cc, tone) in enumerate(
+            (("afhairbob_brown", 0, black.replace("1", "2", 1)), ("afhairbob_black", 1, black.replace("1", "3", 1)), ("afhairbob_black", 1, wine)), 1)})
+        with mock.patch.object(studio, "photo_custom_items", lambda planner, sex, age: {"hair": [{"id": wine, "name": "Wine", "hair": "red"}]}):
+            self.assertEqual([x[1:] for x in studio.hair_colours(Planner(), 3, "f", "00000001:00000001")],
+                             [["afhairbob_brown", "", "brown", ""], ["afhairbob_blond", "MyTop.package", "blond", ""], ["afhairbob_wine", "MyTop.package", "red", wine]])
+        alike = [{"name": "Brown", "rgb": c} for c in ((120, 40, 160), (40, 60, 190), (45, 65, 200), (110, 70, 30))] + [{"name": "Wine", "rgb": (90, 20, 30)}]
+        studio._told_apart(alike)
+        self.assertEqual([x["name"] for x in alike], ["Brown, purple", "Brown, blue", "Brown, blue 2", "Brown", "Wine"], "(2218)")
         # what they wear can't be something they can't (a child's top on an adult, a hairstyle of the other sex)
         for outfit, hair in (("00000003:00000003", None), ("ffffffff:ffffffff", None), (None, "ffffffff:ffffffff")):
             with self.subTest(outfit=outfit, hair=hair):
@@ -5440,11 +5489,12 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/tables/put", ask)[1]
             self.assertEqual(got["file"], "Sims 2 Tracker Oak side table.package", got)
             self.assertEqual([r["kind"] for r in made.manifest()["made"]], ["table"])
+            self.assertEqual(self.req("POST", "/api/studio/tables/put", ask)[1]["error"], studio.SAME_THERE, "2237: the same again")
             self.assertIn("table", studio.MADE_KINDS)
             self.assertEqual(os.listdir(os.path.join(game, "Downloads")), ["Sims 2 Tracker made"])
             with mock.patch.object(studio, "_ingame_place", lambda h, sc, hood: (game, "install", made)):
                 listed = self.req("GET", "/api/studio/recolours?hood=x")[1]
-                self.assertEqual([r["kind"] for r in listed["recolours"]], ["table"], listed)
+                self.assertEqual([(r["kind"], r["noshare"]) for r in listed["recolours"]], [("table", "sizes")], listed)   # (2238: making it again never helped)
                 self.assertNotIn("error", self.req("POST", "/api/studio/recolour/undo", {"hood": "x", "file": got["file"]})[1])
             self.assertEqual(os.listdir(os.path.join(game, "Downloads", "Sims 2 Tracker made")), [], "Undo took it out")
 

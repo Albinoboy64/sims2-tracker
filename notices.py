@@ -56,13 +56,13 @@ def listeners(kind):
 
 def notify(kind, **info):
     """Tell every listener that this kind of thing changed. info says what (a folder, a neighbourhood key, a file);
-    a listener that only cares about one folder checks it. Returns the new stamp."""
+    a listener that only cares about one folder checks it; "at" is when it happened, now unless it's given. Returns the new stamp."""
     if kind not in KINDS:
         raise ValueError("unknown change: %r" % (kind,))
     with _lock:
         _stamps[kind] += 1
         stamp = _stamps[kind]
-        info = dict(info, kind=kind, stamp=stamp, at=time.time())
+        info = dict({"at": time.time()}, **info, kind=kind, stamp=stamp)
         _last[kind] = info
         todo = [(n, r()) for n, r in _listeners[kind]]
         _listeners[kind] = [(n, r) for n, r in _listeners[kind] if r() is not None]
@@ -291,7 +291,7 @@ class DownloadsWatch:
             for folder, t in list(pending.items()):
                 if now - t >= QUIET:
                     pending.pop(folder)
-                    notify(DOWNLOADS, folder=folder, why="changed")
+                    notify(DOWNLOADS, folder=folder, why="changed", at=time.time() - (now - t))   # (2234: when it changed, not when this was told)
             if not items and not pending:
                 if self._stop.wait(1):
                     break

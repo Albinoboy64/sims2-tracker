@@ -1710,7 +1710,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   ended, so the game may be crashing as it closes. That can't be told for sure from the dump, so the tracker
   doesn't say it. Object error logs are only written with cheats on. The tracker says what each one means and names a file
   in Downloads that changes the steps the game was running, as far as the last Downloads check read it. That's a pointer, not proof,
-  and it can't tell which file a Lua script came from. Memory in use while playing is asked of Windows every
+  and it can't tell which file a Lua script came from. Where several change the same step, it names the one the game reads last, as that's the one it uses. It says so when a file that changed the step has left Downloads since,
+  or when the log or the last check says too little to tell. Memory in use while playing is asked of Windows every
   30 seconds while the game runs (for the session's highest figure), and at most every 30 seconds while the
   Downloads check is open or Read again is pressed. "Arrived in the day before" uses each file's creation date on this PC: a file moved from
   another folder on the same drive keeps its old date, so it isn't listed. No guide confirms whether the

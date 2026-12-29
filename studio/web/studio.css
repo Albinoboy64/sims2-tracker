@@ -613,7 +613,7 @@ dialog#ask:has(.sl-pic) { width: min(820px, 94vw); max-width: none; }
 .lm-field { display: flex; flex-direction: column; gap: 2px; font-size: .8125rem; }
 .lm-field input, .lm-field textarea { font: inherit; }
 .lm-plan { overflow: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.lm-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: .8125rem; }
+.lm-facts { display: grid; grid-template-columns: minmax(0, auto) minmax(min-content, 1fr); overflow-wrap: break-word; gap: 2px 10px; margin: 0; font-size: .8125rem; }
 .lm-facts dt { color: var(--muted); }
 .lm-facts dd { margin: 0; }
 .lm-found { margin: 2px 0 6px; padding-left: 1.1em; font-size: .8125rem; }

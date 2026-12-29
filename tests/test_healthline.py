@@ -52,6 +52,17 @@ class HealthLineTests(TempCase):
         healthline._downloads_changed({"folder": os.path.join(self.game, "Downloads"), "why": "changed", "at": time.time()})
         self.assertTrue(healthline.gather(self.store, self.data, self.home)["downloads"]["changed"])
 
+    def test_a_change_counts_from_when_the_check_started(self):
+        """(2234) A check lists the folder as it starts: files that came just before it are in it, however late the notice; ones that came
+        while it ran aren't."""
+        dl, t = os.path.join(self.game, "Downloads"), time.time() + 1000
+        kept = {"report": {"exists": True, "findings": []}, "started": t, "finished": t + 60}
+        for at, changed in ((t - 1, False), (t + 30, True), (t + 90, True)):
+            self.assertEqual(healthline.snapshot(None, kept, at, None, None, None)["downloads"]["changed"], changed, at - t)
+        self.addCleanup(healthline._changed.clear)
+        healthline._downloads_changed({"folder": dl, "why": "changed", "at": t - 1})
+        self.assertEqual(healthline.downloads_changed_at(dl), t - 1)
+
     def test_a_crash_after_the_last_good_session(self):
         logs = os.path.join(self.game, "Logs")
         os.makedirs(logs)

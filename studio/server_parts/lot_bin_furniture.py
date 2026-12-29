@@ -419,6 +419,19 @@ def tables_check(h, sc, body):
             "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": MEASURED_IN_GAME and all(globals()[n] for n in _sizes_uses(body["kind"])), **_plain_words(body, *[_make_title(body, "tables")] * 2)}
 
 
+SAME_THERE = "Couldn't put it in the game: the same thing is already there. Change it a little, or Undo the one in the game first."
+
+
+def _same_there(made, res):
+    """Whether something made and still in the game has any of these resources (2237: only "a material has the same ID" said so)."""
+    from studio import dbpf_write
+    mine = {tuple(r[:4]) for r in res["resources"]}
+    try:
+        return any(not r.get("undone") and mine & {tuple(x) for x in r.get("resources") or ()} and os.path.isfile(os.path.join(made.folder, r["file"])) for r in made.manifest()["made"])
+    except dbpf_write.Refused:   # (its list can't be read: saving says so)
+        return False
+
+
 def tables_put(h, sc, body):
     """Put the made table in Downloads, as make_into_game: the game closed, checked twice, recorded with Undo."""
     from studio import dbpf_write
@@ -435,6 +448,8 @@ def tables_put(h, sc, body):
         return got
     _, _, made, world, res = got
     raw = dbpf_write.package_bytes(res["resources"])
+    if _same_there(made, res):
+        return {"error": SAME_THERE}
     title = _make_title(body, "tables")
     word = madeshapes.KINDS[body["kind"]]["label"].lower() if body["kind"] in madeshapes.KINDS else "table"
     first = stem = _file_stem(title, word)
@@ -644,6 +659,8 @@ def decor_put(h, sc, body):
         return got
     _, _, made, world, res = got
     raw = dbpf_write.package_bytes(res["resources"])
+    if _same_there(made, res):
+        return {"error": SAME_THERE}
     title = _make_title(body, "decor")
     first = stem = _file_stem(title, "decor", once=False)
     n = 2
