@@ -1094,6 +1094,31 @@
       ok(mine && tk[0] === mine, "the clicked person comes first");
       eq(mine.f.map(p => p ? p.img[23][0] : null), [...Array(10).fill(0.5), ...Array(5).fill(null), ...Array(5).fill(0.5)], "theirs where they were clicked, not the one wrongly given their number after the cut");
       eq(StudioScene.cutsFrom(fr), [0.999], "the one new picture is the one cut: not the flash, the black frames or the light going down");
+      {   // (2306, 2307) each cut on the frame the picture changes most, one either side of where it was worked out to be
+        const old = new Uint8Array(40).fill(20), late = Uint8Array.from({length: 40}, (_, q) => q % 2 ? 200 : 90), pics = new Map([...Array(14).keys()].map(f => [f, (f < 8 ? old : late).map(x => x + f % 2)]));
+        eq([[7], [8], [9], [8, 9], []].map(c => StudioScene.sharpestCuts(c, pics)), [[8], [8], [8], [8], []], "marked a frame early or late, or twice: the new shot's first frame");
+        eq([[6, 9], [8, 10], [7, 9], [6, 8]].map(c => StudioScene.sharpestCuts(c, pics)), [[6, 8], [8, 10], [8], [6, 8]], "two put in close together aren't moved side by side");
+        const two = new Map([...pics].map(([f, L]) => [f, f < 9 ? L : L.map(x => 255 - x)]));   // (the picture changes at 8 and at 9)
+        eq([[8, 10], [7, 10]].map(c => StudioScene.sharpestCuts(c, two)), [[8, 10], [7, 9]], "nor where the picture changes there");
+        const still = new Map([...Array(14).keys()].map(f => [f, new Uint8Array(40).fill(20 + (f >= 5) * 3 + (f >= 6) * 4 + (f >= 7) * 3)]));
+        eq(StudioScene.sharpestCuts([5, 7], still), [5, 7], "nor made one, where nothing plainly changes between them");
+        let seed = 7; const rnd = m => (seed = (seed * 1103515245 + 12345) % 2147483648) % m, wrong = [];
+        for (let t = 0; t < 3000; t++) {   // (three and more close together, on any pictures)
+          let at = 1 + rnd(3); const c = Array.from({length: 3 + rnd(3)}, () => (at += 2 + rnd(3))), P = new Map([...Array(26).keys()].map(f => [f, new Uint8Array(4).fill(rnd(200))])), got = StudioScene.sharpestCuts(c, P);
+          if (got.some((x, k) => k && x - got[k - 1] < 2)) wrong.push([c, got]);
+        }
+        eq(wrong.slice(0, 2), [], "however many there are");
+        // (2317) a click near a shot's end names them from its start, back to a click before it; a number someone else had there is left to them
+        const ids = [[0], [100], [100, 0], [0], [100, 5], [100]], named = (pinned, start = 1) => { const F = Object.assign(ids.map(r => r.map(id => ({id}))), {pinned: new Map(pinned)}); StudioScene.sameBefore(F, start, 5, 100, 0); return F.map(r => r.map(p => p.id)); };
+        eq(named([]), [[0], [0], [0, 100], [0], [0, 5], [100]], "clicked at the end, theirs from the start of the shot");
+        for (const who of [0, 100]) eq(named([[2, [who]]]), ids, "but nothing before it where either was clicked earlier in the shot: they've changed places since (2320)");
+        eq(named([[0, [0]]]), [[0], [0], [0, 100], [0], [0, 5], [100]], "a click in the shot before doesn't matter");
+        // and no look at anyone from the other shot is taken as theirs: a stranger alone, then two others
+        const A = [1, 0, 0, 0.5], B = [0, 1, 0, 0.5], C2 = [0, 0, 1, 0.5], seen2 = (f, id, x, L) => ({...body(x, id), ...(f % 5 === 1 ? {look: L} : {})});
+        const shots = Object.assign(Array.from({length: 40}, (_, f) => f < 17 ? [seen2(f, 0, 0.5, A)] : [seen2(f - 17, 0, 0.3, B), seen2(f - 17, 1, 0.7, C2)]), {cuts: new Set([17]), picked: new Set(), pinned: new Map()});
+        const who3 = StudioScene.whoIsWho(shots);
+        ok(!who3[20].some(p => p.id === who3[3][0].id), "the stranger's number is their own: " + JSON.stringify([who3[3], who3[20]].map(P => P.map(p => p.id))));
+      }
       const down = StudioScene.faceFrom({browDownLeft: 0.8, browDownRight: 0.8, mouthPucker: 1, eyeBlinkRight: 1});
       ok(down.l_brow > 0.7 && down.zt_mouth > 0.5 && down.r_eye > 0.9 && down.l_eye === 0, "a frown, a pucker and the right eye shut (" + JSON.stringify(down) + ")");
       // (0.20) the camera copied: smoothing that keeps a steady value steady and follows a step; a copied camera track
@@ -5237,7 +5262,7 @@
                              fields: {width: ["Width", 125, 198, 160], depth: ["Depth", 70, 90, 84], top: ["Height", 122, 150, 130], leg: ["Rows of drawers", 3, 6, 4]}},
                             {key: "singlebed", label: "Single bed", height: 93, bases: {plain: "Plain boards", slats: "Slatted boards"}, finishes: ["Boards", "Base and legs"], tested: false, deep: 3,
                              legs: {four: "Four legs", solid: "Solid base"}, bedding: {blue: "Blue", leopard: "Leopard print"},
-                             fields: {width: ["Headboard height", 60, 180, 110], depth: ["Footboard height", 40, 110, 65], top: ["Board thickness", 3, 9, 5], leg: ["Leg width", 4, 14, 7]}}],
+                             fields: {width: ["Headboard height", 60, 180, 110], depth: ["Footboard height", 40, 110, 65], top: ["Board thickness", 3, 9, 5], leg: ["Leg and post width", 4, 10, 7]}}],
                     finishes: [["floor_ash", "Oakley Street"], ["floor_oakdark", "KwikGro"]], bases: ["four", "pedestal", "solid"],   // (1020: named as the catalogue does, which says nothing of what they're made of)
                     sizes: {width: [30, 98], depth: [30, 98], top: [2, 8], leg: [3, 12]}, price: [10, 5000], tested: false};
       const realFetch = window.fetch, asked = [], shapes = [];
@@ -5345,6 +5370,14 @@
         await until(() => shapes.some(b => b.bedding === "leopard" && b.legs === "four"), "sent with its shape");
         await until(() => /90 by 234 cm on 3 tiles.*110 cm high.*sketch of the game's own/.test(q("#mkTbSay").textContent), "how much floor it takes");
         ok(q("#mkTbPut").disabled, "Put waits for the beds' own game test");
+        // (2302) no legs and no posts: nothing for their width to change
+        const under = q('[data-tb="legs"]'), wide = () => q('[data-tb="leg"]').disabled, pickOne = (el, v) => { el.value = v; el.dispatchEvent(new Event("change", {bubbles: true})); };
+        const dead = [wide()]; pickOne(under, "solid"); dead.push(wide()); pickOne(q('[data-tb="base"]'), "slats"); dead.push(wide()); pickOne(q('[data-tb="base"]'), "plain"); pickOne(under, "four"); dead.push(wide());
+        eq(dead, [false, true, false, false], "its width only where there are legs or posts");
+        // (2300) the drawing's bedding is its cover's own average, not one spot's colour nor the sheets beside it
+        const sheet = Object.assign(document.createElement("canvas"), {width: 100, height: 50}), sg = sheet.getContext("2d");
+        sg.fillStyle = "#fff"; sg.fillRect(0, 0, 100, 50); sg.fillStyle = "#c80000"; sg.fillRect(0, 8, 33, 42); sg.fillStyle = "#0000c8"; sg.fillRect(33, 8, 33, 42);
+        eq(StudioSizes.coverColour(sheet), "rgb(100,0,100)", "red and blue halves");
         await carryOn("tables");
         await until(() => q('[data-tb="bedding"]')?.value === "leopard", "a draft keeps its bedding");
         // two boxes that can't hide each other (above it but behind it) say nothing, so what covers the drawers' inside comes after it

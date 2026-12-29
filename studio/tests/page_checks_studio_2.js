@@ -518,8 +518,8 @@
         const tracks = [list, two].map(f => ({f, seen: 1, clear: 1, aspect: 4 / 3, cuts: new Set([7]), stillCamera: true}));
         const looked = new Map(tracks.map(t => [t, {track: {...t, f: t.f.slice()}, hands: [], face: []}]));
         const before = JSON.stringify(S8().scene), steps = S8().done.length;
-        const asLeft = (gave = new Map([[0, 0], [1, -1]])) => StudioScene.motionDialog(0, {url: URL.createObjectURL(new Blob(parts, {type: "video/webm"})), name: "A made-up dance", trim: {from: 0, to: 1}, cuts: [7 / 15], speed: 1, from: 0, step: 1 / 15, n, frames, tracks, looked,
-          srcFile: null, srcId: "0123456789abcdef", foundAs: "", findPace: 0.4, pins: [], fix: null, smoothWas: null, gave});
+        const asLeft = (gave = new Map([[0, 0], [1, -1]]), over = {}) => StudioScene.motionDialog(0, {url: URL.createObjectURL(new Blob(parts, {type: "video/webm"})), name: "A made-up dance", trim: {from: 0, to: 1}, cuts: [7 / 15], speed: 1, from: 0, step: 1 / 15, n, frames, tracks, looked,
+          srcFile: null, srcId: "0123456789abcdef", foundAs: "", findPace: 0.4, pins: [], fix: null, smoothWas: null, gave, ...over});
         asLeft();
         await until(() => q("#scMvMake") && q("#scMvMake").offsetParent && !q("#scMvMake").disabled && q("#scMvBody").dataset.step === "2", "the people found, as they were left", 15000);
         ok(/The picture cuts once here/.test(q("#scMvWho").textContent) && q("#scMvNextCut"), "two people and a cut: said, with a way to see it (812)");
@@ -550,6 +550,41 @@
           eq(say({...r0, more: [{...r0.motion, src: helper ? "window" : "helper"}]}), helper ? "Movement 1: copied with the capture helper. Movement 2: copied in this window." : "Movement 1: copied in this window. Movement 2: copied with the capture helper.", "two made differently, each said");
           eq([say({motion: {...r0.motion, src: "constructor"}}), say({motion: {...r0.motion, src: ""}})], ["", ""], "nothing for one that doesn't say");
           while (S8().scene.sims[0].motion) { q("#scUndo").click(); await sleep(60); }
+        }
+        {   // (2308) someone picked who's gone for a whole shot is asked about once
+          const n3 = 38, F3 = there => Array.from({length: n3}, (_, f) => there(f) ? at(f) : null), T3 = [F3(f => f < 28), F3(f => f < 10 || f === 17 || f > 24)].map((f, k) => ({...tracks[k], helper: false, pick: k, seen: 1, cuts: new Set([10, 25]), f}));
+          for (const [doubts, first] of [[[], 17.5], [[{k: 10, who: 1, lost: false}], 13]]) {
+            asLeft(undefined, {n: n3, tracks: T3, looked: new Map(), trim: {from: 0, to: 2.5}, cuts: [10 / 15, 25 / 15], frames: Object.assign(Array.from({length: n3}, (_, f) => T3.map(t => t.f[f]).filter(Boolean)), {cuts: new Set([10, 25]), doubts, vw: 320, vh: 240})});
+            await until(() => q("#scMvUnsure") && q("#scMvUnsure").offsetParent, "moments to check", 15000);
+            ok(/^Not sure of 2 moments/.test(q("#scMvUnsure").previousElementSibling.textContent), "one for each person: " + q("#scMvUnsure").previousElementSibling.textContent);
+            q("#scMvUnsure").click(); await until(() => !q("#scMvPickBar").hidden, "the moments, one by one");
+            ok(/^Moment 1 of 2 it wasn't sure of Person 2/.test(q("#scMvPickBar").textContent) && Math.abs(q("#scMvVid").currentTime * 15 - first) < 1, `in the shot they're missing from: ${q("#scMvPickBar").textContent.slice(0, 60)} at ${q("#scMvVid").currentTime}`);
+            q("#scDialog [data-sc-dlg-close]").click(); await sleep(50); StudioScene.copying.bgDone = null;   // (closed, it's kept for next time)
+          }
+          // (2315, 2316, 2318) each: whose frames there are, who was clicked, the click that found no one, the cuts; what's said, then where Check them or See the next one stops
+          const F4 = (T, more) => Object.assign(Array.from({length: n3}, (_, f) => T.map(t => t.f[f]).filter(Boolean)), {cuts: new Set(), doubts: [], vw: 320, vh: 240, ...more});
+          const asks = async (T, more, over, said) => {
+            asLeft(undefined, {n: n3, tracks: T, looked: new Map(), trim: {from: 0, to: 2.5}, cuts: [], frames: F4(T, more), ...over});
+            await until(() => q("#scMvMake") && q("#scMvMake").offsetParent && !q("#scMvMake").disabled && q("#scMvBody").dataset.step === "2", said, 15000);
+          };
+          const shut = async () => { q("#scDialog [data-sc-dlg-close]").click(); await sleep(50); StudioScene.copying.bgDone = null; };
+          const lone = there => [{...tracks[0], helper: false, pick: undefined, seen: 1, cuts: new Set(), f: F3(there)}];
+          await asks(lone(() => true), {missed: [{k: 20, who: 0}]}, {pins: [{who: 0, t: 20 / 15, x: 0.9, y: 0.5}]}, "a click that found no one");
+          eq(q("#scMvUnsure")?.previousElementSibling.textContent, "No one was found where you clicked.", "a click that found no one is said");
+          q("#scMvUnsure").click(); await until(() => !q("#scMvPickBar").hidden, "the click again"); ok(Math.abs(q("#scMvVid").currentTime * 15 - 20) < 1, "and shown again");
+          const clicks = async () => { q("#scMvPick").click(); await until(() => !q("#scMvPickBar").hidden, "picking"); return +/\((\d+) picked\)/.exec(q("#scPickDone").textContent)[1]; };   // (2321)
+          eq(/\((\d+) picked\)/.exec(q("#scPickDone").textContent)[1], "1", "the click is there to look at"); q("#scPickDone").click(); eq(await clicks(), 0, "Done without clicking them again: they aren't there, so it isn't asked again"); await shut();
+          const two = [{who: 0, t: 12 / 15, x: 0.9, y: 0.5}, {who: 0, t: 20 / 15, x: 0.9, y: 0.5}], both = {missed: [{k: 12, who: 0}, {k: 20, who: 0}]};
+          await asks(lone(() => true), both, {pins: two}, "two clicks that found no one"); q("#scMvUnsure").click(); await until(() => !q("#scMvPickBar").hidden, "the first");
+          q("[data-pick-go='1']").click(); ok(/Done \(1 picked\)/.test(q("#scPickDone").textContent), "Next takes the first away"); q("[data-pick-go='-1']").click(); ok(/Done \(1 picked\)/.test(q("#scPickDone").textContent), "Previous takes none"); await shut();
+          await asks([...lone(f => f > 25).map(t => ({...t, pick: 0})), ...lone(() => true)], {}, {pins: [{who: 0, t: 28 / 15, x: 0.5, y: 0.5}]}, "someone found late");
+          q("#scMvUnsure").click(); await until(() => !q("#scMvPickBar").hidden, "where they come in"); ok(Math.abs(q("#scMvVid").currentTime * 15 - 20) < 1.1, "asked just before they're found, not halfway back: " + q("#scMvVid").currentTime * 15); await shut();
+          const near = [...lone(() => true), {...lone(() => true)[0]}];
+          await asks(near, {cuts: new Set([16, 17]), doubts: [16, 17].map(k => ({k, who: 0, lost: false}))}, {cuts: [16 / 15, 17 / 15]}, "two cuts side by side");
+          const stops = []; q("#scMvVid").currentTime = 0; for (let j = 0; j < 3; j++) { q("#scMvNextCut").click(); stops.push(Math.floor(q("#scMvVid").currentTime * 15 + 1e-6)); }
+          eq(stops, [16, 17, 16], "See the next one reaches each"); await shut();
+          const row = document.createElement("div"); row.className = "sc-dlg-end"; row.style.width = "320px"; row.innerHTML = "Put this song on the radio…|Draw it again|Add it to a video…|Save the video…".split("|").map(t => `<button type="button" class="btn">${t}</button>`).join("");   // (2319)
+          document.body.appendChild(row); const from9 = row.getBoundingClientRect().left; ok([...row.children].every(b => b.getBoundingClientRect().left >= from9 - 0.5), "a row of buttons too wide for its box goes onto a second line"); row.remove();
         }
         {   // (28 Dec, 1812) "Turn them round": all through or a part, made again each time, put back by No, and kept through Smooth and fix
           tracks.forEach(t => { t.helper = false; });

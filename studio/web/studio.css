@@ -77,7 +77,7 @@ body.studio-scene-open { overflow: hidden; }
 #scPhLeave { margin: 0 0 10px; }
 #scPhLeave .sc-tools { margin-left: 10px; }
 .sc-dlg-head h3 { margin: 0; flex: 1; font-size: 1rem; }
-.sc-dlg-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.sc-dlg-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .sc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .sc-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
 .sc-row > div { flex: 1; min-width: 0; }

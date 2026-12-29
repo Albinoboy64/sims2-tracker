@@ -93,6 +93,8 @@ Create parts) fill the window.
     - **In the window** (`web/scene/looks.js`, 29 Dec 2026): the same two models, run in workers, the same rule and bars. `bodyPoints` still matches people by their clothes as it goes, and `whoIsWho` puts the numbers right
       at the end, a shot at a time: a number that changed hands is split, pieces of one shot that are never there together and look alike (0.87) are made one, then who's who after the cut. Someone clicked keeps their number
       where they were clicked. Only where there's a cut or a second person, so one dancer alone costs nothing. The music video maker keeps its own way.
+      A cut's time falls between two of the frames read, and the browser may show either there, so each cut is first put on the frame the picture changes most, one either side
+      (`cutsToTheFrame`, as the helper's `sharpest`), and no one is looked at in a shot's first or last frame: a stranger before a cut had the look of the person after it (2306), and someone was split at one (2307). Two cuts put in close together are never moved side by side (2318). A click in a shot names whoever was being followed there from the start of it, not only from the click on (`sameBefore`, 2317), unless either number was clicked earlier in the shot (2320). Next or Done at a click that found no one takes that click away (2321).
     - The same marks, 15 frames a second. Five stretches with cuts: up to four picked, 1,114 right, 683 wrong and 3,340 missed before, now 2,205, 174 and 2,716; nobody picked, 3,523, 775 and 2,624, now
       3,943, 246 and 2,430. The two unseen stretches: 279, 174 and 1,521, now 467, 3 and 1,485; 1,462, 427 and 905, now 1,845, 60 and 801. Three stretches without a cut: picked 969, 411 and 2,132, now 1,023, 229 and 2,207;
       nobody picked 2,114, 324 and 1,636, now 2,314, 360 and 1,554, so there it's level (more found, the same share wrong). The window still misses far more people in a crowd than the helper.
@@ -579,8 +581,10 @@ Create parts) fill the window.
   apart, `put_together` puts it back to the byte (every base game bed, `test_gamebytes`), and `reframed` swaps only its still "frame" group for two of ours,
   boards and base, with that bone's clickable shape. The bedding, its bones, slots and the see-through piece Sims fade under stay byte for byte. The wall shadow
   is stretched to the headboard's height. The checker makes the whole mesh again from the frame it reads and wants the same bytes, then judges the frame by itself:
-  inside its tiles, nothing beside the bedding above the base where Sims get in, something under the mattress, and a headboard. The bedding is one of the
-  game's own 17 materials. If a made name has the number of something of the game's (about one in 300), the next is tried.
+  inside its tiles, nothing beside the bedding above the base where Sims get in, something under the mattress, and a headboard. Its game files hold two bedding
+  pictures more, "stripes" and "template", their makers' layout pictures, never offered (2299). A photo as a finish, on any furniture from sizes, goes in bottom row
+  first, as a made side has its finish's first row at the foot (2303). The bedding is one of the
+  game's own, 16 of them. If a made name has the number of something of the game's (about one in 300), the next is tried.
   The base's points go in right after the boards', never at the end of the mesh: every game bed keeps the pillows' points, the only ones with blend shapes,
   last. In the first sitting they came after those, and as soon as a Sim got in the base and legs were drawn from the wrong memory and flew across
   the lot, while an empty bed looked right. `check_model` and `test_gamebytes` hold both to that order.
@@ -2078,7 +2082,7 @@ Create parts) fill the window.
     where the picture changes far more than round it, in shapes and in light and dark together). 20 s of the Vroom
     Vroom video took 4 s and found all 11 cuts, each checked by eye, to the frame. The whole 3 min 22 s video has
     100; the bar marks them all and the part being used lists its own. Cuts can be added (C, or Add a cut here) and taken
-    away. At a cut, no one is looked for where they were; they're matched across it by their clothes, nothing is
+    away. At a cut, no one is looked for where they were; they're matched across it by their clothes, then by how they look, nothing is
     smoothed across it, and the Sim's turn and travel carry on instead of jumping with the camera.
   - **In the background:** Keep going in the background closes the dialog while the people are found; the status
     line shows how far it's got, and a message that stays until closed (and the status line) says when they're found.

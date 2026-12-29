@@ -870,6 +870,11 @@ How the save files are read, how the app is built and what was checked in the ga
   only facial hair (parts named "<age><sex>face...") and leaves accessories out
   rather than draw them wrong (glasses' lenses have no texture, and jewellery
   hangs on arms the tracker poses its own way).
+- A material says whether its picture is laid again past its edges
+  (stdMatBaseTextureAddressingU, V): of the furniture and scenery materials read
+  on 29 Dec 2026, 17,155 say "tile", 12 "clamp" and 1,828 nothing. About one
+  piece in five has texture places outside 0 to 1, so its solid parts carry
+  "repeat" (`face3d._run_on`) unless the material says "clamp".
 - How a material is drawn depends on its kind, the third name after its
   cSGResource header, as the game's material scripts (Materials.package) say:
   - "SimStandardMaterial" (hair strands, the goatee and "devil" moustache): the

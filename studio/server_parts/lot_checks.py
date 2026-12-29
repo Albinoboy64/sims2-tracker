@@ -875,6 +875,8 @@ def _object_meshes(planner, model, mats, lit=False):
             uva = _uv_anim(md2)
             if uva:   # (1.05: kept by texture for lot_objects, which merges by it)
                 planner.__dict__.setdefault("_uvanim", {})[tid] = uva
+            if face3d._txmt_clamped(md2):   # (2312: as _uvanim)
+                planner.__dict__.setdefault("_clamped", set()).add(tid)
             used = sorted({j for t in tris for j in t})
             if used[-1] >= min(len(mesh.v), len(mesh.uv)):
                 continue   # (a mesh in pieces whose corners this reader can't match up)

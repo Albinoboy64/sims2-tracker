@@ -82,7 +82,7 @@ class MadeFiles(unittest.TestCase):
         self.record([{"file": "s2t_table.package", "sha256": h, "state": "saved", "what": "Low table", "kind": "table", "made": 5}])
         self.assertEqual(madefiles.made_in_downloads(self.data, self.game)[f"{madefiles.FOLDER}/s2t_table.package"]["kind"], "table")
         line = gamechanges._made(self.data, self.game, True, 10)[0]
-        self.assertEqual(line["what"], "Table: Low table put in the game")
+        self.assertEqual(line["what"], "Furniture: Low table put in the game")   # (2314: beds, sofas and wardrobes are of this kind too)
         self.assertEqual(line["undo"]["route"], "/api/studio/recolour/undo")
 
     def test_a_kind_that_is_a_list_or_dict_is_no_kind(self):

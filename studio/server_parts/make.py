@@ -1300,7 +1300,11 @@ def _make_title(body, kind):
     said = body.get("name")
     if kind == "skins" and isinstance(said, str):
         said = plaintext.plain_marks(said)
-    return plaintext.name_words(said) or {"tables": "Table", "shapes": "Shape", "pets": "Pet coat", "decor": "Decor", "walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
+    if kind == "tables":   # (2304: with no name, what it is: beds and sofas went in as "Table")
+        from studio import measured
+        what = body.get("kind")
+        return plaintext.name_words(said) or ((measured.KINDS.get(what) if isinstance(what, str) else None) or {}).get("label", "Table")
+    return plaintext.name_words(said) or { "shapes": "Shape", "pets": "Pet coat", "decor": "Decor", "walls": "Wall or floor", "furniture": "Furniture colour", "makeup": "Make-up", "eyes": "Eye colour", "accessories": "Accessory colour", "skins": "Skin tone", "hairstyles": "Hairstyle"}.get(kind, "Recolour")
 
 
 def _file_stem(title, word, once=True):

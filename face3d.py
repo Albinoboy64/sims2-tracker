@@ -330,6 +330,16 @@ def _txmt_blended(d):
     return _txmt_value(d, "stdMatAlphaBlendMode").lower() not in ("", "none")
 
 
+def _run_on(clamped, uv):
+    """(2312) {"repeat": 1} for a solid piece whose texture places run past its picture, which the game then lays again (unless its material
+    says "clamp"); {} for every other."""
+    return {} if clamped or all(-0.01 <= c <= 1.01 for p in uv for c in p) else {"repeat": 1}
+
+
+def _txmt_clamped(d):
+    return _txmt_value(d, "stdMatBaseTextureAddressingU").lower() == "clamp"
+
+
 def _txmt_type(d):
     """A material's kind, the third name after its cSGResource header ("StandardMaterial", "SimSkin", or "Null":
     a group the game doesn't draw, e.g. a goatee's "..._null" group), or "" if it can't be read."""
@@ -6094,7 +6104,7 @@ class Planner:
                 md2 = self._obj_res("txmt", mat + "_txmt")
                 tex = _txmt_texture(md2) if md2 else None
                 if tex:
-                    mats[group] = (tex, _txmt_blended(md2), _txmt_alpha_test(md2))
+                    mats[group] = (tex, _txmt_blended(md2), _txmt_alpha_test(md2), _txmt_clamped(md2))
             try:
                 mesh = Mesh(md)
             except (ValueError, struct.error, IndexError):
@@ -6121,7 +6131,7 @@ class Planner:
                 if mat[1]:
                     more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(tris) * 3, mat[2]]]} if mat[2] else {})), "tex": tid})
                 else:
-                    parts.append({"mesh": piece, "tex": tid})
+                    parts.append({"mesh": dict(piece, **_run_on(mat[3], [mesh.uv[j] for j in used])), "tex": tid})
         if not parts and not more:
             cache[ck] = None
             return None

@@ -203,6 +203,47 @@ class Beds(unittest.TestCase):
 
 
 @unittest.skipIf(madebeds is None, "Studio isn't part of this copy")
+class CheckOf43237d01(unittest.TestCase):
+    """The faults the check of the merged beds found (29 Dec 2026)."""
+
+    def test_a_made_bed_can_be_clicked_on(self):
+        """(2298) its second mesh is only its shadows, so You've made said it couldn't be."""
+        import dbpf
+        from studio import lotmade
+        for kind in madebeds.KINDS:
+            self.assertTrue(lotmade.clickable(dbpf.Package("", w.package_bytes(make(kind)["resources"]))), kind)
+
+    def test_no_layout_pictures_for_bedding(self):
+        """(2299)"""
+        self.assertFalse({"stripes", "template"} & set(madebeds.BEDDING))
+        self.assertIsNone(madebeds.named("stripes"))
+
+    def test_posts_as_wide_as_the_box_says(self):
+        """(2302) they stopped at 10 cm while the box went on to 14."""
+        k = madebeds.KINDS["singlebed"]
+        for cm in madebeds.SIZES["leg"][1:3]:
+            tops, frame = madebeds.boxes(k, (1.1, 0.65, 0.05, cm / 100), "posts", "four")
+            self.assertAlmostEqual(tops[0][3] - tops[0][0], cm / 100)
+            self.assertAlmostEqual(frame[-1][3] - frame[-1][0], cm / 100)
+
+    def test_a_photo_goes_in_foot_first(self):
+        """(2303) the first row of a finish is at the foot of a made side, so a photo laid in as it is stood on its head."""
+        import base64
+        px = bytes((255, 0, 0, 255)) * (256 * 128) + bytes((0, 0, 255, 255)) * (256 * 128)   # (red over blue)
+        url = "data:image/png;base64," + base64.b64encode(studio.face3d_png(256, 256, px)).decode()
+        body = dict(tm.BODY, kind="endtable", top_finish="photo", top_picture=url, frame_finish="photo", frame_picture=url)
+        with mock.patch.object(studio, "room_materials", lambda planner: {"floors": []}):
+            got = studio._table_body(None, body)
+        for part in ("top_finish", "frame_finish"):
+            self.assertEqual((got[part][0], got[part][1], bytes(got[part][2][:4]), bytes(got[part][2][-4:])), (256, 256, bytes((0, 0, 255, 255)), bytes((255, 0, 0, 255))))
+
+    def test_with_no_name_its_called_what_it_is(self):
+        """(2304)"""
+        self.assertEqual([studio._make_title({"kind": k, "name": n}, "tables") for k, n in (("doublebed", ""), ("sofa", None), ("endtable", "Oak"), ("x", ""), (3, ""))],
+                         ["Double bed", measured.KINDS["sofa"]["label"], "Oak", "Table", "Table"])
+
+
+@unittest.skipIf(madebeds is None, "Studio isn't part of this copy")
 class PutTwice(helpers.TempCase):
     """(2294) Put in the game for a bed and a table, with Downloads read again each time as the tracker reads it."""
 

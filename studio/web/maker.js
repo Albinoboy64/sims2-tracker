@@ -1142,14 +1142,14 @@
     const mark = (k, label) => `<button type="button" class="btn small${P?.mode === k ? " primary" : ""}" data-tb-mark="${k}"${P ? "" : " disabled"}>${label}</button>`;
     const c = T.check;
     return `<div class="mk-tables"><div class="mk-tb-form">`
-      + `<p class="hint">A copy of one of the game's own, so Sims use it the same way, in a shape of your own sizes. ${k.bedding ? "The mattress, its size and its bedding stay the game's; a footboard set to 40 cm is left out" : `Tops and seats stay at the game's height${k.opens ? ", and what opens stays where a Sim's hand goes" : ""}`}.</p>`
+      + `<p class="hint">A copy of one of the game's own, so Sims use it the same way, in a shape of your own sizes. ${k.bedding ? "The mattress, its size and its bedding stay the game's; a footboard set to 40 cm is left out. A made bed can't go on a Lot maker lot" : `Tops and seats stay at the game's height${k.opens ? ", and what opens stays where a Sim's hand goes" : ""}`}.</p>`
       + `<label class="sc-field"><span>Kind</span><select data-tb="kind">${I.kinds.map(x => `<option value="${x.key}"${x.key === k.key ? " selected" : ""}>${esc(x.label)}${x.fields ? "" : ` (top at ${x.height} cm)`}</option>`).join("")}</select></label>`
       + TB_FIELDS.map(num).join("") + `<p class="hint" id="mkTbFit" role="status">${esc(T.fit || "")}</p>`
       + `<label class="sc-field"><span>Style</span><select data-tb="base">${Object.entries(k.bases || TB_BASES).map(([b, w]) => `<option value="${b}"${b === T.base ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>`
       + (k.key === "wardrobe" ? `<p class="hint">The doors stay shut here, so the picture is the same for both.</p>` : "")   // (2223)
       + (k.legs ? pick("legs", "Legs") : "") + fin("top_finish", finishes[0]) + fin("frame_finish", finishes[1]) + (k.bedding ? pick("bedding", "Bedding", true) : "")
       + `<label class="sc-field"><span>Price (§)</span><input type="number" data-tb="price" min="${I.price[0]}" max="${I.price[1]}" step="1" value="${T.price}"></label>`
-      + `<label class="sc-field"><span>Name</span><input type="text" data-tb="name" maxlength="40" value="${esc(T.name)}" placeholder="Oak side table"></label>`
+      + `<label class="sc-field"><span>Name</span><input type="text" data-tb="name" maxlength="40" value="${esc(T.name)}" placeholder="${esc(k.label)}"></label>`
       + `<label class="sc-field"><span>Description</span><input type="text" data-tb="desc" maxlength="200" value="${esc(T.desc)}"></label>`
       + `<p><button type="button" class="btn small subtle" id="mkTbCheck" title="Makes it and checks it as the game would read it"${T.busy ? " disabled" : ""}>Check only</button> `
       + `<button type="button" class="btn small primary" id="mkTbPut" title="Saves it into Downloads; the game must be closed"${T.busy || !tested ? " disabled" : ""}>Put in the game…</button></p>`
@@ -1174,6 +1174,8 @@
     const T = M.tb, I = T?.info;
     if (!I || !$m("#mkTbFront")) return;
     photoDraw();
+    const leg = $m('[data-tb="leg"]');   // (2302: a bed on a solid base has posts only in these two styles)
+    if (leg) { leg.disabled = !!tbKind().bedding && T.legs === "solid" && !["posts", "slats"].includes(T.base); leg.title = leg.disabled ? "Only for legs, corner posts or slatted boards" : ""; }
     const n = ++tbDrawN;
     let got;
     try { got = await api("/api/studio/tables/shape", {hood: M.hood, kind: T.kind, width: T.width, depth: T.depth, top: T.top, leg: T.leg, base: T.base, price: T.price, top_finish: T.top_finish, frame_finish: T.frame_finish, ...tbMore(T)}); }
@@ -1232,7 +1234,7 @@
       if (r) { g.strokeStyle = key === "top_picture" ? "#a21caf" : "#ca8a04"; g.setLineDash([5, 4]); g.strokeRect(r[0] * k, r[1] * k, (r[2] - r[0]) * k, (r[3] - r[1]) * k); g.setLineDash([]); }
     }
     const say = $m("#mkTbPhotoSay"), px = photoScale();
-    if (say) say.textContent = !P.marks.scale || P.marks.scale.length < 2 ? "Click both ends of something you know the length of."
+    if (say) say.textContent = tbKind().bedding ? "Drag over the part to use." : !P.marks.scale || P.marks.scale.length < 2 ? "Click both ends of something you know the length of."
       : px ? `Scale set: ${px.toFixed(1)} pixels a centimetre. Now mark the width and depth.` : "";
   }
   const dist = p => p && p.length === 2 ? Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]) : 0;
