@@ -2781,9 +2781,9 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   left out: ground lower than the deck stays under it, and higher than its top over it. One moved or turned on a lot lies on the highest of the ground under it, with whoever's in it (2213, `bedTub`; nearest the height it had as the drag began, 2255, and again when its style, the setting, the lot's turn or the floor changes, all in that change's step of Undo, 2258, 2259), as it kept its
   height and the slope came up through the water. After 9.02 its deck's sides carry on down a metre (`_tub_sides`, 2265: a dark gap showed under it from downhill), a floor
   counts as under it only where the tub's middle is over it or within 0.3 m, one in a scene kept before heights were gets its height as the scene opens (`bedOpened`),
-  Page Down lowers it to the ground it's on even below 0 (2275), and one dragged off a floor and back goes up on it again, in one drag or two (2276): never left in the
-  room below, or closed in under the house. Open ground under a balcony, or at a bridge's open end, is still the ground (2281, `walledIn`: whether there's a way out to bare ground
-  but through a wall or a doorway), and a gazebo's floor is its own, not its roof's. Two Sims in one (8.47): each half of the game's pair clips is made from its own
+  Page Down lowers it to the ground it's on even below 0 (2275), and one dragged off a floor and back goes up on it again, in one drag or two (2276): it remembers the floor
+  it was dropped off (`bedStart`) until it lies on a floor again, is raised or lowered, or the lot changes. One that was always on the ground stays on it under a balcony, a bridge
+  or a house's upper floors. Working out what's indoors from the walls was tried and taken out (2281, 2290, 2291: wrong on some lots, and slow). Two Sims in one (8.47): each half of the game's pair clips is made from its own
   corner seat, the second in the next corner round; `face3d.pair_frames` takes a (turn, x, y) for it.
 - Furniture that moves with who's on it (December 2026, `server_parts/moving_pieces.py`, `web/scene/moving.js`): the game's own shapes in a piece's
   mesh, by the names its clips move them by. A seat's cushions go down under a Sim (`chairlivingindents`, one shape a place; two while someone lies

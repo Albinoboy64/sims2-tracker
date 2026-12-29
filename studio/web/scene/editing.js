@@ -97,7 +97,7 @@
     for (const i of selSims()) { const r = simRec(i); if (r.locked) continue; r.place.x += mx; r.place.y += my; if (r.seat) unseat(i, true); }
     for (const k of selItems()) {
       const r = S.scene.items[k]; if (r.locked) continue;
-      r.place.x += mx; r.place.y += my; bedTub(k);
+      bedMove(k, mx, my);
       S.scene.sims.forEach((s, i) => { if (s.seat?.item === k) seatPlace(i); });
     }
   }
@@ -153,7 +153,7 @@
     keyEdit(recs => {
       for (const [r, i, k] of recs) {   // (2264: a sunken tub on ground below 0 isn't sent up to it, 2275: and can be put back down on it; whoever's on a piece goes with it)
         const was = r.place.z || 0, tub = S.items[k]?.stage?.holes;
-        putUp(r, Math.max(tub ? Math.min(0, was, bedOf(k, was) ?? 0) : 0, Math.min(RAISE_MAX, was + by)));
+        putUp(r, Math.max(tub ? Math.min(0, was, bedOf(k, was)?.z ?? 0) : 0, Math.min(RAISE_MAX, was + by)));
         if (tub) S.items[k].bedStep = null;
         if (i >= 0 && r.seat) unseat(i);
         if (k !== undefined) carrySeated(k, (r.place.z || 0) - was);

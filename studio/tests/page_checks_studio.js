@@ -3454,13 +3454,12 @@
             eq(it.rec.place.z, low, "and down on that ground again, no lower"); S.sel = []; S0.view.places[90].z = 0;
             // (2276) let go past the edge of the floor stood on, then dragged back: up on it, not under it. (2265) a floor that only just reaches over it isn't under it; an old scene's lies on its ground as it opens
             const deep = wide.map((v, n) => n % 3 === 2 ? v - 3 : v), stood = high.map((v, n) => n % 3 === 2 ? 0 : v), under = [mesh(deep, {ground: true}), mesh(stood, {floor: true})];
-            const walls = [[-10, -10, 3, -10], [3, -10, 3, 10], [3, 10, -10, 10], [-10, 10, -10, -10]].map(([a, b, c, d]) => mesh([a, b, -5, c, d, -5, c, d, 0, a, b, 0], {wall: true}));
-            // (2281) a balcony, nothing round what's under it: along the lawn the tub stays on the lawn
-            S0.room = {slot: 90, stage: {body: {parts: under}}}; Object.assign(it.rec.place, {x: 6, y: 0, z: -3.7}); X.kit.bedTub(0);
-            for (const x of [1, -3]) { it.rec.place.x = x; X.kit.bedTub(0); ok(it.rec.place.z < -2, "under a balcony: on the ground"); }
-            S0.room = {slot: 90, stage: {body: {parts: [...under, ...walls]}}}; Object.assign(it.rec.place, {x: 6, y: 0, z: 0}); X.kit.bedTub(0); ok(it.rec.place.z < -2, "past the edge: down on the ground");
-            for (const x of [5, -3]) { X.kit.dragStart(["items"], "test"); it.rec.place.x = x; X.kit.bedTub(0); X.kit.dragEnd(); } eq(it.rec.place.z || 0, 0, "dragged back in: on the floor stood on");
-            it.rec.place.x = 2; X.kit.bedTub(0); for (const [x, on] of [[2, 0], [1.71, 0.71]]) { S0.view.places[90].x = on; Object.assign(it.rec.place, {x: x + on, z: -3.7}); X.kit.bedTub(0); Object.assign(it.rec.place, {x: -3, z: -3.7}); X.kit.bedTub(0); eq(it.rec.place.z || 0, 0, "after its middle was on the wall: indoors, up on the floor"); } S0.view.places[90].x = 0;
+            S0.room = {slot: 90, stage: {body: {parts: under}}}; S.sel = ["i0"];
+            const drag = (...xs) => { X.kit.dragStart(["items"], "test"); for (const x of xs) X.kit.moveBy(x - it.rec.place.x, 0); X.kit.dragEnd(); return it.rec.place.z || 0; }, set = (x, z) => Object.assign(it.rec.place, {x, y: 0, z});
+            set(-3, 0); const lawn = drag(6); ok(lawn < -2, "past the edge: down on the ground"); ok(drag(5) < -2, "along the ground"); eq(drag(-3), 0, "dragged back in: on the floor it was dropped off");
+            ok(drag(6) < -2, "off it once more"); eq(drag(-3, 6, -3), 0, "in, out and in again in one drag"); drag(6); X.kit.raiseSel(true, false); X.kit.dragEnd(); ok(drag(-3) < -2, "forgotten once it's raised by hand");
+            // (2281, 2290, 2291) one that was always on the lawn stays there, under a balcony or a bridge
+            set(6, lawn); ok(Math.max(drag(1), drag(-3), drag(6)) < -2, "never off a floor: on the ground all along"); S.sel = [];
             const wall = wide.map((v, n) => n % 3 === 2 ? -0.2 : v), house = high.map((v, n) => n % 3 === 2 ? 0.5 : v); S0.room = {slot: 90, stage: {body: {parts: [mesh(wall, {ground: true}), mesh(house, {floor: true})]}}};
             delete it.rec.place.z; it.rec.place.x = 2.9; X.kit.bedTub(0); eq(it.rec.place.z, -0.2, "half a metre into the wall: still on the ground"); it.rec.place.x = 0; X.kit.bedTub(0); eq(it.rec.place.z, 0.5, "in the house: on its floor");
             it.rec.place.x = 6; delete it.rec.place.z; X.kit.bedOpened(); eq(it.rec.place.z, -0.2, "a scene from before: on the ground as it opens"); it.rec.place.z = 0.3; X.kit.bedOpened(); eq(it.rec.place.z, 0.3, "one put at a height keeps it");
