@@ -2,6 +2,18 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.02", ["Copying a video with the capture helper: arms and legs follow the person in the video more closely.",
+            "Copying a video with the capture helper: people are followed through a cut, and two Sims no longer copy the same person when one of them isn't in the next shot.",
+            "Photo Sims: hair goes into the game in the colour you see, whether it's one of the game's or from Downloads.",
+            "Photo Sims: the closest hairstyles come in the person's hair colour where there is one, and each style is listed once.",
+            "Make for the game, Simlish: all of the old letters are covered, see-through pictures work, and faces are left alone. The real writing can be put back later too, all of it or a piece at a time.",
+            "Make for the game: New shapes for hair works again with hair recolours in Downloads.",
+            "Custom content check: it no longer says Downloads has changed straight after checking a file you put in a folder there.",
+            "Photo Sims: only hair colours that come in a hairstyle for them are offered.",
+            "Game stability names the right file when several change the same thing, and says when it can't tell.",
+            "Studio's Scene: a sunken hot tub moved on a slope sits on the ground, with no gap and no ground in the water, and it settles again when you change its style, the lot or the setting.",
+            "The main buttons can be read with Windows' own contrast themes."],
+    []],
   ["9.01", ["Lot maker: doors shut behind Sims in the game. They opened for the first Sim through and stayed open. Make the lot again to cure one that's already in your lot bin or neighbourhood.",
             "Studio's Scene: a sunken hot tub on sloping ground no longer shows a hole round its deck.",
             "Photo Sims: hair from Downloads goes into the game with them, in its own colour too, and so does a new shape of hair you made.",
