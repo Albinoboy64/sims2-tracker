@@ -326,6 +326,7 @@ def main():
     f = float((SMALL ** 2 + small[0].shape[0] ** 2) ** 0.5)   # (the lens the body is fitted with)
     lens = np.array([[f, 0, SMALL / 2], [0, f, small[0].shape[0] / 2], [0, 0, 1.0]])
     them = [[(b[0] / W, b[1] / H, b[2] / W, b[3] / H) for b in t.values()] for t in tracks]
+    turn = torch.eye(3).repeat(L, 1, 1)   # (1594: as with a still camera, where it can't be followed)
     try:
         turn = torch.from_numpy(camera_turns(small, them, [int(np.ceil(c * 30 - 1e-6)) for c in job.get("cuts") or []], lens, np, cv2)).float()
     except (cv2.error, np.linalg.LinAlgError) as e:   # (the body is fitted all the same)
