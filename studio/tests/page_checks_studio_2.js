@@ -571,7 +571,12 @@
           const lone = there => [{...tracks[0], helper: false, pick: undefined, seen: 1, cuts: new Set(), f: F3(there)}];
           await asks(lone(() => true), {missed: [{k: 20, who: 0}]}, {pins: [{who: 0, t: 20 / 15, x: 0.9, y: 0.5}]}, "a click that found no one");
           eq(q("#scMvUnsure")?.previousElementSibling.textContent, "No one was found where you clicked.", "a click that found no one is said");
-          q("#scMvUnsure").click(); await until(() => !q("#scMvPickBar").hidden, "the click again"); ok(Math.abs(q("#scMvVid").currentTime * 15 - 20) < 1, "and shown again"); await shut();
+          q("#scMvUnsure").click(); await until(() => !q("#scMvPickBar").hidden, "the click again"); ok(Math.abs(q("#scMvVid").currentTime * 15 - 20) < 1, "and shown again");
+          const clicks = async () => { q("#scMvPick").click(); await until(() => !q("#scMvPickBar").hidden, "picking"); return +/\((\d+) picked\)/.exec(q("#scPickDone").textContent)[1]; };   // (2321)
+          eq(/\((\d+) picked\)/.exec(q("#scPickDone").textContent)[1], "1", "the click is there to look at"); q("#scPickDone").click(); eq(await clicks(), 0, "Done without clicking them again: they aren't there, so it isn't asked again"); await shut();
+          const two = [{who: 0, t: 12 / 15, x: 0.9, y: 0.5}, {who: 0, t: 20 / 15, x: 0.9, y: 0.5}], both = {missed: [{k: 12, who: 0}, {k: 20, who: 0}]};
+          await asks(lone(() => true), both, {pins: two}, "two clicks that found no one"); q("#scMvUnsure").click(); await until(() => !q("#scMvPickBar").hidden, "the first");
+          q("[data-pick-go='1']").click(); ok(/Done \(1 picked\)/.test(q("#scPickDone").textContent), "Next takes the first away"); q("[data-pick-go='-1']").click(); ok(/Done \(1 picked\)/.test(q("#scPickDone").textContent), "Previous takes none"); await shut();
           await asks([...lone(f => f > 25).map(t => ({...t, pick: 0})), ...lone(() => true)], {}, {pins: [{who: 0, t: 28 / 15, x: 0.5, y: 0.5}]}, "someone found late");
           q("#scMvUnsure").click(); await until(() => !q("#scMvPickBar").hidden, "where they come in"); ok(Math.abs(q("#scMvVid").currentTime * 15 - 20) < 1.1, "asked just before they're found, not halfway back: " + q("#scMvVid").currentTime * 15); await shut();
           const near = [...lone(() => true), {...lone(() => true)[0]}];

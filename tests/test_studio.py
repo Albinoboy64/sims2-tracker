@@ -11,6 +11,7 @@ import io
 import json
 import math
 import os
+import random
 import re
 import struct
 import sys
@@ -493,6 +494,13 @@ class CaptureHelper(TempCase):
         two = [types.SimpleNamespace(astype=lambda t, v=v: v) for v in (0, 0, 0, 200, 0, 0, 0, 0)]   # (it changes at 3 and at 4)
         self.assertEqual([bo.sharpest(two, c, np) for c in ([3, 5], [2, 5], [2, 4])], [[3, 5], [2, 4], [2, 4]])   # (2318)
         self.assertEqual([bo.sharpest([types.SimpleNamespace(astype=lambda t, v=v: v) for v in vs], [2, 4], np) for vs in ((0, 0, 3, 7, 10, 10, 10), (0, 0, 3, 90, 93, 93, 93))], [[2, 4], [3]])
+        rnd = random.Random(7)   # (however many there are, close together, on any pictures)
+        for _ in range(3000):
+            cuts = [rnd.randint(2, 4)]
+            for _ in range(rnd.randint(2, 4)):
+                cuts.append(cuts[-1] + rnd.randint(2, 4))
+            got = bo.sharpest([types.SimpleNamespace(astype=lambda t, v=rnd.randrange(200): v) for _ in range(26)], cuts, np)
+            self.assertFalse([1 for a, b in zip(got, got[1:]) if b - a < 2], (cuts, got))
         turned = lambda d: [[math.cos(math.radians(d)), 0.0, -math.sin(math.radians(d))], [0.0, 1.0, 0.0], [math.sin(math.radians(d)), 0.0, math.cos(math.radians(d))]]
         pan = lambda end, n: [turned(end * k / (n - 1)) for k in range(n)]
         with open(self.helper.BODY, encoding="utf-8") as f:   # (1596: the fitting step's own errors are only noted, so a name gone from there would switch it off unseen)

@@ -42,7 +42,8 @@
     const change = f => { const a = pics.get(f), b = pics.get(f - 1); if (!a || !b) return -1; let s = 0; for (let q = 0; q < a.length; q++) s += Math.abs(a[q] - b[q]); return s / a.length; };
     const own = [...starts].sort((x, y) => x - y), out = own.map(c => [c, c - 1, c + 1].filter(f => f > 0).reduce((x, f) => change(f) > change(x) ? f : x));
     const once = (f, a, b) => change(f) >= 2 * Math.max(change(a), change(b));   // (one plain change, marked twice)
-    own.forEach((c, k) => { const f = out[k]; if ([k - 1, k + 1].some(j => Math.abs(own[j] - c) > 1 && (Math.abs(out[j] - f) === 1 || out[j] === f && !once(f, c, own[j])))) out[k] = c; });
+    const crowded = (c, k) => out[k] !== c && [k - 1, k + 1].some(j => Math.abs(own[j] - c) > 1 && (Math.abs(out[j] - out[k]) === 1 || out[j] === out[k] && !once(out[k], c, own[j])));
+    for (let k; (k = own.findIndex(crowded)) >= 0;) out[k] = own[k];   // (each put back may crowd the one before)
     return [...new Set(out)].sort((x, y) => x - y);
   }
   async function cutsToTheFrame(v, from, n, step, job, cuts) {
@@ -59,10 +60,12 @@
     }
     return sharpestCuts(own, pics);
   }
-  // (2317) a click names whoever was being followed there from the shot's start (or the last click for either number) on, not only from the click on:
-  // one near the shot's end left too little after it to know them again by. was: their number till then; who: the one clicked for
+  // (2317) a click names whoever was being followed there from the shot's start on, not only from the click on: one near the shot's end left too little
+  // after it to know them again by. was: their number till then; who: the one clicked for. Not where either number was clicked earlier in the shot
+  // (2320): then the two changed places somewhere between, and what came before that was right
   function sameBefore(out, start, k, was, who) {
-    for (let f = k - 1; f >= start && ![was, who].some(x => out.pinned.get(f)?.includes(x)); f--) if (out[f].some(p => p.id === was)) for (const p of out[f]) p.id = p.id === was ? who : p.id === who ? was : p.id;
+    for (let f = start; f < k; f++) if ([was, who].some(x => out.pinned.get(f)?.includes(x))) return;
+    for (let f = k - 1; f >= start; f--) if (out[f].some(p => p.id === was)) for (const p of out[f]) p.id = p.id === was ? who : p.id === who ? was : p.id;
   }
   // the people in one of bodyPoints' frames looked at (a look kept on each, as p.look): not someone too small, or mostly behind someone else
   async function lookAtPeople(v, found) {

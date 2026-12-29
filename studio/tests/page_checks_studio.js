@@ -1102,10 +1102,17 @@
         eq([[8, 10], [7, 10]].map(c => StudioScene.sharpestCuts(c, two)), [[8, 10], [7, 9]], "nor where the picture changes there");
         const still = new Map([...Array(14).keys()].map(f => [f, new Uint8Array(40).fill(20 + (f >= 5) * 3 + (f >= 6) * 4 + (f >= 7) * 3)]));
         eq(StudioScene.sharpestCuts([5, 7], still), [5, 7], "nor made one, where nothing plainly changes between them");
+        let seed = 7; const rnd = m => (seed = (seed * 1103515245 + 12345) % 2147483648) % m, wrong = [];
+        for (let t = 0; t < 3000; t++) {   // (three and more close together, on any pictures)
+          let at = 1 + rnd(3); const c = Array.from({length: 3 + rnd(3)}, () => (at += 2 + rnd(3))), P = new Map([...Array(26).keys()].map(f => [f, new Uint8Array(4).fill(rnd(200))])), got = StudioScene.sharpestCuts(c, P);
+          if (got.some((x, k) => k && x - got[k - 1] < 2)) wrong.push([c, got]);
+        }
+        eq(wrong.slice(0, 2), [], "however many there are");
         // (2317) a click near a shot's end names them from its start, back to a click before it; a number someone else had there is left to them
         const ids = [[0], [100], [100, 0], [0], [100, 5], [100]], named = (pinned, start = 1) => { const F = Object.assign(ids.map(r => r.map(id => ({id}))), {pinned: new Map(pinned)}); StudioScene.sameBefore(F, start, 5, 100, 0); return F.map(r => r.map(p => p.id)); };
         eq(named([]), [[0], [0], [0, 100], [0], [0, 5], [100]], "clicked at the end, theirs from the start of the shot");
-        eq(named([[2, [0]]]), [[0], [100], [100, 0], [0], [0, 5], [100]], "but not past another click for them");
+        for (const who of [0, 100]) eq(named([[2, [who]]]), ids, "but nothing before it where either was clicked earlier in the shot: they've changed places since (2320)");
+        eq(named([[0, [0]]]), [[0], [0], [0, 100], [0], [0, 5], [100]], "a click in the shot before doesn't matter");
         // and no look at anyone from the other shot is taken as theirs: a stranger alone, then two others
         const A = [1, 0, 0, 0.5], B = [0, 1, 0, 0.5], C2 = [0, 0, 1, 0.5], seen2 = (f, id, x, L) => ({...body(x, id), ...(f % 5 === 1 ? {look: L} : {})});
         const shots = Object.assign(Array.from({length: 40}, (_, f) => f < 17 ? [seen2(f, 0, 0.5, A)] : [seen2(f - 17, 0, 0.3, B), seen2(f - 17, 1, 0.7, C2)]), {cuts: new Set([17]), picked: new Set(), pinned: new Map()});

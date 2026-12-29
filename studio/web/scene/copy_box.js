@@ -475,9 +475,10 @@
       // ---- step 2: who was found, and which Sim copies each
       // (0.52) where a picked person went missing for more than 0.4 s inside a shot, or jumped further than a person
       // moves: the moments to check (seconds into the video), twelve at most
+      const clickAt = (t, who) => pins.filter(p => p.who === who && Math.abs(p.t - t) < 0.15).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
       const unsureMoments = () => {
         const out = [], N = tracks?.[0]?.f.length || 0, gapMin = Math.round(0.4 * MOTION_FPS), cut = [...(frames?.cuts || [])];   // (0.4 s of the movement: frames are MOTION_FPS a second of it)
-        for (const m of frames?.missed || []) out.push({t: from + m.k * step, who: m.who, missed: true});   // (clicked, but no one found there)
+        for (const m of frames?.missed || []) if (clickAt(from + m.k * step, m.who)) out.push({t: from + m.k * step, who: m.who, missed: true});   // (clicked, but no one found there; not once that click's gone)
         const helper = !!tracks?.[0]?.helper;
         for (const m of frames?.doubts || []) if (tracks.some(t => t.pick === m.who) && (helper || !m.lost)) out.push({t: from + (m.k + 3) * step, who: m.who});   // (29 Dec: perhaps someone else after a cut, by how they look; just after it. The window's lost ones are found below)
         const torso = p => Math.max(0.02, Math.hypot((p.img[11][0] + p.img[12][0]) / 2 - hipOf(p)[0], (p.img[11][1] + p.img[12][1]) / 2 - hipOf(p)[1]));
@@ -577,7 +578,7 @@
         if ($b("#scMvFeet")) $b("#scMvFeet").onchange = e => { fixAll = {...fixAll, carry: e.target.checked}; };
         box.querySelectorAll("[data-mv-who]").forEach(s2 => { s2.onchange = () => { takes(); keepChoices(); }; });
         const un = $b("#scMvUnsure");
-        if (un) un.onclick = () => { go(1); startPick(v, "unsure", unsure.map(m => m.t), unsure.map(m => m.who)); toast("Click them at each moment, or press Next where they aren't there. Then Find the people again."); };
+        if (un) un.onclick = () => { go(1); startPick(v, "unsure", unsure.map(m => m.t), unsure.map(m => m.who), unsure.map(m => m.missed && clickAt(m.t, m.who))); toast("Click them at each moment, or press Next or Done where they aren't there. Then Find the people again."); };
         const nc = $b("#scMvNextCut");
         if (nc) nc.onclick = () => { const at = odd.length ? odd : cutsIn(), now = (v.currentTime - from) / step; v.pause(); v.currentTime = from + ((at.find(c => c > now + 0.3) ?? at[0]) + 0.6) * step; };   // (just after it; round to the first again; 2318: one a frame on is next too)
         const sw = $b("#scSwap");
@@ -910,12 +911,14 @@
         if (pickMode.whos) pickMode.who = pickMode.whos[pickMode.at];   // (a moment it wasn't sure of: who it's about)
         v.pause(); v.currentTime = pickMode.stops[pickMode.at]; pickBar(v);
       };
-      const startPick = (v, kind, stops = null, whos = null) => {
+      // (2321) Next or Done at a click that found no one, not clicked again: they aren't there, so the click goes, or it was asked about after every search
+      const notThere = () => { const old = pickMode.missed?.[pickMode.at]; if (old) pins = pins.filter(p => p !== old); };
+      const startPick = (v, kind, stops = null, whos = null, missed = null) => {
         if (isPhoto || !v.duration) return;
         if (busy()) return toast("Wait for Find the people to finish, then pick.", true);   // (the search moves the same video)
         stops = stops || shotStops();
         if (!stops.length) return;
-        pickMode = {kind, stops, whos, at: 0, who: pickMode?.who ?? 0};
+        pickMode = {kind, stops, whos, missed, at: 0, who: pickMode?.who ?? 0};
         goStop(v, 0); dots(v);
       };
       const endPick = v => { if (!pickMode) return; pickMode = null; pickBar(v); dots(v); how(); };
@@ -924,9 +927,9 @@
         if (!pickMode || !v) return;
         const w = e.target.closest("[data-pick-who]"), go = e.target.closest("[data-pick-go]");
         if (w) { pickMode.who = +w.dataset.pickWho; pickBar(v); return; }
-        if (go) { goStop(v, pickMode.at + +go.dataset.pickGo); return; }
+        if (go) { if (+go.dataset.pickGo > 0) notThere(); goStop(v, pickMode.at + +go.dataset.pickGo); dots(v); return; }
         if (e.target.closest("#scPickClear")) { pins = pins.filter(p => Math.abs(p.t - v.currentTime) >= 0.15); pickBar(v); dots(v); return; }
-        if (e.target.closest("#scPickDone")) { endPick(v); return; }
+        if (e.target.closest("#scPickDone")) { notThere(); endPick(v); return; }
         if (e.target !== v || !v.videoWidth) return;
         const r = v.getBoundingClientRect(), sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
         const x = (e.clientX - r.left - (r.width - v.videoWidth * sc) / 2) / (v.videoWidth * sc), y = (e.clientY - r.top - (r.height - v.videoHeight * sc) / 2) / (v.videoHeight * sc);
