@@ -17,8 +17,10 @@ Everything waiting here went out in 8.91 to 9.03 (29 Dec 2026).
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
-- `PHOTO_HAIR_IN_GAME` is off, and `studio/hair_kit.json` has no address, so its download isn't offered. Both wait for the owner: a short
-  second look on the Legacy copy at what was mended after the first (greys, ears, patches, nape), and publishing the hair maker's files as a GitHub release (24 files, 4.0 GB).
+- `PHOTO_HAIR_IN_GAME` is off, and `studio/hair_kit.json` has no address, so its download isn't offered. Both wait for the owner.
+  Its files would be published as a GitHub release (24 files, 4.0 GB). Its second look on the Legacy copy (29 Dec, late) passed the first one's mends; the slits beside a
+  showing ear and the plain patches found in it are mended and measured here, but not seen in the game.
+- Left as they are: on some short cuts the hair crosses the very top edge of the ear, and one braided bob has a small notch in its hairline by one eye.
 - Not tried in the game: swimming, sleeping and hats. A Sim whose ears are at the far end of the ears-out slider may still show them through close hair.
 - Tried on one graphics card only (an RTX 4070) and on the processor. How little memory a card can have isn't known.
 - It can't be shared as a recipe: it's made from the player's photo, which never leaves their PC. A Sims2Pack works.

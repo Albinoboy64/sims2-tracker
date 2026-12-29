@@ -42,6 +42,10 @@ Create parts) fill the window.
       shapes' (the ears-out slider at its end still shows), and clears an ear the photo shows; with short or tied-up hair, if one shows both do (`hair_fit.show_ears`);
     - rough patches on the back of long hair were the cap coming through the skin, the two being simplified apart (`sunk`, `lifted`);
     - the inside of the head showed at the nape, where the scalp cut the corners of the head's own open edge (`tucked` starts at that very edge).
+  - **From its second Legacy sitting** (29 Dec 2026, late): all four mends held, at every age looked at, the boy's teen included. Mended after it, not yet seen in the game:
+    - on hair that shows an ear the room showed through a slit beside it. The game draws a surface from its outside only, and the scalp leaves out triangles by an ear's root, so `tucked` is now
+      38 mm wide; and behind the ears, which a Sim's features carry outwards, it goes on 9 mm deep under the face. Drawing both sides, as `hair_math.draw` does, never shows such a hole;
+    - triangles of the skin that no painted lock reached were plain patches, or notches in a hairline: `Finish.patched` paints them as the hair above or below them.
   - `tests/hair_checks.py` holds these and the last two to made-up shapes, run in the hair maker's own Python (`S2T_HAIR_MAKER`; skipped without it).
   A shape is kept with its hair, so Make it again with another kind takes about a minute without the card. Put it back goes by `made/photohair/<sha>.json` (the styles copied
   from). The download's files are listed in `hair_kit.json` (`tools/hair_kit.py`; made with `tools/hair_model_export.py`), each kept only if its size and SHA-256 match.

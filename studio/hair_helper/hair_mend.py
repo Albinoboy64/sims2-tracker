@@ -250,9 +250,10 @@ def swept(parts, head, size=420, sides=12, times=5):
 EAR = .0075     # how far hair that covers an ear stands off the plain head's (m): nearly all of the game's face shapes hold theirs less than 6 mm further out
 
 
-def tucked(head, place, f, rim, wide=.012):
-    """A narrow band from the head's own open edge, just under the scalp sewn to it: (points, triangles, normals). place, f: the head with each place once. rim: its
-    open edges."""
+def tucked(head, place, f, rim, wide=.038):
+    """A band from the head's own open edge, just under the scalp sewn to it: (points, triangles, normals). Wide enough to lie behind the triangles the scalp leaves
+    out by the root of an ear, where the room showed right through the head. Behind the ears it goes on deep under the face too: a Sim's features carry
+    the ears out, and a slit opened there. place, f: the head with each place once. rim: its open edges."""
     group = {}
 
     def end(k):
@@ -281,13 +282,17 @@ def tucked(head, place, f, rim, wide=.012):
     q = p + wide*d/(np.linalg.norm(d, axis=1, keepdims=True) + 1e-12)
     for _ in range(3):
         q = q - hm.slope(head["slope"], q)*np.clip(hm.at(head["field"], q) - .0004, -.01, .01)[:, None]
-    v, tri, m = np.concatenate([p, q]), [], len(p)
+    u = p - .014*d/(np.linalg.norm(d, axis=1, keepdims=True) + 1e-12)
+    for _ in range(3):
+        u = u - hm.slope(head["slope"], u)*np.clip(hm.at(head["field"], u) + .009, -.01, .01)[:, None]
+    ear = (np.abs(p[:, 0]) > .058) & (p[:, 1] < .02) & (p[:, 2] < 1.775)
+    v, n, tri, m = np.concatenate([p, q, u]), np.concatenate([n, hm.slope(head["slope"], q), hm.slope(head["slope"], u)]), [], len(p)
     for a, b in rim:
         a, b = ids[int(a)], ids[int(b)]
-        for t in ((a, b, m + a), (b, m + b, m + a)):
-            turn = np.cross(v[t[1]] - v[t[0]], v[t[2]] - v[t[0]]) @ (n[a] + n[b])
+        for t in ((a, b, m + a), (b, m + b, m + a)) + (((a, b, 2*m + a), (b, 2*m + b, 2*m + a)) if ear[a] and ear[b] else ()):
+            turn = np.cross(v[t[1]] - v[t[0]], v[t[2]] - v[t[0]]) @ n[list(t)].sum(0)
             tri.append(t if turn > 0 else t[::-1])
-    return v, np.array(tri), np.concatenate([n, hm.slope(head["slope"], q)])
+    return v, np.array(tri), n
 
 
 def _tried(f, many, seed=0):

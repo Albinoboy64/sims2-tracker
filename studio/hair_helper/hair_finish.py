@@ -441,7 +441,7 @@ class Finish:
         n = int(np.clip(area.sum()/(k["wide"]*k["long"])*2.6, 300, 5200))
         t = rng.choice(len(f), n, p=area/area.sum())
         q = np.einsum("nk,nkc->nc", rng.dirichlet([1, 1, 1], n), v[f[t]])
-        p = self.settle(p, -.002)                                              # (the skin's flat triangles stand a little off the hair's own outside)
+        flat, p = p, self.settle(p, -.002)                                     # (the skin's flat triangles stand a little off the hair's own outside)
         line, ends, bare = np.full(len(p), -1.2), np.full(len(p), .03), np.arange(len(p))
         for back in (.12, .04, 0, 0):
             line[bare], ends[bare], done = self.laid(self.settle(q, -.002), p[bare], rng)
@@ -450,7 +450,28 @@ class Finish:
                 break
             q = p[rng.choice(bare, max(20, int(n*1.5*len(bare)/len(p))))]      # (more where the first ones left it bare, begun a little higher up)
             q = q - self.along(q, hm.slope(self.out_slope, q))*k["long"]*back   # (not far, or it would begin over the parting and run off the other way)
+        line[bare] = self.patched(flat, line, bare)
         return (line - line.mean())/(line.std() + 1e-9), ends
+
+    def patched(self, p, line, bare, near=.002):
+        """How light the places no lock reached are: as the hair a little further up or down its own way is. Left plain, a whole triangle showed as a patch,
+        or as a notch in the hairline."""
+        done = np.ones(len(p), bool)
+        done[bare] = False
+        out = line[bare]
+        if not len(bare) or not done.any():
+            return out
+        tree, light, left = cKDTree(p[done]), line[done], np.arange(len(bare))
+        way = self.along(p[bare], hm.slope(self.out_slope, p[bare]))
+        for by in (k*side for k in np.arange(.004, .061, .004) for side in (-1, 1)):
+            far, j = tree.query(p[bare[left]] + way[left]*by, distance_upper_bound=near)
+            got = np.isfinite(far)
+            out[left[got]] = light[j[got]]
+            left = left[~got]
+            if not len(left):
+                return out
+        out[left] = light[tree.query(p[bare[left]])[1]]
+        return out
 
     def laid(self, q, p, rng, steps=26):
         """Locks from the places q, as they show at the places p: (how light, how far over the hem each ends, whether there's one there)."""

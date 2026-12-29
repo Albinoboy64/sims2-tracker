@@ -99,7 +99,7 @@ if __name__ == "__main__":
     head, r = ball_head()
 
     def the_heads_edge_is_closed():
-        """The band under the scalp starts at the very points of the head's open edge, and lies on the head."""
+        """The band under the scalp starts at the very points of the head's open edge, lies on the head, and reaches behind what the scalp leaves out by an ear."""
         f = head["F"]
         e, many = np.unique(np.sort(np.r_[f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]], 1), axis=0, return_counts=True)
         rim = e[many == 1]
@@ -107,9 +107,28 @@ if __name__ == "__main__":
         edges = {tuple(sorted(map(tuple, np.round(head["V"][x], 6)))) for x in rim}
         mine = {tuple(sorted((tuple(np.round(v[a], 6)), tuple(np.round(v[b], 6))))) for q in t for a, b in zip(q, np.roll(q, 1))}
         assert len(rim) > 20 and edges <= mine, (len(rim), len(edges - mine))
-        assert np.abs(hm.at(head["field"], v)).max() < .004
+        k = len(v)//3                                                          # (the edge, under the scalp, under the face)
+        assert np.abs(hm.at(head["field"], v[:2*k])).max() < .004
+        assert np.median(np.linalg.norm(v[k:2*k] - v[:k], axis=1)) > .030
+        deep = v[np.unique(t[t >= 2*k])]
+        assert len(deep) and np.abs(deep[:, 0]).min() > .02 and hm.at(head["field"], deep).max() < -.004, len(deep)
         turned = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
         assert ((turned*n[t].mean(1)).sum(1) > 0).all()
+
+    def nowhere_left_plain():
+        """A triangle no lock reached is painted as the hair above or below it is, and the rest is left alone."""
+        import types
+        import hair_finish
+        x, z = [q.ravel() for q in np.meshgrid(np.arange(-.03, .03, .001), np.arange(1.60, 1.70, .001), indexing="ij")]
+        p = np.stack([x, np.full(len(x), .1), z], 1)
+        line = np.where(np.round(x/.001).astype(int) % 6 < 3, 1., -1.)         # (upright stripes)
+        bare = np.nonzero((np.abs(x) < .009) & (np.abs(z - 1.65) < .012))[0]
+        plain = line.copy()
+        plain[bare] = -1.2
+        it = types.SimpleNamespace(along=lambda q, n: np.tile([0., 0, -1], (len(q), 1)), out_slope=head["slope"])
+        got = hair_finish.Finish.patched(it, p, plain, bare)
+        assert len(bare) > 300 and (got == line[bare]).mean() > .85 and got.min() > -1.1, (len(bare), (got == line[bare]).mean())
+        assert not len(hair_finish.Finish.patched(it, p, line, bare[:0]))
 
     def nothing_comes_through_the_skin():
         """Two balls simplified apart, the inner showing through the outer: afterwards it doesn't, and neither is in the head."""
@@ -158,6 +177,6 @@ if __name__ == "__main__":
         assert hair_fit.show_ears(body, head, dict(ears=[0., 1.]), [0, 0, 0, 1000., 256, 256])[1] == []
 
     for check in (loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
-                  the_heads_edge_is_closed, nothing_comes_through_the_skin, ears_that_stand_out, both_ears_of_short_hair):
+                  the_heads_edge_is_closed, nowhere_left_plain, nothing_comes_through_the_skin, ears_that_stand_out, both_ears_of_short_hair):
         check()
         print("ok", check.__name__, flush=True)
