@@ -1536,8 +1536,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the shape is its guess. The back of the picture is the front mirrored.
 
 - **Hair from a photo in Make for the game** guesses the back of the hair, which
-  a photo from the front can't show. Very short cuts and buns come out less like
-  the photo than long hair. Its download (4 GB, got once on its button) has been
+  a photo from the front can't show. A lock over the
+  forehead can be lost, and hair cut off by the photo's edge comes out flatter.
+  Its download (4 GB, got once on its button) has been
   tried on one kind of graphics card; without a card that can do it, a hair takes
   about twenty minutes. It can't be put in the game yet.
 
