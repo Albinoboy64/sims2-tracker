@@ -29,8 +29,8 @@
     clearTimeout(timer);
     const z = Z, got = await info();
     if (!got) return;
-    // (2324) a hair this page doesn't know of: one still being made, or done while nobody looked. Shown as if it were asked for here, without its photo
-    if (!z.job && !z.busy && !z.src && !z.reading && !z.made && got.job.job && (got.job.state === "running" || got.job.state === "done" && got.job.unseen)) { z.job = got.job.job; z.madeAsNext = asked(); K.M.dirty = true; }
+    // (2324) a hair this page doesn't know of: one still being made, or done or failed (2328) while nobody looked. Shown as if it were asked for here, without its photo
+    if (!z.job && !z.busy && !z.src && !z.reading && !z.made && got.job.job && (got.job.state === "running" || got.job.unseen)) { z.job = got.job.job; z.madeAsNext = asked(); K.M.dirty = true; }
     if (z.job && got.job.job === z.job) {
       if (got.job.state === "done") { z.job = null; await show(got.job.job); return; }
       if (got.job.state === "error") { z.job = null; z.msg = K.errP(`Couldn't make the hair: ${got.job.error}.`); }

@@ -298,7 +298,7 @@ class Kit:
             return
         log.warning("Studio's hair maker stopped: %s", said or _end_of(os.path.join(to, "log.txt")))
         shutil.rmtree(to, ignore_errors=True)
-        mine.update(state="error", error="it took longer than an hour" if mine.get("late") else WORDS.get(said) or (said if said.startswith("it couldn't start") else "something stopped it (the details are in the tracker's log)"))
+        mine.update(state="error", unseen=True, error="it took longer than an hour" if mine.get("late") else WORDS.get(said) or (said if said.startswith("it couldn't start") else "something stopped it (the details are in the tracker's log)"))
 
     def cancel(self):
         if self.job.get("state") == "running":

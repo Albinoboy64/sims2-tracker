@@ -20,7 +20,10 @@ def _hair_kit(sc):
 def photo_hair_info(h, sc, qs):
     """{"kit" (hairkit's state), "job", "tested"}: what the panel shows, and follows while something runs."""
     kit = _hair_kit(sc)
-    return {"kit": kit.state(), "job": kit.status(), "tested": PHOTO_HAIR_IN_GAME}
+    job = kit.status()
+    if job.get("state") == "error":                                            # (2328: said once, to whichever page asks first; a finished one waits for its picture to be shown)
+        kit.shown(job.get("job"))
+    return {"kit": kit.state(), "job": job, "tested": PHOTO_HAIR_IN_GAME}
 
 
 def _nothing_more(body):

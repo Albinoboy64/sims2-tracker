@@ -51,7 +51,7 @@ Create parts) fill the window.
     photo shows it (`hair_head.seen`), everything is made on that, and `hair_make` turns the finished hair back. Not yet seen in the game.
   - **From the main chat's check of it** (30 Dec 2026): the page loads Scene's scripts itself before it looks for a face (`Studio.sceneScripts`; 2323: opened without Scene, no photo could
     be read). Left while a hair is being made, it asks nothing and shows that hair again on coming back, or once the page is opened afresh, done or not (`unseen` in `hairkit.status`, until
-    `view.json` has given its picture; 2324). The photo and its two cut-outs go once a hair is done, and what the tracker closed on half way goes when it next looks (2325). The page's
+    `view.json` has given its picture; 2324), or says why it couldn't be made (2328). The photo and its two cut-outs go once a hair is done, and what the tracker closed on half way goes when it next looks (2325). The page's
     picture is drawn from what's written for the game, as the game will show it, with all of a wide style in it (2326, 2327).
   - `tests/hair_checks.py` holds these and the last two to made-up shapes, run in the hair maker's own Python (`S2T_HAIR_MAKER`; skipped without it).
   A shape is kept with its hair, so Make it again with another kind takes about a minute without the card. Put it back goes by `made/photohair/<sha>.json` (the styles copied

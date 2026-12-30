@@ -839,6 +839,9 @@
             info = {...info, job: {...info.job, state: "done"}}; await until(() => q("#phView") && q("#phCheck") && !q("#phCheck").disabled, "it can be named, checked and put in");
             await leave(); info = {...info, job: {...info.job, unseen: false}};
             await back(() => q("#phFile")); await sleep(100); ok(!q("#phView") && !StudioPhotoHair.state.job, "one already looked at isn't shown again");
+            await leave(); info = {...info, job: {state: "error", job, progress: 40, what: "fit", error: "there isn't enough hair in the photo to go by", notes: [], unseen: true}};   // (2328)
+            await back(() => /Couldn't make the hair: there isn't enough hair/.test(q(".mk-tb-form").textContent)); ok(q("#phFile") && !q("#phFile").disabled && !StudioPhotoHair.state.job, "and another photo can be opened");
+            info = {...info, job: {...info.job, unseen: false}};
           } finally { window.ask = realAsk; }
         });
       } finally { [SS.findFaces, SS.kit.segModel, SS.hairReading.guessSex, SS.hairReading.hairLooksReady] = was; }

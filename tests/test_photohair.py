@@ -212,6 +212,12 @@ class OneHair(helpers.TempCase):
             self.assertIn("png", ss.photo_hair_view(None, None, {"job": [job]}))
         self.assertFalse(self.k.status()["unseen"])
 
+    def test_one_that_failed_while_nobody_looked(self):
+        """2328: said to the first page that asks, and not again."""
+        self.make(Program(["error no_hair"], 1, False))
+        with mock.patch.object(ss, "_hair_kit", lambda sc: self.k):
+            self.assertEqual([ss.photo_hair_info(None, None, {})["job"]["unseen"] for _ in range(2)], [True, False])
+
     def test_why_it_couldnt(self):
         for code, words in hairkit.WORDS.items():
             _, s = self.make(Program(["error " + code], 1, False))
