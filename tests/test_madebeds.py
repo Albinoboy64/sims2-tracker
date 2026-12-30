@@ -111,6 +111,28 @@ class Beds(unittest.TestCase):
             rep = check(make(kind, width=60, depth=110)["resources"], kind)
             self.assertEqual(rep.problems, [], "a footboard higher than the headboard")
 
+    def test_a_photo_sits_in_the_middle(self):
+        """(2322) of the boards and base together, in the mesh and in the page's drawing."""
+        import face3d
+        for kind in madebeds.KINDS:
+            res = make(kind, top_finish=tm.picture(), frame_finish=tm.FRAME_FINISH)["resources"]
+            self.assertEqual(check(res, kind).problems, [], kind)
+            mesh, at, corners = face3d.Mesh(res[mesh_of(res)][4]), 0, {}
+            for g, n in zip(mesh.groups, mesh.group_sizes):
+                corners[g] = sorted({j for tri in mesh.t[at:at + n] for j in tri})
+                at += n
+            mid = measured.middle_of([mesh.v[j] for g in ("top", "frame") for j in corners[g]])
+            for g, own in (("top", True), ("frame", False)):
+                for j in corners[g]:
+                    (a, b), (ua, vb) = measured.FACE_WAYS[tuple(round(c) for c in mesh.n[j])]
+                    want = [0.5 + ua * (mesh.v[j][a] - mid[a]), 0.5 + vb * (mesh.v[j][b] - mid[b])] if own else [ua * mesh.v[j][a], vb * mesh.v[j][b]]
+                    for x, y in zip(mesh.uv[j], want):
+                        self.assertAlmostEqual(x, y, places=4, msg=(kind, g))
+            with mock.patch.object(studio, "_table_asked"):
+                page = studio.tables_shape(dict(ask(kind), kind=kind, top_finish="photo"))["middle"]
+            for p, m in zip(page, mid):
+                self.assertAlmostEqual(p, m, places=4)
+
     def test_only_the_frame_changes(self):
         d = files()["gmdc", BED + "_tslocator_gmdc"]
         self.assertEqual(madebeds.put_together(madebeds._spans(d)), d)

@@ -82,6 +82,27 @@ class MadeShapes(unittest.TestCase):
                 rep = check(kind, make(kind, ask)["resources"])
                 self.assertTrue(rep.ok, (kind, base, rep.problems))
 
+    def test_a_photo_sits_in_the_middle_of_every_kind(self):
+        """(2322) in the mesh as it's made, and where the page's drawing is told to put it."""
+        import face3d
+        from studio import studio_server as studio
+        for kind, k in madeshapes.KINDS.items():
+            with self.subTest(kind=kind):
+                ask = body(kind)
+                got = make(kind, dict(ask, top_finish=tm.picture(), frame_finish=tm.picture(2)))
+                self.assertTrue(check(kind, got["resources"]).ok)
+                mesh = face3d.Mesh(next(r[4] for r in got["resources"] if r[0] == cc_check.T["GMDC"]))
+                on = sorted({j for tri in mesh.t[:sum(mesh.group_sizes[:2])] for j in tri})
+                mid = measured.middle_of([mesh.v[j] for j in on])
+                for j in on:
+                    (a, b), (ua, vb) = measured.FACE_WAYS[tuple(round(c) for c in mesh.n[j])]
+                    self.assertAlmostEqual(mesh.uv[j][0], 0.5 + ua * (mesh.v[j][a] - mid[a]), places=4)
+                    self.assertAlmostEqual(mesh.uv[j][1], 0.5 + vb * (mesh.v[j][b] - mid[b]), places=4)
+                with mock.patch.object(studio, "_table_asked"):
+                    page = studio.tables_shape(dict(ask, kind=kind, top_finish="photo", frame_finish="photo"))["middle"]
+                for p, m in zip(page, mid):
+                    self.assertAlmostEqual(p, m, places=4)
+
     def test_every_kind_can_be_made_as_it_starts(self):
         for kind, k in madeshapes.KINDS.items():   # (8.61: a dining chair started with arms, too narrow for them)
             sizes = [v[3] / 100 for v in k["sizes"].values()]

@@ -7,22 +7,17 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 9.03 (29 Dec 2026).
+Everything waiting here before the line below went out in 8.91 to 9.05 (30 Dec 2026).
 
-- Copying a video with the capture helper: planted feet slide a little less.
-- Copying a video: people are told apart by how they look, so they're followed through cuts and past each other far better. Where it isn't sure who's who, it says so and takes you there.
-- Make for the game: single and double beds, from your own headboard, footboard, boards and legs. The mattress and bedding stay the game's.
-- Scene: fabric, wood and tiles that repeat across a piece of furniture are drawn as in the game. On about one piece in five they were smeared.
-- (only once PHOTO_HAIR_IN_GAME is on and its download is published) Make for the game: hair from a photo. The tracker makes a new hairstyle from the hair in your photo, in its own colour, for every age. It needs a download of about 4 GB, once, and works best with a graphics card.
+- Make for the game: hair from a photo. The tracker makes a new hairstyle from the hair in your photo, in its own colour, for every age. It needs a download of about 4 GB, once, and works best with a graphics card.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
-- `PHOTO_HAIR_IN_GAME` is off, and `studio/hair_kit.json` has no address, so its download isn't offered. Its files have been on GitHub since 30 Dec 2026
-  (pre-release models-3, the owner's yes); the address, `https://github.com/Albinoboy64/sims2-tracker/releases/download/models-3/`, goes in with the switch.
+- On since 30 Dec 2026 (`PHOTO_HAIR_IN_GAME`, the owner's yes); its download is the GitHub pre-release models-3 (`studio/hair_kit.json`). What the sittings found, and what's left:
   Its third look on the Legacy copy (30 Dec) passed every mend so far, the way round included, but found the strands had been inside out all along, so the game never showed them from outside.
   They're turned the right way out, with an inside where you'd see through the hair. Its fourth look (30 Dec) showed them right, but close up in Create a Sim the strands of tight curls stood out as
   lighter patches, and a dark bob had slivers of face at its temple. Both were mended, and its fifth look (30 Dec, fourteen of the
-  sixteen styles in Create a Sim, two of them only from behind, and a child and an elder) showed them gone. Nothing seen there holds up the switch, which waits for the owner's word.
+  sixteen styles in Create a Sim, two of them only from behind, and a child and an elder) showed them gone.
 - The alien face shape still comes through hair beside the face, and the game's shape `Caus` a little on some styles; the other twenty-five for women hardly at all (at four in five of them, at most 145 square mm
   over six views on the worst style, most under 40; up to 1,051 before). On men's short cuts a strong brow or temple does too, a little.
 - Left as they are: on some short cuts the hair crosses the very top edge of the ear, one braided bob has a small notch in its hairline by one eye,

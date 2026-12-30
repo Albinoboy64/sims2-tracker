@@ -1182,6 +1182,10 @@ opens in its own colour; **Each part on its own** gives a top, bottom and shoes 
 eight colours used, **Back to the game's colour** and **Hold to compare**.
 Names and descriptions keep their accents in the game ("Nan's café"); letters it can't show, such as Greek or Chinese, are left
 out, and the window says so.
+**Hair from a photo** makes a new hairstyle from the hair in your photo, in its own colour, for adults, elders, teens,
+children and toddlers. The first time it needs a download of about 4 GB from the tracker's GitHub, on its button; the photo
+never leaves your PC. A hair takes about a minute with a graphics card that has 8 GB of memory or more, and about twenty
+minutes without one. It goes in the game with Undo, and photo Sims can wear it.
 **You've made** shows a picture of each thing, with **Change it again…** and Undo. If you changed one and took both out,
 Undo offers either back.
 **Check only** and **Put in the game** are at the top; pattern, your own picture
@@ -1541,7 +1545,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   comes out simpler.
   Its download (4 GB, got once on its button) has been
   tried on one kind of graphics card; without a card that can do it, a hair takes
-  about twenty minutes. It can't be put in the game yet.
+  about twenty minutes. Hair made this way hasn't been watched on a Sim who swims,
+  sleeps or wears a hat.
 
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other

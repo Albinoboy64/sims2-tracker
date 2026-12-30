@@ -63,7 +63,10 @@ touches their real game or their own copy of the tracker.
   on Look in other places too, LeeFish's gallery listings, the Internet Archive's search API and Around the Sims 2's
   clothes lists, through `online.other_get` (those hosts only, https, the final address checked too), each after its
   robots.txt at 5, 2 and 3 s between requests; and its picture-matching model once, from the tracker's own GitHub release "models-1" (owner, 15 Dec 2026), kept only if
-  its SHA-256 matches (`online.fetch_model`). The Lot maker's From a real building (Phase 6 stage 7): OpenStreetMap's
+  its SHA-256 matches (`online.fetch_model`). Hair from a photo's hair maker (about 4 GB, `studio/hairkit.py`; owner approved
+  30 Dec 2026), only on the player's click after its size is shown, from the tracker's own GitHub release "models-3", each file kept
+  only if its size and SHA-256 match `studio/hair_kit.json` (`online.fetch_model`). It has its own Python, run only by the tracker and
+  only on this PC: the photo never leaves it. The Lot maker's From a real building (Phase 6 stage 7): OpenStreetMap's
   public Overpass API (`osm_outline.fetch_area`: the position the player typed, 80 m round it, one request at a time,
   answers cached in `<data>/studio/osm`, a User-Agent naming only the app), only on their Find buildings; a map file
   they saved is read without the network. An address or postcode typed there instead of a position (owner chose
@@ -154,6 +157,11 @@ heading.
   kind "accessories", `studio/accessories.py`) passed their Legacy copy tests on 16 Dec 2026 and are on in
   8.06 (`DETAILS_IN_GAME`, `AGE_LINES_IN_GAME`, `ACCESSORIES_IN_GAME`; XMOL out of
   `AWAITING_GAME_TEST`).
+- **Hair from a photo** (record kind "hairstyle", `studio/madehair.py`; owner approved 30 Dec 2026): at each age a copy of one of the
+  game's own hairstyles (CRES, GMND, SHPE and the Create-a-Sim entry renamed as `hairstyles.copies` does) with a mesh and pictures of
+  the tracker's own, drawn and never copied from the game's artwork. Checked as every made hairstyle is, saved only through
+  `MadeFolder.save`, recorded, Undo. Into the game while `PHOTO_HAIR_IN_GAME` is on (on since its Legacy sittings, 29 and 30 Dec
+  2026).
 - **Walls and floors** (Phase 6 extra): a covering's catalogue entry (0xCCA8E925, the game's own XML layout), its
   STR# (name, description, price), a material copied from the game's covering with the new texture's name, and a
   DXT1 texture at one of the game's sizes (walls 256 x 512 or 512 x 1,024, floors 256 to 1,024 square), through
@@ -217,7 +225,7 @@ heading.
   `cc_check.CUSTOM_LOOKS` on, a saved Sim may wear a face layer or skin tone from Downloads, only when that very
   texture (type, group and both IDs) is there. An overlay made for a hair colour or skin tone goes in only on a Sim who
   has it: the game takes any other off again as it loads the Sim. On since its Legacy test (22 Dec 2026).
-  `CUSTOM_HAIR` is its own switch, off until there's custom hair to test with.
+  `CUSTOM_HAIR` is its own switch, on since its Legacy test (28 Dec 2026).
 - **Which way round a lot is** (Phase 6 stage 3, from the game's own files): every lot template's street floors are
   its tiles x 0 to 9 across the whole of y, so a lot runs back from the street along its arrays' first axis, and a
   template named `WxD` is D tiles along the street and W back. The Lot maker's plan and bin picture are the lot from

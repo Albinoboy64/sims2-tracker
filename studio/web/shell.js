@@ -170,7 +170,7 @@
   $("#photosBtn").onclick = () => { if (data) openPanel({kind: "photos"}); };
   KIND_BTN.photos = "photosBtn";
   // (Make for the game, stage 1) one screen for everything Studio makes for the game, opened in this page
-  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="makerBtn" type="button" data-also="recolour colours make-up walls floors paintings tables decor songs radio sims2pack" title="New colours of hair, clothes, furniture and make-up for the game">`
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="makerBtn" type="button" data-also="recolour hairstyle photo colours make-up walls floors paintings tables decor songs radio sims2pack" title="New colours, and hair from a photo, for the game">`
     + `<span class="ic-slot" data-ic="edit" aria-hidden="true"></span><span class="lbl">Make for the game</span></button>`);
   drawIcons(group);
   $("#makerBtn").onclick = () => { if (data) Studio.maker(lookWorn()); };

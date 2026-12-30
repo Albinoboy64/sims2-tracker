@@ -90,7 +90,7 @@ class StudioSources(unittest.TestCase):
                     "eyes": studio.EYES_IN_GAME, "accessories": studio.ACCESSORIES_IN_GAME,
                     "walls": studio.COVERINGS_IN_GAME, "skins": studio.SKINS_IN_GAME,
                     "hairstyles": studio.HAIRSTYLES_IN_GAME, "tables": studio.MEASURED_IN_GAME,
-                    "decor": studio.DECOR_IN_GAME}
+                    "decor": studio.DECOR_IN_GAME, "photohair": studio.PHOTO_HAIR_IN_GAME}
         self.assertEqual(set(switches) - set(badges), set(), badges)
         for key, on in switches.items():
             self.assertEqual(badges[key], "ready" if on else "test", key)

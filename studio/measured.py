@@ -269,23 +269,53 @@ def shape_parts(d):
 
 
 # ---------------------------------------------------------------- the made shape
+# each side of a box, by the way it faces: the two axes a finish runs along, and which way along them is to the right and up as that side's seen, the
+# top's as seen from the front (+y, where a Sim comes to it), so writing in a photo reads (2305)
+FACE_WAYS = {(0, 0, 1): ((0, 1), (-1, -1)), (1, 0, 0): ((1, 2), (1, 1)), (-1, 0, 0): ((1, 2), (-1, 1)), (0, 1, 0): ((0, 2), (-1, 1)), (0, -1, 0): ((0, 2), (1, 1)),
+             (0, 0, -1): ((0, 1), (-1, 1))}
+
+
 def _box(x0, y0, z0, x1, y1, z1, bottom=True):
     """A box's faces: (positions, normals, uvs, triangles), each face its own four corners (sharp edges), counter-
-    clockwise seen from outside (as the game's meshes are), texture places in metres along the face."""
+    clockwise seen from outside (as the game's meshes are), texture places in metres along the face, FACE_WAYS' way round."""
     P, N, U, F = [], [], [], []
-    faces = [((0, 0, 1), [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], (0, 1)),
-             ((1, 0, 0), [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], (1, 2)),
-             ((-1, 0, 0), [(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)], (1, 2)),
-             ((0, 1, 0), [(x1, y1, z0), (x0, y1, z0), (x0, y1, z1), (x1, y1, z1)], (0, 2)),
-             ((0, -1, 0), [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], (0, 2))]
+    faces = [((0, 0, 1), [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]),
+             ((1, 0, 0), [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)]),
+             ((-1, 0, 0), [(x0, y1, z0), (x0, y0, z0), (x0, y0, z1), (x0, y1, z1)]),
+             ((0, 1, 0), [(x1, y1, z0), (x0, y1, z0), (x0, y1, z1), (x1, y1, z1)]),
+             ((0, -1, 0), [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)])]
     if bottom:
-        faces.append(((0, 0, -1), [(x0, y1, z0), (x1, y1, z0), (x1, y0, z0), (x0, y0, z0)], (0, 1)))
-    for n, corners, (a, b) in faces:
+        faces.append(((0, 0, -1), [(x0, y1, z0), (x1, y1, z0), (x1, y0, z0), (x0, y0, z0)]))
+    for n, corners in faces:
+        (a, b), (ua, vb) = FACE_WAYS[n]
         k = len(P)
         for c in corners:
-            P.append(c); N.append(n); U.append((c[a], c[b]))
+            P.append(c); N.append(n); U.append((ua * c[a], vb * c[b]))
         F += [k, k + 1, k + 2, k, k + 2, k + 3]
     return P, N, U, F
+
+
+def middle_of(points):
+    """The middle of the room some points take up."""
+    return [(min(c) + max(c)) / 2 for c in zip(*points)]
+
+
+def photos_centred(groups, finishes):
+    """The made mesh's groups with the player's photo (a finish that's a picture, not one of the game's by name) moved so that one whole metre of
+    it has its middle on the piece's, on every side (2322: its edges met down the middle of a piece on one tile). A wider or taller piece repeats it
+    either way from there. Every part goes by the whole piece's middle, so the photo runs on from one to the next."""
+    worn = dict(zip((TOP, FRAME), finishes))
+    mid = middle_of([p for g in groups if g["name"] in worn for p in g["pos"]])
+    out = []
+    for g in groups:
+        if isinstance(worn.get(g["name"]), tuple):
+            uv = []
+            for n, (u, v) in zip(g["norm"], g["uv"]):
+                (a, b), (ua, vb) = FACE_WAYS[tuple(n)]
+                uv.append((u + 0.5 - ua * mid[a], v + 0.5 - vb * mid[b]))
+            g = dict(g, uv=uv)
+        out.append(g)
+    return out
 
 
 def _join(boxes):
@@ -437,8 +467,8 @@ def make(objects, scene, kind, body, label, description, taken_guids, taken_grou
     mtop, mframe = stem + "_" + TOP, stem + "_" + FRAME
     return _copied(obj, model, (cres, shpe, shapes[0], gmnd, gmnd_name, gmdc_name), mat, stem, kind, label, description, price,
                    [(SHADOW, shadow), (TOP, w.PREFIX + mtop), (FRAME, w.PREFIX + mframe)],
-                   madeshapes.groups(k, (width, depth, top, leg), base, height, nodes[k["hang"]] if k.get("hang") else 0.0) if "shape" in k
-                   else shape_groups(height, width, depth, top, base, leg), [(mtop, finishes[0]), (mframe, finishes[1])],
+                   photos_centred(madeshapes.groups(k, (width, depth, top, leg), base, height, nodes[k["hang"]] if k.get("hang") else 0.0) if "shape" in k
+                                  else shape_groups(height, width, depth, top, base, leg), finishes), [(mtop, finishes[0]), (mframe, finishes[1])],
                    height, taken_guids, taken_groups, joints)
 
 
@@ -457,8 +487,8 @@ def _make_bed(objects, scene, kind, k, sizes, body, finishes, label, description
     stem = "s2t_%s_%s_%s" % (recolour.slug(label, "bed"), kind,
                              "%08x" % (zlib.crc32(repr((kind, sizes, body["base"], legs, cover, [_finish_tag(f) for f in finishes]) + _again(body)).encode()) & 0xFFFFFFFF))
     guid, group = free_guid(stem, taken_guids), free_group(stem, taken_groups)
-    solids = madebeds.solid_groups(k, sizes, body["base"], legs)
-    res = madebeds.model_files(k, chain, stem, cover, solids, sizes[0])
+    solids = photos_centred([dict(g, name=n) for n, g in madebeds.solid_groups(k, sizes, body["base"], legs)], finishes)
+    res = madebeds.model_files(k, chain, stem, cover, [(g["name"], g) for g in solids], sizes[0])
     res += _materials(mat, [(stem + "_" + TOP, finishes[0]), (stem + "_" + FRAME, finishes[1])])
     res += _object_copy(obj, k["model"], stem, label, description, price, guid, group, taken_guids)
     return {"resources": res, "name": stem, "guid": guid, "group": group, "kind": kind, "height": sizes[0],

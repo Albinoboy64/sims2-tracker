@@ -131,7 +131,7 @@ class TheDownload(helpers.TempCase):
         with open(os.path.join(ROOT, "studio", "hair_kit.json"), encoding="utf-8") as f:
             real = json.load(f)
         self.assertGreaterEqual(len(real["files"]), 20)
-        self.assertTrue(real["url"] == "" or online.model_trusted(real["url"] + "x"))
+        self.assertTrue(online.model_trusted(real["url"] + "x"))
         for m in real["files"]:
             self.assertRegex(m["sha256"], r"^[0-9a-f]{64}$")
             self.assertRegex(m["name"], r"^[\w.-]+$")

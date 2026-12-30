@@ -2,7 +2,7 @@
 # One of the files studio/studio_server.py runs into its own namespace, in the order of SERVER_PARTS.
 # The page reads the photo itself (where the face and the hair are) and sends a square of it round the head; nothing leaves this PC.
 
-PHOTO_HAIR_IN_GAME = False   # (off until its Legacy sitting)
+PHOTO_HAIR_IN_GAME = True    # (on since its Legacy sittings, 29 and 30 Dec 2026, on the owner's yes)
 PHOTO_HAIR_KINDS = ("straight", "wavy", "curly", "tight", "afro", "braids")
 PHOTO_HAIR_SIDE = 1024
 PHOTO_HAIR_PICTURES = {"photo": 3_000_000, "hair": 1_500_000, "what": 500_000}

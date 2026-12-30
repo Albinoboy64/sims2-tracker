@@ -30,7 +30,7 @@
     {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas, bookcases, wardrobes, drawers and beds to your own sizes, used by Sims like the game's.", status: "ready"},
     {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "ready"},
     {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for adults.", status: "ready"},
-    {key: "photohair", title: "Hair from a photo", text: "A new hairstyle made from the hair in a photo, in its own colour, for every age.", status: "test"},
+    {key: "photohair", title: "Hair from a photo", text: "A new hairstyle made from the hair in a photo, in its own colour, for every age.", status: "ready"},
     {key: "shapes", title: "New shapes", text: "Clothes, hair, glasses and jewellery made looser, longer or larger, or reshaped in Blender.", status: "ready"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
   // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6

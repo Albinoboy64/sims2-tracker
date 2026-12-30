@@ -371,8 +371,8 @@ def tables_info(h, sc, qs):
 
 
 def tables_shape(body, planner=None):
-    """(8.47) {"boxes": [["top" or "frame", x0, y0, z0, x1, y1, z1]] (metres), "tiles"} for the page to draw as it's changed, or {"error"}. With the
-    game's 3D files read, "looks" too (8.61, plan 277): {"top", "frame"} the picture each finish wears, by the 3D views' names."""
+    """(8.47) {"boxes": [["top" or "frame", x0, y0, z0, x1, y1, z1]] (metres), "tiles", "middle": the piece's, where a photo's goes (2322)} for the page
+    to draw as it's changed, or {"error"}. With the game's 3D files read, "looks" too (8.61, plan 277): {"top", "frame"} the picture each finish wears, by the 3D views' names."""
     from studio import madeshapes, measured
     _table_asked(body)
     k = measured.KINDS[body["kind"]]
@@ -381,11 +381,18 @@ def tables_shape(body, planner=None):
     if "shape" not in k:   # (the two end tables: the same shapes, at their own heights)
         k = dict(madeshapes.KINDS["diningsmall"], height={"lowtable": 0.5}.get(body["kind"], 0.8))
     try:
-        tops, frame = madeshapes.shut(k, *madeshapes.boxes(k, measured.sizes_of(body, body["kind"]), body["base"], k.get("height", 0.8)))
+        tops, frame = madeshapes.boxes(k, measured.sizes_of(body, body["kind"]), body["base"], k.get("height", 0.8))
     except measured.MeasuredError as e:
         return {"error": "Couldn't draw it: %s." % e}
-    return {"boxes": [["top", *b] for b in tops] + [["frame", *b] for b in frame], "tiles": k.get("tiles", 1),
+    middle, (tops, frame) = _piece_middle(tops + frame), madeshapes.shut(k, tops, frame)
+    return {"boxes": [["top", *b] for b in tops] + [["frame", *b] for b in frame], "tiles": k.get("tiles", 1), "middle": middle,
             "looks": _finish_looks(planner, body)}
+
+
+def _piece_middle(boxes):
+    """measured.middle_of for boxes, (x0, y0, z0, x1, y1, z1) each."""
+    from studio import measured
+    return measured.middle_of([p for b in boxes for p in (b[:3], b[3:])])
 
 
 def _bed_shape(planner, body, k):
@@ -398,7 +405,7 @@ def _bed_shape(planner, body, k):
     looks = _finish_looks(planner, body)
     looks["bedding"] = _material_tex(planner, madebeds.BEDDING_NAME % body["bedding"]) if planner is not None else None
     return {"boxes": [[part, *b] for part, bs in (("top", tops), ("frame", frame), ("bedding", madebeds.bedding(k))) for b in bs], "tiles": k["tiles"],
-            "deep": k["deep"], "looks": looks}
+            "deep": k["deep"], "middle": _piece_middle(tops + frame), "looks": looks}
 
 
 def _finish_looks(planner, body):
