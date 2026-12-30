@@ -806,7 +806,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         got, seen = self.put()
         self.assertNotIn("error", got)
         self.assertEqual(seen["undone"], [])
-        self.assertEqual(got["details"], "Sims 2 Tracker Face details Bea.package", "named, for a family put in together")
+        self.assertEqual(got["details"], ["Sims 2 Tracker Face details Bea.package"], "named, for a family put in together")
 
     def test_details_made_now_come_out_on_anything_unexpected(self):
         """(audit 20 Dec) an unexpected error left the face details made a moment before in Downloads."""

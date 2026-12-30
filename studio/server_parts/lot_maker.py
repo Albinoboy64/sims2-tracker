@@ -767,7 +767,7 @@ def lots_family(h, sc, body):
         return got
     lot, parts, made = got
     off = []
-    put = []   # [(saved Sim's file, its face details' file or None)]
+    put = []   # [(saved Sim's file, the files made for it: its face details, its facial hair)]
 
     def back(why):
         """The ones already in come out again, newest first, face details too; any that can't are named (audit
@@ -780,9 +780,9 @@ def lots_family(h, sc, body):
                 log.warning("Studio: a family's Sim couldn't be taken out again: %s", e)
                 stayed.append(f)
                 continue
-            if details:
+            for file in details:
                 try:
-                    made.undo(details, "downloads")
+                    made.undo(file, "downloads")
                 except dbpf_write.Refused as e:   # (still recorded: the made list's Undo can take it out)
                     log.warning("Studio: a family's face details couldn't be taken out again: %s", e)
         if not stayed:
@@ -794,7 +794,7 @@ def lots_family(h, sc, body):
             r = photo_sim_into_game(h, sc, {"id": s["id"], "age": s.get("age"), "hood": body.get("hood", ""), "again": True})   # (a file of their own, so Undo takes out only the family's)
             if r.get("error"):
                 return back("%s (%s)." % (r["error"].rstrip("."), known[s["id"]]["name"]))
-            put.append((r["file"], r.get("details")))
+            put.append((r["file"], r.get("details") or ()))
             if r.get("off"):   # (661: what they had here that the game's copy hasn't, said for each)
                 off.append({"name": known[s["id"]]["name"], "off": r["off"]})
         rec = made.save(None, dbpf_write.package_bytes(lot["resources"]), parts, what=lot["name"], place="lotcatalog", kind="lot", uses=_lot_uses(room, lot))

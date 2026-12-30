@@ -15,6 +15,7 @@ Everything up to 9.06 (30 Dec 2026) went out with it.
 - Photo Sims: once you've picked an eyeshadow, eyeliner or blush, its button under In the game makes it again in the photo's colour, as Lipstick in the photo's colour does.
 - New photo Sim: when the photo shows glasses, ticking Glasses and jewellery now picks the game's pair nearest theirs (rimless, thick, thin or round, and sunglasses by shape), not the same plain pair for everyone.
 - Photo Sims: "Glasses in the photo's colour…" makes their pair in the frame's own colour, which they then wear in Studio. New colours of glasses and jewellery you've made are in the menus too.
+- New photo Sim: a man's facial hair is painted on your Sim as in the photo, in its own shape, thickness and colour, and can be changed under Colours. Fewer clean-shaven men are given stubble they don't have.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
@@ -830,7 +831,12 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   drawn exam) and the game's tones drawn lit like the photo (built, left off and taken out in 8.89, E40: it moved 9 of 367 Monk
   photos and nothing on the held-back half, as it needs the whites of the eyes to know the light). Real photos with a
   grey card in them, labelled for skin tone, would settle both (STAGE_LEDGER, Phase 4b group 1).
-- **Facial hair by its outline (Phase 4b item 10, 15 Dec 2026):** measured on drawn men and not adopted. It found more
+- **A photo Sim's own facial hair in the game** (P2, 30 Dec 2026, `FHAIR_IN_GAME`, off): written and checked, with tests, and waiting for a Legacy sitting.
+  To look at: a full dark beard, a grey one and stubble on light and dark skin, in the Sim Bin, Create-a-Sim (listed under facial hair) and play, close up
+  and from the side; an adult who becomes an elder; then Undo. Until then they go in with the nearest of the game's own, and the window says which.
+  Not with hair in a colour of its own: the game takes off facial hair made for another hair colour.
+- **Facial hair that stands out from the face** (P2): it's painted flat. Shaped beards were tried (P6) and weren't worth it.
+- **Facial hair by its outline (Phase 4b item 10, 15 Dec 2026; done another way in P2):** measured on drawn men and not adopted. It found more
   light stubble, which the colour suggestion leaves out on purpose so clean-shaven men stay bare, and chose the
   style worse when there was facial hair (38 of 48 against 46). Labelled real photos of stubble would be needed to
   try it again (STAGE_LEDGER).

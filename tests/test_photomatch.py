@@ -780,5 +780,5 @@ class CustomSuggestions(unittest.TestCase):
         js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
         self.assertIn("const PHOTO_CUSTOM_SUGGEST = true;", js)
         self.assertIn("suggestLipstick(makeupColours(ph.src, ph.L), sex, ph.age, custom)", js)
-        self.assertIn("suggestBeard(makeupColours(ph.src, ph.L), sex, ph.age, custom)", js)
+        self.assertIn('suggestBeard(m, sp.sex, age, cu) : null', js)   # (P2: only where the photo clearly shows some)
         self.assertIn("let cbd = bd - 5, pick = best;", js, "a custom beard must beat the game's best by 5 units")

@@ -3766,6 +3766,9 @@ class StudioRoutes(TempCase):
                 elif name == "accessories.json":   # (0.70c: the game's glasses and jewellery)
                     self.assertEqual(set(body["looks"]), {"glasses", "earrings", "nose"})
                     self.assertTrue(body["items"])
+                elif name == "beard_looks.json":   # (P2: where the face points lie on the head's texture, and the rules)
+                    self.assertEqual((set(body["rules"]), 0 < body["least"] < 1), ({"any", "m1", "m2", "h1", "h2", "j1", "j2"}, True))
+                    self.assertTrue(all(0 <= v <= 1 for p in body["points"].values() for v in p))
                 elif name == "glasses_looks.json":   # (P3: the kinds of frame, and the game's sunglasses, by the same model)
                     self.assertEqual((body["model"], set(body["glasses"]["looks"])), (studio.MODEL["sha256"][:16], {"noframe", "thickrims", "thinframe", "thinrims"}))
                     shapes = {k.split("_")[0].replace("sunglasses", "") for k in studio.photo_accessories()["looks"]["glasses"] if k.startswith("sun")}
@@ -5373,7 +5376,7 @@ class StudioRoutes(TempCase):
 
                 def into(h, sc, b):
                     calls.append(b["id"])
-                    return {"error": "Couldn't put them in the game: no."} if len(calls) == 2 else {"file": "a.package", "details": "a details.package"}
+                    return {"error": "Couldn't put them in the game: no."} if len(calls) == 2 else {"file": "a.package", "details": ["a details.package"]}
                 with mock.patch.object(studio, "photo_sim_into_game", into), \
                         mock.patch.object(made, "undo", lambda f, place, *a, **k: undone.append((f, place))):
                     self.assertIn("Nothing was put in", self.req("POST", "/api/studio/lots/family", ask)[1]["error"])

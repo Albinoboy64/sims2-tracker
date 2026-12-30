@@ -451,7 +451,8 @@
           + `${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eyeg ? "" : sp.eye)}${copt(cu?.eye, sp.eyeg)}${sp.eyeg && !cu?.eye?.some(x => x.id === sp.eyeg) ? `<option value="c:${sp.eyeg}" selected>Custom eyes</option>` : ""}</select>`)}`
           + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hairg ? "" : sp.hair)}${copt(cu?.hair, sp.hairg)}${sp.hairg && !cu?.hair?.some(x => x.id === sp.hairg) ? `<option value="c:${sp.hairg}" selected>Custom colour</option>` : ""}</select>`)}`
           + `${field("Brows", `<select id="scPhBrow">${opt(BROWS, cmk.brows ? "" : sp.brow)}${copt(cu?.makeup?.brows, cmk.brows)}</select>`)}`
-          + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${opt(BEARDS, beardC ? null : sp.beard || "")}${copt([...(cu?.makeup?.beard || []), ...(cu?.makeup?.stubble || [])], beardC)}</select>`) : "") + `</div>`
+          + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${beardOpt(ph, sp)}${opt(BEARDS, beardC || sp.fhair ? null : sp.beard || "")}${copt([...(cu?.makeup?.beard || []), ...(cu?.makeup?.stubble || [])], beardC)}</select>`) : "") + `</div>`
+          + beardHtml(ph, sp)
           + (ph.codes && ph.L ? `<p class="hint" title="Colours read from the photo, before the game's nearest were picked">From the photo: `
              + [["skin", "Skin"], ["eye", "eyes"], ["hair", "hair"]].filter(([k]) => ph.codes[k]).map(([k, t]) => `${t} <span style="display:inline-block;width:0.9em;height:0.9em;border-radius:2px;border:1px solid rgba(0,0,0,0.25);vertical-align:-0.1em;background:${ph.codes[k]}"></span>`).join(", ")
              + (ph.codes.ref ? " (hair and eyes evened by the white or grey you clicked)" : ph.codes.evened ? " (light evened by the whites of the eyes)" : "")
@@ -1081,8 +1082,9 @@
           if (n !== ph.run) return;
           const lip = suggestLipstick(makeupColours(ph.src, ph.L), sex, ph.age, custom);   // (0.70: lipstick, when the photo clearly shows some)
           if (lip?.cmk) ph.spec.cmk = {...(ph.spec.cmk || {}), lipstick: lip.cmk}; else if (lip) ph.spec.makeup = {lipstick: lip};   // (Phase 4b: or a custom one)
-          const beard = suggestBeard(makeupColours(ph.src, ph.L), sex, ph.age, custom);   // (0.70: facial hair, when the jaw clearly shows some)
-          if (beard?.cmk) ph.spec.cmk = {...(ph.spec.cmk || {}), [beard.kind]: beard.cmk}; else if (beard) ph.spec.beard = beard;
+          await beardOf(ph);   // (P2: facial hair in the photo's own outline, when the photo clearly shows some)
+          if (n !== ph.run) return;
+          if (beardAges(ph)) wearBeard(ph);
           if (!ACC) await accTable();
           const gl = await glassesFrom(ph.src, ph.L).catch(er => { console.warn("glasses:", er); return null; });   // (0.70c: offered once ticked)
           if (n !== ph.run) return;
@@ -1276,12 +1278,12 @@
       // (8.37, item 24) the player's own choices in the window, by the setting they changed, kept when the face is made
       // again (a side photo added, Age or Sex changed). Colours are kept always; a hairstyle, clothes, brows, make-up and
       // moved sliders only for the same age and sex, as the game has them per age and sex. True when some were let go.
-      const CHOICE = [[/^scPhTone$/, "tone"], [/^scPhEye$/, "eye"], [/^scPhHair$/, "hair"], [/^scPhBrow$/, "brow"], [/^scPhBeard$/, "beard"],
+      const CHOICE = [[/^scPhTone$/, "tone"], [/^scPhEye$/, "eye"], [/^scPhHair$/, "hair"], [/^scPhBrow$/, "brow"], [/^scPh(Beard$|Fh)/, "beard"],
         [/^scPhAcc/, "acc"], [/^scPhMk-/, "makeup"], [/^scPhMark-/, "marks"], [/^scPhAge(On|L)$/, "agel"], [/^scPhBody$/, "body"],
         [/^scPhOutfit$/, "outfit"], [/^scPhStyle$/, "style"]];
       const choiceOf = id => CHOICE.find(([re]) => re.test(id))?.[1] || "";
       const SAME_LOOK = new Set(["brow", "beard", "makeup", "outfit", "style"]);
-      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard"], acc: ["acc", "macc"],
+      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard", "fhair"], acc: ["acc", "macc"],
                     makeup: ["makeup"], marks: ["marks"], agel: ["agel"], body: ["body"], outfit: ["outfit", "oname", "bottom", "bname"], style: ["style", "sname"]};
       const CMK = {brow: ["brows"], beard: ["beard", "stubble"]};
       function keepLook(g, prev, sp) {
@@ -1521,10 +1523,14 @@
           show();
         }
         if (t.id === "scPhBrow") { if (cid) setCmk("brows", cid); else { setCmk("brows", ""); sp.brow = t.value; } show(); }
+        if (beardChange(ph, t)) { settings(); show(); }
         if (t.id === "scPhBeard") {
-          if (cid) setCmk(cuNow?.makeup?.stubble?.some(x => x.id === cid) ? "stubble" : "beard", cid, ["beard", "stubble"]);
+          if (sp.fhair) ph.fhKept = [sp.fhair, sp.beard];   // (chosen again in this window, it's as they had it)
+          delete sp.fhair;
+          if (t.value === "photo") { setCmk("beard", "", ["stubble"]); wearBeard(ph, sp, true); }
+          else if (cid) setCmk(cuNow?.makeup?.stubble?.some(x => x.id === cid) ? "stubble" : "beard", cid, ["beard", "stubble"]);
           else { setCmk("beard", "", ["stubble"]); sp.beard = t.value; }
-          show();
+          settings(); show();
         }
         if (t.id === "scPhSims") {   // (0.71: the face made again from what's distinct about them, at the Sims-style strength or not)
           const was = ph.sims;

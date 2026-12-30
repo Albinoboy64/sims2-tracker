@@ -1652,6 +1652,21 @@
       ok(top(sooty.eyeshadow) < 50 && Math.max(...rgb3(sooty.eyeshadow)) - Math.min(...rgb3(sooty.eyeshadow)) < 12, "black lids stay black, not blue: " + sooty.eyeshadow);
       ok(rgb3(sooty.blush)[0] > rgb3(sooty.blush)[1] + 60, "red cheeks, a red paint: " + sooty.blush);
       ok(top(sooty.eyeliner) < 50, "a dark line: " + sooty.eyeliner);
+      // (P2) facial hair read off a painted face: none, a moustache alone, a full beard, a grey one on dark skin
+      const FB = await SS.beardLooks(), F = Array.from({length: 478}, () => ({x: 0.5, y: 0.5}));
+      for (const [k, [u, v]] of Object.entries(FB.points)) F[k] = {x: 1 - u, y: v};
+      for (const [k, x, y] of [[4, 0.5, 0.56], [234, 0.09, 0.45], [454, 0.91, 0.45], [10, 0.5, 0.05], [152, 0.5, 0.9]]) F[k] = {x, y};
+      const shaved = (skin, hair, boxes) => {
+        const c = Object.assign(document.createElement("canvas"), {width: 600, height: 600}), g = c.getContext("2d"); g.fillStyle = skin; g.fillRect(0, 0, 600, 600);
+        g.fillStyle = hair; for (const [x, y, w, h] of boxes) for (let q = 0; q < w * 600; q += 3) for (let r = 0; r < h * 600; r += 6) g.fillRect(x * 600 + q, y * 600 + r + q % 5, 2, 5);
+        return SS.beardRead(c, F);
+      };
+      const lip = [[0.33, 0.605, 0.34, 0.06]], all = [...lip, [0.32, 0.66, 0.05, 0.16], [0.63, 0.66, 0.05, 0.16], [0.18, 0.78, 0.64, 0.13], [0.12, 0.66, 0.2, 0.16], [0.68, 0.66, 0.2, 0.16]];
+      const none = await shaved("#d8a98c", "#d8a98c", []), tash = await shaved("#d8a98c", "#2a1a12", lip), full = await shaved("#d8a98c", "#2a1a12", all), dim = c => parseInt(c.slice(1, 3), 16);
+      eq([Object.keys(none.parts), Object.keys(none.maybe).length > 0], [[], true], "a bare face stays bare, unless the player says otherwise");
+      ok(tash.parts.m > 0.6 && !tash.parts.j && !tash.parts.k, "a moustache alone: " + JSON.stringify(tash.parts));
+      ok(full.parts.m > 0.6 && full.parts.h > 0.6 && full.parts.j > 0.6 && full.parts.k, "a full beard: " + JSON.stringify(full.parts)); ok(dim(full.rgb) < 130, "in its colour: " + full.rgb);
+      eq([{m: 1}, {m: 0.9, h: 0.8}, {m: 1, h: 1, j: 0.9}, {m: 0.3, h: 0.3, j: 0.3}, {m: 0.55, h: 0.55, j: 0.55}, {}].map(SS.gameBeard), ["uuface-mustache", "uuface-goatee", "uuface-beard", "uuface-stubble1", "uuface-stubble3", ""], "the nearest of the game's");
       // (P3) glasses: the frame's colour off a painted face, and the nearest of the game's at each age and sex
       const specs = rim => {
         const c = Object.assign(document.createElement("canvas"), {width: 500, height: 500}), g = c.getContext("2d"); g.fillStyle = "#d8a98c"; g.fillRect(0, 0, 500, 500);

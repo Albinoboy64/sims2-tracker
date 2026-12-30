@@ -284,7 +284,7 @@ def _face_prior():
 
 PHOTO_KEYS = ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo",
               "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "macc", "sims", "body",
-              "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "xs", "bottom", "bname")   # (hshape and xs: from measuring before 8.89, passed over)
+              "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "fhair", "xs", "bottom", "bname")   # (hshape and xs: from measuring before 8.89, passed over)
 
 
 def _photo_spec(v):
@@ -311,6 +311,7 @@ def _photo_spec(v):
             **({"sims": True} if v.get("sims") is True else {}),   # (0.71, B4: made with the Sims-style face ticked)
             **({"body": v["body"]} if v.get("body") in PHOTO_BODIES else {}),   # (0.72, B6: fit or fat, as the game's Body Flags)
             **({"agel": v["agel"]} if v.get("agel") in PHOTO_AGE_LINES else {}),   # (Phase 4b, item 12: the game's age lines, light to strong)
+            **({"fhair": f} if v.get("fhair") and v["sex"] == "m" and (f := _photo_fhair(v["fhair"])) else {}),   # (P2: facial hair in the photo's own outline)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {}),   # (0.64: couldn't be moved; not tried again)
             **_photo_custom(v),   # (phase 2: custom skins, colours and make-up, by GUID; format 2)
@@ -568,6 +569,8 @@ def _photo_names(spec, age, planner=None, worn=None):
             elif kind in kinds:
                 mk = [x for x in mk if not (table.get(kind) and x[1] in table[kind])] + [(got[2] or {"blush": 20, "eyeshadow": 30, "eyeliner": 40, "lipstick": 90}[kind], got[0])]
         mk.sort(key=lambda x: x[0])
+    if planner is not None and (own := fhair_name(planner, spec, age)):   # (P2: in the photo's own outline)
+        beard = [own]
     if spec.get("agel") in PHOTO_AGE_LINES and age in (3, 4):   # (Phase 4b, item 12; held lighter, as they go in the game)
         mk = sorted(mk + [(60, age_lines_name(planner, spec["agel"]))], key=lambda x: x[0])
     under, over = [t for l, t in mk if l < 60], [t for l, t in mk if l >= 60]
@@ -703,11 +706,25 @@ def details_label(spec):
     return re.sub(r" {2,}", " ", re.sub(r"[^A-Za-z0-9 _-]+", " ", "Face details %s" % (spec.get("name") or ""))).strip()[:40].strip()
 
 
+def _keep_face_item(made, install, title, res, said, uses):
+    """(family, the file's name if it was saved just now, else None): a photo Sim's own make-up item saved, or the very same one found."""
+    from studio import dbpf_write
+    raw = dbpf_write.package_bytes(res["resources"])
+    digest = hashlib.sha256(raw).hexdigest()
+    live = [r for r in made.manifest()["made"] if not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))]
+    if any(r.get("sha256") == digest for r in live):
+        return res["family"], None
+    stem, n = "Sims 2 Tracker %s" % title, 2
+    while os.path.lexists(os.path.join(made.folder, stem + ".package")):
+        stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1
+    return res["family"], made.save(stem, raw, _saved_sim_world(install, made.downloads), said, kind="makeup", full_colour=False, uses=uses)["file"]
+
+
 def _details_into_game(planner, install, made, spec):
     """Put in the game's own step for face details: made (or the same file found already made). (family, the file
     name if it was made just now, else None), or (None, None) when there are none. Raises makeup.MakeupError or
     dbpf_write.Refused."""
-    from studio import dbpf_write, makeup
+    from studio import makeup
     if not _has_details(spec):   # (8.06: nothing to make, so the game's make-up isn't read for it)
         return None, None
     src = _makeup_source(planner, install)
@@ -715,18 +732,8 @@ def _details_into_game(planner, install, made, spec):
     if det is None:
         return None, None
     title = details_label(spec)
-    res = makeup.make(src, det[0], None, title, small=True, pixels=det[1])
-    raw = dbpf_write.package_bytes(res["resources"])
-    digest = hashlib.sha256(raw).hexdigest()
-    live = [r for r in made.manifest()["made"] if not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))]
-    new = None
-    if not any(r.get("sha256") == digest for r in live):
-        stem, n = "Sims 2 Tracker %s" % title, 2
-        while os.path.lexists(os.path.join(made.folder, stem + ".package")):
-            stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1
-        new = made.save(stem, raw, _saved_sim_world(install, made.downloads), "the face details “%s”" % title, kind="makeup", full_colour=False,
-                        uses=("AGE_LINES_IN_GAME",) if spec.get("agel") in PHOTO_AGE_LINES else ())["file"]
-    return res["family"], new
+    return _keep_face_item(made, install, title, makeup.make(src, det[0], None, title, small=True, pixels=det[1]), "the face details “%s”" % title,
+                           ("AGE_LINES_IN_GAME",) if spec.get("agel") in PHOTO_AGE_LINES else ())
 
 
 PHOTO_BODIES = {"fit": 0x10, "fat": 0x1}   # (0.72, B6) the Body Flags bits a photo Sim's body shape stands for (face3d.body_shape)

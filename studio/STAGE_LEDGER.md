@@ -3804,3 +3804,19 @@ frame that suits them: rimless 46, thick 23, thin 44, round 53. Held out by pers
 Sunglasses, by the game's own drawings: 47 photos looked at, sensible in most, not scored. The frame's colour: looked at on 163 photos in the app. Black, blue, teal, red and
 tortoiseshell frames read right nearly everywhere; about one in fifteen thin or shiny frames took a reflection's colour. In the test copy a pair of red round glasses was made
 from a photo and worn, saved and opened again. Not tried: children's photos, the game itself.
+
+**Facial hair as in the photo** (P2, 30 Dec 2026). Set on 546 men labelled by eye (moustache, chin and jaw: none, some or full), 457 from FairFace and 89 from Wikimedia Commons (free licences, for
+the white, grey and ginger beards FairFace has few of); 261 have some. Each photo was read by a rule that hadn't seen it. Then 46 labelled portraits that set nothing, 40 with some.
+
+| | Released (9.06) | New |
+|---|---|---|
+| Clean-shaven FairFace men given some | 55 of 156 (35%) | 15 of 274 (5%) |
+| FairFace men with some, found | 87 of 110 (79%) | 127 of 183 (69%) |
+| the darkest third by skin: found, and bare ones wrong | not counted | 48 of 63 (76%), 3 of 89 (3%) |
+| White, grey and ginger beards (Commons), found | not counted | 30 of 51 (59%; 22% before those photos were added) |
+| Portraits: found, and bare ones wrong | 27 of 40, 0 of 6 | 31 of 40, 1 of 6 |
+
+So more are missed than before, and far fewer invented; for a missed one the player picks As in the photo. The released rule was counted on the first 266 of the FairFace men, before the rest were labelled. Which parts have hair is
+asked only once there's some, and those rules are set on the bearded men alone: a chin is wrongly given to 24% of the bearded men without one (41% when set on everyone) and a jaw to 25% (40%), with 80%
+and 76% of them found. Looked at on 60 men in the app: shapes and colours right for most. White moustaches alone, ginger beards on fair skin and light stubble are still missed fairly often. The outline model's hair class shows nothing for
+beards and isn't used. In the test copy four Sims (adult and elder) went into a made-up game folder with it switched on, and passed the checker. Not tried: the game itself.
