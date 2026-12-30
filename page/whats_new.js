@@ -2,6 +2,17 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.08", ["New photo Sim: tick \"Match the shape, whatever its colour\" and the closest clothes are chosen by their shape (sleeves, length, dress or trousers). It uses the picture-matching model Find online has.",
+            "New photo Sim: \"In the photo's colours…\" under Clothes shows them on your Sim with the top, bottom and shoes each in the photo's colour. Change any of them, then put them in the game; your Sim wears them.",
+            "Photo Sims: once you've picked an eyeshadow, eyeliner or blush, its button under In the game makes it again in the photo's colour, as Lipstick in the photo's colour does.",
+            "New photo Sim: when the photo shows glasses, ticking Glasses and jewellery now picks the game's pair nearest theirs (rimless, thick, thin or round, and sunglasses by shape), not the same plain pair for everyone.",
+            "Photo Sims: \"Glasses in the photo's colour…\" makes their pair in the frame's own colour, which they then wear in Studio. Into the game they go in the game's own colour for now. New colours of glasses and jewellery you've made are in the menus too.",
+            "New photo Sim: a man's facial hair is painted on your Sim as in the photo, in its own shape, thickness and colour, and can be changed under Colours. Into the game it goes as the nearest of the game's own for now. Fewer clean-shaven men are given stubble they don't have.",
+            "Studio: clothes you've made are listed by the name you gave them, and Make for the game no longer shows Front, Side and Back for glasses and jewellery, which it shows laid flat.",
+            "New photo Sim: the hairstyle found for a photo shows in the Hairstyle menu at once. If that menu was already selected, it kept saying The game's choice until you clicked elsewhere.",
+            "Photo Sims: eyes, brows, lipstick and facial hair made in the photo's colour show on your Sim as soon as they're made.",
+            "Clothes in a new colour: tights and the shadows on the skin keep the game's colour, so some dresses no longer leave a line across the legs. Trousers and boots of different colours can each have their own."],
+    []],
   ["9.07", ["Scene: a sunken hot tub dragged off an upstairs floor goes back up on it when it's dragged back, also after Undo or Esc, or when it was let go on paving.",
             "Photo Sims: an elder whose hairstyle from Downloads comes in no grey is told before Put in the game that they'd wear another there. The Hairstyle menu stays where it is as that note comes and goes.",
             "Furniture from sizes with only a new price or description says so, and how to change the one in the game, in place of \"the same thing is already there\".",

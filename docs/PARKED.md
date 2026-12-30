@@ -7,18 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 9.07 (30 Dec 2026) went out with it.
-
-- New photo Sim: tick "Match the shape, whatever its colour" and the closest clothes are chosen by their shape (sleeves, length, dress or trousers). It uses the picture-matching model Find online has.
-- New photo Sim: "In the photo's colours…" under Clothes shows them on your Sim with the top, bottom and shoes each in the photo's colour. Change any of them, then put them in the game; your Sim wears them.
-- Photo Sims: once you've picked an eyeshadow, eyeliner or blush, its button under In the game makes it again in the photo's colour, as Lipstick in the photo's colour does.
-- New photo Sim: when the photo shows glasses, ticking Glasses and jewellery now picks the game's pair nearest theirs (rimless, thick, thin or round, and sunglasses by shape), not the same plain pair for everyone.
-- Photo Sims: "Glasses in the photo's colour…" makes their pair in the frame's own colour, which they then wear in Studio. Into the game they go in the game's own colour for now. New colours of glasses and jewellery you've made are in the menus too.
-- New photo Sim: a man's facial hair is painted on your Sim as in the photo, in its own shape, thickness and colour, and can be changed under Colours. Into the game it goes as the nearest of the game's own for now. Fewer clean-shaven men are given stubble they don't have.
-- Studio: clothes you've made are listed by the name you gave them, and Make for the game no longer shows Front, Side and Back for glasses and jewellery, which it shows laid flat.
-- New photo Sim: the hairstyle found for a photo shows in the Hairstyle menu at once. If that menu was already selected, it kept saying The game's choice until you clicked elsewhere.
-- Photo Sims: eyes, brows, lipstick and facial hair made in the photo's colour show on your Sim as soon as they're made.
-- Clothes in a new colour: tights and the shadows on the skin keep the game's colour, so some dresses no longer leave a line across the legs. Trousers and boots of different colours can each have their own.
+Everything waiting here went out in 9.08 (30 Dec 2026).
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
