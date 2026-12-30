@@ -14,7 +14,7 @@ Create parts) fill the window.
 ## What's new
 
 - **Hair from a photo** (29 Dec 2026; `hair_helper/`, `hairkit.py`, `madehair.py`, `server_parts/photo_hair.py`, `web/makerhair.js`): off for the game (`PHOTO_HAIR_IN_GAME`)
-  until the owner switches it on, and its download has no address yet. Four steps:
+  until the owner switches it on. Its files are the GitHub pre-release models-3 (30 Dec 2026), whose address stays out of `hair_kit.json` until then. Four steps:
   1. The page finds the face (MediaPipe) and the hair (the selfie model, on a square 10.4 eye-widths across), guesses the kind of hair by SigLIP 2 against phrases
      (`hair_words.json`, `tools/hair_words.py`; only where that model is on the PC), and sends three 1,024 PNGs: the photo, how surely each point is hair, and what each
      point is (1 face, 2 hair, 3 the rest, 0 behind, 9 outside the photo).

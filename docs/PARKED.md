@@ -17,8 +17,9 @@ Everything waiting here went out in 8.91 to 9.03 (29 Dec 2026).
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
-- `PHOTO_HAIR_IN_GAME` is off, and `studio/hair_kit.json` has no address, so its download isn't offered. Both wait for the owner.
-  Its files would be published as a GitHub release (24 files, 4.0 GB). Its second look on the Legacy copy (29 Dec, late) passed the first one's mends; the slits beside a
+- `PHOTO_HAIR_IN_GAME` is off, and `studio/hair_kit.json` has no address, so its download isn't offered. Its files have been on GitHub since 30 Dec 2026
+  (pre-release models-3, the owner's yes); the address, `https://github.com/Albinoboy64/sims2-tracker/releases/download/models-3/`, goes in with the switch.
+  Its second look on the Legacy copy (29 Dec, late) passed the first one's mends; the slits beside a
   showing ear and the plain patches found in it are mended and measured here, but not seen in the game.
 - Left as they are: on some short cuts the hair crosses the very top edge of the ear, and one braided bob has a small notch in its hairline by one eye.
 - Not tried in the game: swimming, sleeping and hats. A Sim whose ears are at the far end of the ears-out slider may still show them through close hair.
