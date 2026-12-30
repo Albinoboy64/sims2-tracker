@@ -217,7 +217,7 @@ heading.
   `cc_check.CUSTOM_LOOKS` on, a saved Sim may wear a face layer or skin tone from Downloads, only when that very
   texture (type, group and both IDs) is there. An overlay made for a hair colour or skin tone goes in only on a Sim who
   has it: the game takes any other off again as it loads the Sim. On since its Legacy test (22 Dec 2026).
-  `CUSTOM_HAIR` is its own switch, off until there's custom hair to test with.
+  `CUSTOM_HAIR` is its own switch, on since its Legacy test (28 Dec 2026).
 - **Which way round a lot is** (Phase 6 stage 3, from the game's own files): every lot template's street floors are
   its tiles x 0 to 9 across the whole of y, so a lot runs back from the street along its arrays' first axis, and a
   template named `WxD` is D tiles along the street and W back. The Lot maker's plan and bin picture are the lot from
