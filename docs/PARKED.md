@@ -9,6 +9,8 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 Everything waiting here went out in 8.91 to 9.07 (30 Dec 2026).
 
+- New photo Sim: the hairstyle found for a photo shows in the Hairstyle menu at once. If that menu was already selected, it kept saying The game's choice until you clicked elsewhere.
+
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
 - On since 30 Dec 2026 (`PHOTO_HAIR_IN_GAME`, the owner's yes); its download is the GitHub pre-release models-3 (`studio/hair_kit.json`). What the sittings found, and what's left:

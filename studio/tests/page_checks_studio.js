@@ -2189,6 +2189,11 @@
         const pick = v => { const m = q("#scPhStyle"); m.focus(); m.value = v; m.dispatchEvent(new Event("change", {bubbles: true})); };
         const top = topOf(); pick(""); eq([says(), document.activeElement?.id, topOf()], [false, "scPhStyle", top], "gone at once, the menu still in use and where it was (2293)");
         pick(cant); eq([says(), document.activeElement?.id], [true, "scPhStyle"], "and back at once");
+        // (2334) something found while a menu here only has the focus is shown at once, the keyboard's place kept; moved by its own hand it waits till they leave it
+        const m = q("#scPhStyle"); await sleep(400); eq(q("#scPhStyle") === m, true, "the menu they moved isn't drawn again under them");
+        q("#scPhSteps button").focus(); await until(() => q("#scPhStyle") !== m, "drawn again once they leave it");
+        q("#scPhStyle").focus(); const m2 = q("#scPhStyle"); StudioScene.photoRedo("scPhHairBox");
+        eq([q("#scPhStyle") === m2, document.activeElement?.id], [false, "scPhStyle"], "a menu that isn't open doesn't hold back what was found (2334)");
       } finally {
         window.fetch = realFetch;
         q("#scDialog [data-sc-dlg-close]")?.click();
