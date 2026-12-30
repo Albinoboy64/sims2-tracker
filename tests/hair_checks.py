@@ -237,10 +237,24 @@ if __name__ == "__main__":
             assert np.sign(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])[:, 1]).tolist() == [facing]*2 and (n[:, 1] > .9).all(), (age, v, n)
         assert {b for x in group["bones"] for b, _ in x} <= {5, 6, 7, 24} and any(b == 24 for x in group["bones"] for b, _ in x), group["bones"]
 
+    def the_picture_is_the_games():
+        """The page's picture is of what's written for the game, seen as the game shows it (+x on the left from in front), and all of a wide hair is in it (2326, 2327)."""
+        import hair_make
+        ball = lambda x, y, z, r: np.array([[x + r, y, z], [x - r, y, z], [x, y + r, z], [x, y - r, z], [x, y, z + r], [x, y, z - r]])
+        f = np.array([[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]])
+        n = ball(0, 0, 0, 1.)
+        wide = dict(V=ball(.24, 0, 1.75, .05), N=n, F=f, UV=np.zeros((6, 2)), tex=np.full((4, 4, 4), 255, np.uint8)*np.array([0, 0, 1, 1], np.uint8), solid=True, name="hair")
+        im = hair_make.view([wide], dict(V=ball(0, 0, 1.7, .1), N=n, F=f), 120).astype(int)
+        blue = (im[..., 2] > im[..., 0] + 60)
+        front, back = blue[:120, :120], blue[120:, 120:]
+        assert front.any() and np.nonzero(front)[1].max() < 60, "on the left from in front"
+        assert back.any() and np.nonzero(back)[1].min() > 60, "on the right from behind"
+        assert not (blue[:, 0].any() or blue[:, -1].any() or front[:, -1].any() or back[:, 0].any()), "cut off at the side"
+
     q = sheet(0, 1, 0, 1)
     facing = float(np.sign(np.cross(q["V"][1] - q["V"][0], q["V"][2] - q["V"][0])[1]))   # (turned over and its corners taken the other way round, it faces the way it did)
 
-    for check in (the_photos_way_round, loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
+    for check in (the_photos_way_round, the_picture_is_the_games, loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
                   the_heads_edge_is_closed, nowhere_left_plain, nothing_comes_through_the_skin, ears_that_stand_out, both_ears_of_short_hair):
         check()
         print("ok", check.__name__, flush=True)

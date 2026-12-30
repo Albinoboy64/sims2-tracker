@@ -96,12 +96,16 @@ def cut_out(photo, hair, what):
 
 
 def view(parts, head, size=300):
-    """Four looks at it on the Sim's own head, two above two: the front, turned, the side and the back."""
+    """Four looks at it on the Sim's own head, two above two: the front, turned, the side and the back. parts and head in the game's space, as they're written for it: hm.draw's
+    camera has x running the other way, so what it draws is turned over, as a mirror is, to show what the game will."""
     face = dict(V=head["V"], N=head["N"], F=head["F"], UV=np.zeros((len(head["V"]), 2)), head=True)
     low = min(float(p["V"][:, 2].min()) for p in parts)
     high = max(float(p["V"][:, 2].max()) for p in parts)
-    k = size/max(.36, high - min(low, 1.60) + .04)
-    look = [hm.draw([face] + parts, np.array([y, .10, 0, k, size/2, size/2 + k*((high + min(low, 1.60))/2 - hm.MIDDLE[2])]), size, layers=10, ss=2)[0] for y in (0, .7, 1.57, 3.14)]
+    at = lambda y, k: np.array([y, .10, 0, k, size/2, size/2 + k*((high + min(low, 1.60))/2 - hm.MIDDLE[2])])
+    turns = (0, -.7, -1.57, 3.14)
+    wide = max(float(np.abs(hm.project(p["V"], at(y, 1.))[:, 0] - size/2).max()) for p in parts for y in turns)
+    k = size/max(.36, high - min(low, 1.60) + .04, 2*wide + .02)               # (all of it in, however tall or wide)
+    look = [hm.draw([face] + parts, at(y, k), size, layers=10, ss=2)[0][:, ::-1] for y in turns]
     return np.vstack([np.hstack(look[:2]), np.hstack(look[2:])])
 
 
@@ -184,7 +188,9 @@ def make(folder, models, processor=False, made_shape=None):
         name = "picture%d.rgba" % k
         tex.tofile(os.path.join(folder, name))
         out.append({"file": name, "w": tex.shape[1], "h": tex.shape[0]})
-    cv2.imencode(".png", view(parts, head)[..., ::-1])[1].tofile(os.path.join(folder, "view.png"))
+    mine = ages.get(code) or [{"v": hair_head.seen(q["V"]), "n": hair_head.seen(q["N"])} for q in held]
+    drawn = [dict(q, V=np.asarray(p["v"], float), N=np.asarray(p["n"], float)) for q, p in zip(held, mine)]
+    cv2.imencode(".png", view(drawn, dict(V=v, N=np.asarray(own["n"], float), F=f))[..., ::-1])[1].tofile(os.path.join(folder, "view.png"))
     with open(os.path.join(folder, "hair.json"), "w", encoding="utf-8") as f:
         json.dump({"v": 1, "groups": groups, "ages": ages, "pictures": out, "off": round(fit["off"], 1), "nearest": round(near*1000, 2), "lowest": round(min(float(q["V"][:, 2].min()) for q in held), 3),
                    "triangles": sum(len(g["f"]) for g in groups)//3}, f)

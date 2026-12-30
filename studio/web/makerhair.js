@@ -29,12 +29,15 @@
     clearTimeout(timer);
     const z = Z, got = await info();
     if (!got) return;
+    // (2324) a hair this page doesn't know of: one still being made, or done while nobody looked. Shown as if it were asked for here, without its photo
+    if (!z.job && !z.busy && !z.src && !z.reading && !z.made && got.job.job && (got.job.state === "running" || got.job.state === "done" && got.job.unseen)) { z.job = got.job.job; z.madeAsNext = asked(); K.M.dirty = true; }
     if (z.job && got.job.job === z.job) {
       if (got.job.state === "done") { z.job = null; await show(got.job.job); return; }
       if (got.job.state === "error") { z.job = null; z.msg = K.errP(`Couldn't make the hair: ${got.job.error}.`); }
       if (got.job.state === "stopped") { z.job = null; z.msg = ""; }
     }
     K.draw();
+    clearTimeout(timer);
     if (got.kit.getting.state === "running" || z.job) timer = setTimeout(follow, z.job ? 700 : 1500);
   }
   async function show(job) {
@@ -51,7 +54,11 @@
 
   function draw(body, k) {
     K = k;
-    if (!Z || K.M.photoHairNew) { K.M.photoHairNew = false; Z = fresh(); follow(); }
+    if (!Z || K.M.photoHairNew) {
+      K.M.photoHairNew = false;
+      if (Z?.job) K.M.dirty = true; else Z = fresh();   // (2324: come back to while its hair is being made, or since it was)
+      follow();
+    }
     body.innerHTML = !Z.info ? `<div class="mk-decor">${Z.err ? K.errP(Z.err) : K.progHtml(null, "Starting")}</div>` : form();
     wire(body.firstElementChild);
     paint();
@@ -72,19 +79,19 @@
     const I = Z.info, ok = I.kit.here, run = Z.job && I.job, dis = Z.busy || Z.job ? " disabled" : "", ready = Z.cut && Z.sex && Z.kind;
     const many = Z.faces.length > 1 ? `<label class="sc-field"><span>Whose hair</span><select id="phFace"${dis}>${Z.faces.map((_, i) => `<option value="${i}"${i === Z.pick ? " selected" : ""}>Person ${i + 1}</option>`).join("")}</select></label>` : "";
     const c = Z.check, stale = Z.made && Z.madeAs !== asked();
+    const going = !run ? "" : K.progHtml(run.progress, DOING[run.what] || "Making the hair") + (run.notes?.includes("processor") ? K.say("The graphics card couldn't do it, so the processor is: about twenty minutes.") : "")
+      + `<p><button type="button" class="btn small" id="phStop">Stop</button></p>`;
     return `<div class="mk-decor mk-photohair"><div class="mk-tb-form"><p class="hint">A new hairstyle made from the hair in your photo, in its own colour, for every age. Your photo stays on this PC.</p>`
       + kitHtml()
       + (ok ? `<p><label class="btn small mk-file${dis ? " off" : ""}">${Z.src ? "Another photo…" : "Open a photo…"}<input type="file" id="phFile" accept="image/png,image/jpeg,image/webp" hidden${dis}></label></p>`
-        + (Z.src ? "" : `<p class="hint">Best is a clear photo from the front with all of the hair in it, and nothing on the head.</p>`)
+        + (Z.src || Z.job || Z.made ? "" : `<p class="hint">Best is a clear photo from the front with all of the hair in it, and nothing on the head.</p>`)
         + (Z.reading ? K.progHtml(null, Z.reading) : "") + many + (Z.note ? K.say(Z.note) : "")
         + (Z.cut ? `<div class="sc-field"><span>For</span>${seg("sex", [[1, "Women"], [2, "Men"]], Z.sex, "Who the hair is for")}</div>`
           + `<label class="sc-field"><span>Hair</span><select id="phKind"${dis}>${Z.kind ? "" : `<option value="">Choose</option>`}${KINDS.map(([v, w]) => `<option value="${v}"${Z.kind === v ? " selected" : ""}>${w}</option>`).join("")}</select></label>`
           + `<label class="sc-check"><input type="checkbox" id="phUp"${Z.up ? " checked" : ""}${dis}> It's tied up</label>`
-          + (run ? K.progHtml(run.progress, DOING[run.what] || "Making the hair") + (run.notes?.includes("processor") ? K.say("The graphics card couldn't do it, so the processor is: about twenty minutes.") : "")
-              + `<p><button type="button" class="btn small" id="phStop">Stop</button></p>`
-            : `<p><button type="button" class="btn small${Z.made && !stale ? "" : " primary"}" id="phMake"${dis || (ready ? "" : " disabled")}>${Z.made ? "Make it again" : "Make the hair"}</button></p>`
+          + (going || `<p><button type="button" class="btn small${Z.made && !stale ? "" : " primary"}" id="phMake"${dis || (ready ? "" : " disabled")}>${Z.made ? "Make it again" : "Make the hair"}</button></p>`
               + (ready || Z.job ? "" : `<p class="hint">${!Z.sex ? "Choose who it's for first." : "Choose what kind of hair it is first."}</p>`))
-          : "") : "")
+          : going) : "")
       + (Z.made && !run ? `<label class="sc-field"><span>Name</span><input type="text" id="phName" maxlength="40" value="${K.esc(Z.name)}" autocomplete="off" placeholder="Hairstyle"></label>`
         + (stale ? K.say("Make it again to see what you've changed.") : "")
         + `<p><button type="button" class="btn small subtle" id="phCheck" title="Makes it and checks it as the game would read it"${dis}>Check only</button> `
@@ -109,6 +116,7 @@
       const bmp = await createImageBitmap(file), s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas");
       cv.width = Math.round(bmp.width * s); cv.height = Math.round(bmp.height * s);
       cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close?.();
+      await Studio.sceneScripts();   // (2323: Make for the game is often opened without Scene)
       const faces = await StudioScene.findFaces(cv);
       if (z !== Z) return;
       z.src = cv; z.faces = faces; z.reading = "";
@@ -191,15 +199,16 @@
     const z = Z;
     if (z.busy || z.job) return;
     z.busy = true; z.msg = ""; z.check = null; K.draw();
+    const as = asked();
     let got;
     try {
       got = await K.api("/api/studio/photohair/start", {hood: K.M.hood, sex: z.sex, kind: z.kind, up: z.up, share: z.share, marks: z.marks.map(p => p.map(v => Math.round(v * 10) / 10)), processor: z.processor,
         photo: b64(z.pics.photo), hair: b64(z.pics.hair), what: b64(z.pics.what), ...(z.made && JSON.parse(z.madeAs)[0] === z.pick ? {again: z.made} : {})});
     } catch (e) { got = {error: couldnt("make the hair", e)}; }
-    if (z !== Z || !here()) return;
     z.busy = false;
-    if (got.error) { z.msg = K.errP(got.error); return K.draw(); }
-    z.job = got.job; z.madeAsNext = asked();
+    if (got.error) z.msg = K.errP(got.error); else { z.job = got.job; z.madeAsNext = as; }
+    if (z !== Z || !here()) return;   // (left meanwhile: it's shown on coming back)
+    if (got.error) return K.draw();
     follow();
   }
   async function send(what) {
@@ -255,5 +264,5 @@
       if (t.id === "phCpu") Z.processor = t.checked;
     });
   }
-  window.StudioPhotoHair = {draw, get state() { return Z; }, open, make};
+  window.StudioPhotoHair = {draw, get state() { return Z; }, get making() { return !!Z?.job; }, open, make};
 })();

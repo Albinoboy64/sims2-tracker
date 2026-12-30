@@ -111,9 +111,12 @@ def photo_hair_cancel(h, sc, body):
 def photo_hair_view(h, sc, qs):
     """{"png"}: a finished hair on a Sim's head, from four sides."""
     from studio import hairkit
+    kit, job = _hair_kit(sc), qs.get("job", [""])[0]
     try:
-        with open(os.path.join(_hair_kit(sc).folder(qs.get("job", [""])[0]), "view.png"), "rb") as f:
-            return {"png": "data:image/png;base64," + base64.b64encode(f.read()).decode()}
+        with open(os.path.join(kit.folder(job), "view.png"), "rb") as f:
+            png = base64.b64encode(f.read()).decode()
+        kit.shown(job)
+        return {"png": "data:image/png;base64," + png}
     except (OSError, hairkit.KitError):
         return {"error": "Couldn't show it: that hair isn't here any more."}
 

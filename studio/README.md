@@ -49,6 +49,10 @@ Create parts) fill the window.
   - **The photo's way round** (30 Dec 2026, after both sittings, which missed it): made hair came out as a mirror image, a side parting on the wrong side. The game's x runs to the left seen
     from in front (`r_hand` is at +x), and the maker, its drawings included, had it running to the right as a photo's does. `hair_head.head` now hands the head on the way round a
     photo shows it (`hair_head.seen`), everything is made on that, and `hair_make` turns the finished hair back. Not yet seen in the game.
+  - **From the main chat's check of it** (30 Dec 2026): the page loads Scene's scripts itself before it looks for a face (`Studio.sceneScripts`; 2323: opened without Scene, no photo could
+    be read). Left while a hair is being made, it asks nothing and shows that hair again on coming back, or once the page is opened afresh, done or not (`unseen` in `hairkit.status`, until
+    `view.json` has given its picture; 2324). The photo and its two cut-outs go once a hair is done, and what the tracker closed on half way goes when it next looks (2325). The page's
+    picture is drawn from what's written for the game, as the game will show it, with all of a wide style in it (2326, 2327).
   - `tests/hair_checks.py` holds these and the last two to made-up shapes, run in the hair maker's own Python (`S2T_HAIR_MAKER`; skipped without it).
   A shape is kept with its hair, so Make it again with another kind takes about a minute without the card. Put it back goes by `made/photohair/<sha>.json` (the styles copied
   from). The download's files are listed in `hair_kit.json` (`tools/hair_kit.py`; made with `tools/hair_model_export.py`), each kept only if its size and SHA-256 match.

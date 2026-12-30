@@ -58,6 +58,9 @@ class Kit:
         self._stop = False
         self._seen = {}
         atexit.register(self.close)
+        for n in os.listdir(self.work) if os.path.isdir(self.work) else ():    # (a hair cut off as the tracker closed: its photo isn't left behind)
+            if JOB.fullmatch(n) and not os.path.isfile(os.path.join(self.work, n, "hair.json")):
+                shutil.rmtree(os.path.join(self.work, n), ignore_errors=True)
 
     # ---- the download
     def _place(self, m):
@@ -281,13 +284,13 @@ class Kit:
             ok, said = False, "it couldn't start (%s)" % why(e)
         finally:
             self.proc = None
-        for n in ("game.json",) if ok else ():
+        for n in ("game.json", "photo.png", "hair.png", "what.png") if ok else ():   # (2325: the photo isn't kept; the page sends it again to make it again)
             try:
                 os.remove(os.path.join(to, n))
             except OSError:
                 pass
         if ok:
-            mine.update(state="done", progress=100)
+            mine.update(state="done", progress=100, unseen=True)
             return
         if mine.get("stopped"):
             shutil.rmtree(to, ignore_errors=True)
@@ -304,7 +307,12 @@ class Kit:
         return {}
 
     def status(self):
-        return {k: v for k, v in self.job.items() if k in ("state", "job", "progress", "what", "error", "notes")}
+        return {k: v for k, v in self.job.items() if k in ("state", "job", "progress", "what", "error", "notes", "unseen")}
+
+    def shown(self, job):
+        """The page has shown it: the next one opened starts afresh, rather than with this."""
+        if self.job.get("job") == job:
+            self.job["unseen"] = False
 
     def close(self):
         self._stop = True

@@ -1721,6 +1721,7 @@
       return !!await window.ask({title: "Leave without keeping it?", html: "<p>A draft couldn't be kept, so what you've made here is only on this screen.</p>", ok: "Leave anyway", no: "Stay", danger: true});
     }
     if (!M.dirty) return true;
+    if (M.kind === "photohair" && window.StudioPhotoHair?.making) { toast("The hair is still being made. It's here when you come back."); return true; }   // (2324)
     return !!await window.ask({title: "Leave without putting it in the game?", html: "<p>What you've made here will be lost.</p>", ok: "Leave anyway", no: "Stay", danger: true});
   }
   async function draftDelete(id) {

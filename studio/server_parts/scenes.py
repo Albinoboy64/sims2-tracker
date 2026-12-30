@@ -1218,7 +1218,7 @@ class Scenes:
                    ("edits", "Videos from the video editor (their clips and finished video)"),
                    ("lotplans", "Lots from the Lot maker"), ("drafts", "Drafts in Make for the game"),
                    ("games", "Made items: their record, and copies of undone ones"),
-                   ("models", "Models for photos and movement"), ("online", "Pictures from Find online"))
+                   ("hair", "Hair from photos (the last few)"), ("models", "Models for photos and movement"), ("online", "Pictures from Find online"))
 
     def usage(self):
         """{"total": bytes, "parts": [[key, label, bytes], ...]} the Studio keeps in the data folder; anything else

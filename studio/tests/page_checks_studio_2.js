@@ -824,6 +824,22 @@
           q("#phMake").click(); await until(() => sent.kind === "curly" && !Z.job && !Z.busy && /curly/.test(Z.madeAs), "made again"); eq(sent.again, job, "from the same shape");
           ok(q("#phPut").disabled, "not in the game until it's been tried there");
           q("#phCheck").click(); await until(() => /Checked: 5 MB, for adults and elders/.test(q(".mk-tb-form").textContent), "checked"); eq(got[0].job, job, "that hair");
+          // (2324) left while a hair is being made: nothing's asked, and it's here again on coming back, with its photo
+          const realAsk = window.ask; let asked = 0; window.ask = async () => { asked++; return true; };
+          try {
+            info = {...info, job: {state: "running", job, progress: 40, what: "fit", notes: []}}; Z.job = job;
+            const leave = async () => { q("#mkHome").click(); await until(() => q('#studioMaker [data-mk-kind="photohair"]'), "the kinds"); }, back = async what => { q('#studioMaker [data-mk-kind="photohair"]').click(); await until(() => q(".mk-photohair") && what(), "back again"); };
+            await leave(); eq(asked, 0, "no question: nothing is lost");
+            await back(() => q("#phStop")); ok(StudioPhotoHair.state === Z && q("#phPhoto") && /40%/.test(q(".mk-tb-form").textContent), "still being made, with its photo and Stop");
+            await leave(); info = {...info, job: {...info.job, state: "done", progress: 100, unseen: true}};
+            await back(() => q("#phView") && !Z.job); eq(Z.made, job, "done meanwhile: shown");
+            // a page that knows nothing of it (the tracker opened again) shows it too, without the photo
+            await leave(); eq(asked, 1, "a finished one does ask"); info = {...info, job: {...info.job, state: "running", progress: 70}};
+            await back(() => q("#phStop")); ok(StudioPhotoHair.state !== Z && !q("#phPhoto") && /70%/.test(q(".mk-tb-form").textContent), "one it didn't start");
+            info = {...info, job: {...info.job, state: "done"}}; await until(() => q("#phView") && q("#phCheck") && !q("#phCheck").disabled, "it can be named, checked and put in");
+            await leave(); info = {...info, job: {...info.job, unseen: false}};
+            await back(() => q("#phFile")); await sleep(100); ok(!q("#phView") && !StudioPhotoHair.state.job, "one already looked at isn't shown again");
+          } finally { window.ask = realAsk; }
         });
       } finally { [SS.findFaces, SS.kit.segModel, SS.hairReading.guessSex, SS.hairReading.hairLooksReady] = was; }
     });

@@ -71,6 +71,26 @@
       closePanel(true);
     });
 
+    await check("hair from a photo: a photo is read though Scene was never opened (2323)", async () => {   // (before anything opens Scene, as above)
+      const realFetch = window.fetch, real = Studio.sceneScripts; let finder = null;
+      const info = {kit: {offered: true, here: true, gb: 4, disk_gb: 4.3, getting: {state: "done"}}, job: {state: "idle"}, tested: false};
+      ok(!window.StudioScene, "Scene is loaded already, so this shows nothing");
+      window.fetch = (u, ...a) => String(u).split("?")[0] === "/api/studio/photohair.json" ? Promise.resolve(new Response(JSON.stringify(info), {headers: {"Content-Type": "application/json"}})) : realFetch(u, ...a);
+      Studio.sceneScripts = async () => { await real(); finder ||= StudioScene.findFaces; StudioScene.findFaces = async () => []; };   // (the finder itself has its own checks)
+      try {
+        q("#makerBtn").click(); (await until(() => q('#studioMaker [data-mk-kind="photohair"]'), "Make for the game")).click();
+        await until(() => q("#phFile"), "its page");
+        const cv = Object.assign(document.createElement("canvas"), {width: 40, height: 40}); cv.getContext("2d").fillRect(0, 0, 40, 40);
+        await StudioPhotoHair.open(new File([await new Promise(r => cv.toBlob(r))], "me.png", {type: "image/png"}));
+        ok(/Couldn't find a face/.test(q(".mk-photohair").textContent), "the photo was looked at: " + q(".mk-photohair").textContent.slice(0, 400));
+        ok(!sceneOpen(), "Scene itself isn't opened");
+      } finally {
+        window.fetch = realFetch; Studio.sceneScripts = real; if (finder) StudioScene.findFaces = finder;
+        if (window.StudioMaker) StudioMaker.state.dirty = false;
+        if (q("#mkClose")) { q("#mkClose").click(); await until(() => !q("#studioMaker"), "closed"); }
+      }
+    });
+
     await check("Studio: Scene opens in a window of its own, or here when none can be opened", async () => {   // (0.45)
       const was = window.open, asked = [];
       const fake = {location: {href: "about:blank", replace: u => { fake.went = u; }}, focus() {}, postMessage(m) { fake.msg = m; }};

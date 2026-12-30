@@ -672,11 +672,13 @@
     if (!IN_WINDOW && !Studio.here && toWindow(opts)) return;
     return sceneHere(opts);
   };
+  // (Scene's scripts without opening it: hair from a photo uses its face and hair finders; 2323)
+  const sceneScripts = Studio.sceneScripts = async () => {
+    loading ||= script("/studio/s3math.js").then(() => script("/studio/s3view.js")).then(() => script("/studio/gamedance.js")).then(() => script("/studio/dances.js")).then(() => script("/studio/scene.js"));
+    try { await loading; } catch (e) { loading = null; throw e; }
+  };
   async function sceneHere(opts = {}) {
-    try {
-      loading ||= script("/studio/s3math.js").then(() => script("/studio/s3view.js")).then(() => script("/studio/gamedance.js")).then(() => script("/studio/dances.js")).then(() => script("/studio/scene.js"));
-      await loading;
-    } catch (e) { loading = null; return toast(couldnt("open Scene", e.message), true); }
+    try { await sceneScripts(); } catch (e) { return toast(couldnt("open Scene", e.message), true); }
     await window.StudioScene.open(opts);
     if (opts.maker) window.StudioScene.forMaker(opts.maker);   // (from Photo Sims and Make for the game)
   }
