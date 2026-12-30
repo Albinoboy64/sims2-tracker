@@ -2,6 +2,9 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.05", ["Make for the game: a photo on furniture from sizes reads the right way round on every side and sits in the middle of the piece. It was back to front on the front and one side, and split down the middle. Pieces already made stay as they are.",
+            "Copying a video: See the next one stops exactly where the new shot starts, and you're only asked about moments in the part you've chosen."],
+    []],
   ["9.04", ["Copying a video with the capture helper: planted feet slide a little less.",
             "Copying a video: people are told apart by how they look, so they're followed through cuts and past each other far better. Where it isn't sure who's who, it says so and takes you there.",
             "Make for the game: single and double beds, from your own headboard, footboard, boards and legs. The mattress and bedding stay the game's.",

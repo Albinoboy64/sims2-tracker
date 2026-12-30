@@ -7,10 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here before went out in 8.91 to 9.04 (29 Dec 2026).
-
-- Make for the game: a photo on furniture from sizes reads the right way round on every side and sits in the middle of the piece. It was back to front on the front and one side, and split down the middle. Pieces already made stay as they are.
-- Copying a video: See the next one stops exactly where the new shot starts, and you're only asked about moments in the part you've chosen.
+Everything waiting here went out in 8.91 to 9.05 (30 Dec 2026).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
