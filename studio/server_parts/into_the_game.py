@@ -441,7 +441,7 @@ def photo_sims_in_game(h, sc, hood_key, style="", sex=""):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out,
+    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "fhair": FHAIR_IN_GAME,
             **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {}),
                 **({"hair_own": mine} if kind and (mine := _hair_ages(h, made, style, own=True)) else {}),
                 **({"hair_grey": True} if kind and _hair_grey(h, made, style, sex) else {})} if style else {})}
@@ -481,6 +481,8 @@ DOWNLOADS_HAIR_IN_GAME = True   # day: moved in, saved and loaded, and the made 
 # premade Sims' are (studio/worn.py). Seen on the Legacy copy, 25 Dec 2026: the Sim Bin, Create-a-Sim, moved in, saved and
 # opened again, and older; on by the owner's yes. () leaves them all off.
 ACC_IN_GAME = ("glasses", "earrings", "nose")
+MADE_ACC_IN_GAME = False   # (P3, 30 Dec 2026: the same in a colour made in Make for the game. Off till it's seen right on the Legacy copy: till then they go in
+# wearing the game's own colour of them, and the page says so)
 
 
 WEAR_IN_GAME = True   # (1096, 1134: a photo Sim's clothes that aren't for every day, written under what they're for. Seen on the Legacy copy,
@@ -717,7 +719,7 @@ def photo_sim_into_game(h, sc, body):
         spec = {k: v for k, v in spec.items() if k not in ("bottom", "bname")}
     spec = _details_spec(spec)
     asked, stage = spec, savedsim.AGES[age if age in savedsim.AGES else spec.get("age") if spec.get("age") in savedsim.AGES else "Adult"][1]
-    if cc_check.CUSTOM_LOOKS and spec.get("fmt") == PHOTO_FORMAT or any(re.match(r"(?i)1c050000:", spec.get(k) or "") for k in ("style", "outfit", "bottom")):
+    if cc_check.CUSTOM_LOOKS and spec.get("fmt") == PHOTO_FORMAT or spec.get("macc") or any(re.match(r"(?i)1c050000:", spec.get(k) or "") for k in ("style", "outfit", "bottom")):
         planner.install.ready(made.downloads)   # (something made a moment ago is in the index: as _made_tone; 933: made hair and clothes too)
     worn_for = savedsim.wear_kind((planner.install.idx.get("outfits", {}).get(spec.get("outfit") or "") or [0] * 5)[4]) if spec.get("outfit") and not WEAR_IN_GAME else ""
     if worn_for:   # (1134)
@@ -735,23 +737,24 @@ def photo_sim_into_game(h, sc, body):
     if spec.get("skin") is None and asked.get("skin"):
         spec = dict(spec, skin=asked["skin"])   # (_made_tone reads it; photo_names below doesn't)
     drawn = lambda sp, at: _photo_names({k: v for k, v in sp.items() if k != "skin"}, at, *((planner, _worn_tones(dict(sp, skin=asked.get("skin")), at)) if custom else (None,)))   # noqa: E731
-    names, extra, made_now = (drawn, dict(custom), None) if custom else (_photo_names, {}, None)
+    names, extra, made_now = (drawn, dict(custom), []) if custom else (_photo_names, {}, [])
 
     def failed(msg):
-        """(short sitting, 16 Dec) the Sim didn't go in: face details made for them just now come out again (Undo)."""
-        if made_now:
+        """(short sitting, 16 Dec) the Sim didn't go in: face details and facial hair made for them just now come out again (Undo)."""
+        for file in made_now:
             try:
-                made.undo(made_now, "downloads")
+                made.undo(file, "downloads")
             except dbpf_write.Refused:
                 pass   # (still recorded, so the made list's Undo can take it out)
         return {"error": msg}
     if DETAILS_IN_GAME and MAKEUP_IN_GAME:   # (Phase 4b, 2b: marks and age lines as the Sim's own make-up, in the blush place)
         from studio import makeup
         try:
-            fam, made_now = _details_into_game(planner, install, made, spec)
+            fam, new = _details_into_game(planner, install, made, spec)
         except (makeup.MakeupError, dbpf_write.Refused) as e:
             return {"error": "Couldn't put them in the game: their face details couldn't be made: %s." % e}
         spec = {k: v for k, v in spec.items() if k not in ("agel", "marks")}
+        made_now += [new] if new else []
         if fam:
             # (Sitting A, 16 Dec) the 3D index must hold the file just made, or the saved Sim is written without it
             # and loads with no face details: read Downloads again now (only new or changed files are read)
@@ -770,6 +773,32 @@ def photo_sim_into_game(h, sc, body):
                 blush = set(photo_makeup().get("blush") or {}) | own_blush
                 rest = [x for x in out[2:] if x not in blush]
                 return out[:2] + [got[0]] + rest
+    no_fhair = False
+    if FHAIR_IN_GAME and MAKEUP_IN_GAME and spec.get("fhair") and spec.get("beard") and not spec.get("hairg"):   # (P2: facial hair in the photo's own outline, in the
+        # place of the game's nearest; not with hair in a colour of its own: the game takes off facial hair made for another hair colour)
+        from studio import makeup
+        try:
+            own, new = _fhair_into_game(planner, install, made, spec, stage)
+        except makeup.MakeupError as e:   # (2340's check: the game's nearest, named above, rather than nobody at all)
+            log.info("Studio: a photo Sim's own facial hair couldn't be made: %s", e)
+            own, new, no_fhair = None, None, True
+        except dbpf_write.Refused as e:
+            return failed("Couldn't put them in the game: their facial hair couldn't be made: %s." % e)
+        made_now += [new] if new else []
+        if own:
+            planner.install.ready(made.downloads)
+            tones = _worn_tones(dict(spec, skin=asked.get("skin")), stage)
+            if not planner.overlay_layer(own, stage, spec["sex"], **tones):
+                return failed("Couldn't put them in the game: their facial hair was made but couldn't be found again in Downloads. Try again in a moment.")
+            before = names
+
+            def names(sp, stage, own=own, before=before, tones=tones):
+                out, got = before(sp, stage), planner.overlay_layer(own, stage, sp["sex"], **tones) if stage in (3, 4) else None
+                if not got:
+                    return out
+                extra[got[0]] = own
+                return [got[0] if sp["beard"] and x.startswith(sp["beard"] + "-") else x for x in out]
+    spec = {k: v for k, v in spec.items() if k != "fhair"}
     try:
         try:
             tone = _made_tone(planner, spec, made.downloads)
@@ -778,7 +807,8 @@ def photo_sim_into_game(h, sc, body):
                 more["hair_part"] = part
             wanted, bare = worn.chosen(asked.get("acc"), photo_accessories(), stage, 1 if spec["sex"] == "f" else 0, ACC_IN_GAME)
             if wanted:
-                more["acc"] = (wanted, acc_on_face(planner))
+                in_own = made_worn(planner, asked, stage) if MADE_ACC_IN_GAME else {}
+                more["acc"] = (wanted, acc_on_face(planner)) + ((in_own,) if in_own else ())
             base = _style_made_from(made, spec.get("style"))   # (901: till made hair goes in, the style it was made from, not one picked for them)
             if base != (spec.get("style") or ""):
                 spec = dict(spec, style=base)
@@ -799,7 +829,7 @@ def photo_sim_into_game(h, sc, body):
         while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
             stem, n = "%s %d" % (got["file"], n), n + 1
         same = None if made_now or body.get("again") else _there_already(made, sid, got["raw"])
-        uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + ((hair_by,) if part and hair_by != "MADE_HAIR_IN_GAME" else ())
+        uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + (("MADE_ACC_IN_GAME",) if any(x.get("made") for x in got.get("worn") or ()) else ()) + ((hair_by,) if part and hair_by != "MADE_HAIR_IN_GAME" else ())
         try:
             rec = same or made.save(stem, got["raw"], world, "the saved Sim “%s” as %s %s%s" % (spec["name"], "an" if got["age"][0] in "AE" else "a", got["age"].lower(), WEAR_SAID.get(got.get("wear"), "")),
                             place="savedsims", tag=sid, **({"uses": uses} if uses else {}))
@@ -817,8 +847,8 @@ def photo_sim_into_game(h, sc, body):
                              ("bottom", asked.get("bottom") and got.get("bottom") and got["bottom"].lower() != asked["bottom"].lower()),   # (943)
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
                              *(("acc_" + menu, menu in bare) for menu in ("glasses", "earrings", "nose")),   # (914, 1021: each by name)
-                             ("body", whole.get("body"))) if gone]
-    # (details: their face details' file, so a family put in together can take it out again with them)
+                             ("fhair", no_fhair), ("body", whole.get("body"))) if gone]
+    # (details: the files of their face details and facial hair, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": "off" if worn_for else got["kept_clothes"],
             "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),
             **({"left": left} if cc_check.CUSTOM_LOOKS and (left := _custom_left(asked, spec, tone, got)) else {}),

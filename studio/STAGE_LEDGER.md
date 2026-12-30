@@ -3756,6 +3756,25 @@ children under 10, 52 of bearded men. The rule now stands on 2,076 with a face f
 - Two runs at once in a page change each other's settings, so a run needs a fresh page. The readings, labels and scripts are in
   `downloads/fairface-colours/scripts/refit-28dec`.
 
+## Clothes by shape (P1, 30 Dec 2026, after 9.06)
+
+197 photos of adults from the Fashionpedia validation set (Creative Commons, some of them non-commercial), whose own labels say the kind of clothes, sleeve and length. The 191 that show the whole legs were matched with the
+women's outfits, and the 72 of them in trousers or shorts with the men's too. Half (by the photo's number) set the two weights and the other half only judged them. Percent right for the closest one
+found: kind (dress, trousers, shorts, skirt), sleeves, length, all three together, and all three right somewhere in the first five.
+
+| | Kind | Sleeves | Length | All three | In first five |
+|---|---|---|---|---|---|
+| Women's outfits, by colour and cover (as now), judged half | 48 | 72 | 44 | 20 | 48 |
+| **Women's outfits, by shape, judged half** | 67 | 75 | 74 | **45** | 71 |
+| Men's outfits, by colour and cover, judged half | 74 | 71 | 97 | 49 | 80 |
+| **Men's outfits, by shape, judged half** | 83 | 77 | 89 | **71** | 86 |
+
+What ships from them (2343): one average, in `clothes_looks.json`, made from the tuning half's 64 photos under CC BY or BY-SA only. The non-commercial ones were used to measure
+and to choose the two weights, and nothing of theirs ships; the figures above are with the shipped average.
+
+On the tuning half all three were right for 51% (24% before) and 62% (35%). The weights hardly matter: arms and legs covered at 0.2 to 0.6 and the whole figure at 0.2 to 0.5 give 43 to 46% and 69 to 71% on
+the judged half. No photos of children, teens or elders, and no Downloads clothes, were tried.
+
 ## Five ideas measured, one kept (27 Dec 2026, after 8.88)
 
 - **The closest bottom (637): kept.** 24 of the game's own Sims drawn in their clothes, their outfit looked for: in the first five 11 times before, 13 with the bottom
@@ -3769,3 +3788,38 @@ children under 10, 52 of bearded men. The rule now stands on 2,076 with a face f
 - **The hair grid reaching further down and to the sides (643's cheap half): not adopted.** 264 of the game's Sims drawn, their own style first 83 times at the head's size, 82 at 1.2 and 82 at 1.35 times; in the
   first five 139, 133 and 138. The other half, the picture-matching model, wasn't tried: it's a 107 MB download.
 - **Looser head, neck and hand limits on copies (655): not adopted.** Four dances: the same error and the same head speed, as heads and necks never reach the limits.
+
+**The clothes exam by shape** (30 Dec 2026, `outfitsExam({count: 40, half: "b"})`, the same 40 drawn Sims both ways; a shape is one choice, so read the right outfit in any colour):
+
+| | The right outfit first | In the first five |
+|---|---|---|
+| By colour, as released | 13 | 27 |
+| By shape | 23 | 33 |
+
+**The nearest glasses** (P3, 30 Dec 2026). The rule was set on 166 people from FairFace and Wikimedia Commons (free licences), each labelled by eye with the game's
+frame that suits them: rimless 46, thick 23, thin 44, round 53. Held out by person, 85% right (rimless 76, thick 91, thin 75, round 96). Then 34 labelled portraits it never saw:
+
+| | A frame that suits them |
+|---|---|
+| The plain pair for everyone, as released | 18 of 34 |
+| The nearest | 27 of 34 |
+
+Sunglasses, by the game's own drawings: 47 photos looked at, sensible in most, not scored. The frame's colour: looked at on 163 photos in the app. Black, blue, teal, red and
+tortoiseshell frames read right nearly everywhere; about one in fifteen thin or shiny frames took a reflection's colour. In the test copy a pair of red round glasses was made
+from a photo and worn, saved and opened again. Not tried: children's photos, the game itself.
+
+**Facial hair as in the photo** (P2, 30 Dec 2026). Set on 546 men labelled by eye (moustache, chin and jaw: none, some or full), 457 from FairFace and 89 from Wikimedia Commons (free licences, for
+the white, grey and ginger beards FairFace has few of); 261 have some. Each photo was read by a rule that hadn't seen it. Then 46 labelled portraits that set nothing, 40 with some.
+
+| | Released (9.06) | New |
+|---|---|---|
+| Clean-shaven FairFace men given some | 55 of 156 (35%) | 15 of 274 (5%) |
+| FairFace men with some, found | 87 of 110 (79%) | 127 of 183 (69%) |
+| the darkest third by skin: found, and bare ones wrong | not counted | 48 of 63 (76%), 3 of 89 (3%) |
+| White, grey and ginger beards (Commons), found | not counted | 30 of 51 (59%; 22% before those photos were added) |
+| Portraits: found, and bare ones wrong | 27 of 40, 0 of 6 | 31 of 40, 1 of 6 |
+
+So more are missed than before, and far fewer invented; for a missed one the player picks As in the photo. The released rule was counted on the first 266 of the FairFace men, before the rest were labelled. Which parts have hair is
+asked only once there's some, and those rules are set on the bearded men alone: a chin is wrongly given to 24% of the bearded men without one (41% when set on everyone) and a jaw to 25% (40%), with 80%
+and 76% of them found. Looked at on 60 men in the app: shapes and colours right for most. White moustaches alone, ginger beards on fair skin and light stubble are still missed fairly often. The outline model's hair class shows nothing for
+beards and isn't used. In the test copy four Sims (adult and elder) went into a made-up game folder with it switched on, and passed the checker. Not tried: the game itself.

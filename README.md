@@ -1222,6 +1222,9 @@ too** adds LeeFish, the Internet Archive and, for clothes, Around the Sims 2; th
 open in your browser.
 Once the photo is read, Studio looks for the closest hairstyle by itself and puts it on, and the closest clothes too (a top with the bottom that suits it best, or a full outfit) when the
 photo shows them from the shoulders to the hips (up to half a minute the first time). Anything you choose meanwhile is kept.
+Tick **Match the shape, whatever its colour** to have the clothes chosen by their shape alone (it needs the picture-matching model),
+then press **In the photo's colours…** to see the top, bottom and shoes each in the photo's colour on your Sim. Change or untick
+any, then **Put in the game…** makes them, with Undo, and your Sim wears them. Patterns and prints aren't copied.
 **Choose a top, bottom or outfit…** lists every top, bottom and full outfit you have, so a top and a
 bottom can be chosen apart; **Worn for** changes from everyday clothes to formal wear, pyjamas, swimwear or outerwear, which
 in the game they put on for that (with outerwear the game may give them other hair). The game's own bottoms are all for every
@@ -1246,7 +1249,10 @@ hair from Downloads, in a colour of its own as well (an elder's is always grey).
 jewellery go in with them, the jewellery with everyday clothes and any other kind you chose for them, no others. Some glasses don't go with every outfit, as in the
 game. Anything not made for their age is left off, as is blush under face details, and the window says so. Brows start
 as Combed, and can be changed under Brows; **Brows in the photo's colour** makes
-their brows in the photo's own brow colour, and **Lipstick** and **Facial hair in the photo's colour** do the same for those. Under **Extras**, a mole, freckles, a
+their brows in the photo's own brow colour, and **Lipstick**, **Eyeshadow**, **Eyeliner**, **Blush** and **Facial hair in the photo's colour** do the same for
+those, once your Sim wears some. When a man's photo shows **facial hair**, it's painted on your Sim as in the photo: a moustache, the sides of the mouth, under the lip, chin,
+jaw and cheeks each on or off, how thick, and in its colour. Change any of it under Colours, or pick one of the game's own. Ticking **Glasses and jewellery** when the photo shows glasses picks the game's pair nearest theirs (rimless, thick, thin or
+round; sunglasses by their shape), and **Glasses in the photo's colour** makes that pair in the frame's own colour. Under **Extras**, a mole, freckles, a
 scar or a birthmark can be added by choosing it and clicking it in the photo (or with
 **Place on their face**, on the 3D face), **Shadow under the eyes** darkens the skin under each eye, and
 **Age lines** draws the game's own age lines (light, medium or strong) on adults
@@ -1604,8 +1610,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Sim who has another, so those are left off and Studio says so. If you take an item's
   file out of Downloads, the Sim goes back to the game's own colours.
 
-- **Custom glasses and jewellery on photo Sims:** only the game's own are offered
-  for now.
+- **Facial hair as in the photo:** it's painted flat on the face, as the game's stubble is, so a long or thick beard comes out short.
+  Pale beards and light stubble are sometimes missed; pick As in the photo under Facial hair if so. Into the game they go with the
+  nearest of the game's own until this has been tried there (the window says which).
+- **Custom glasses and jewellery on photo Sims:** the game's own are offered, and new
+  colours of them you made in Make for the game; others from Downloads aren't yet. A
+  photo Sim wears a colour you made in Studio, but goes into the game in the game's own
+  colour until that has been tried there (the window says so). The game's thin frames, and
+  its thin rims for men and teens, can't be made in another colour.
 
 - **The Live link's folder** (Documents\EA Games\<game>\TS2Tracker) is trusted for
   history: a program that writes made-up lines there could add made-up reloads, Sim

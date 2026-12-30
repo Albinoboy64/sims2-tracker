@@ -123,7 +123,7 @@ def made_put_back(h, sc, body):
             from studio import savedsim, worn
             world = _saved_sim_world(install, made.downloads)
             try:   # (1001: their glasses and jewellery, checked as when they first went in)
-                notes = worn.notes_for(install, photo_accessories(), raw)
+                notes = worn.notes_for(install, photo_accessories(), raw, made_accessories(h._get_planner()).values() if MADE_ACC_IN_GAME else ())
             except (dbpf.Damaged, savedsim.Cannot, struct.error):
                 notes = []   # (the check below says what's wrong with it)
             except OSError as e:   # (1040: one of the game's own files gone, or held by something)

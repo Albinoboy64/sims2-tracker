@@ -95,6 +95,41 @@ Create parts) fill the window.
   game's own 256 come worked out (`web/hair_looks.json`, made by `tools/hair_looks.py`; again if the model or the drawing changes: `test_studio` wants its model to be the one fetched).
   A Downloads style takes about 3 s the first time, the twelve likeliest by outline a search, and is kept in `<data>/studio/hairlooks.json` under its file's size and time.
   A photo Sim already made keeps the hairstyle it has.
+- **The photo's glasses** (P3, 30 Dec 2026, waiting for a release; `scene/glasses_match.js`, `web/glasses_looks.json`, `tools/glasses_looks.py`, `server_parts/made_glasses.py`).
+  - **The nearest pair:** a strip round the eyes, levelled and in grey, goes through the picture-matching model (when it's on the PC; the plain pair otherwise, as before).
+    A rule set on photos under open licences tells rimless, thick, thin and round frames apart; sunglasses are set against drawings of the game's own. Of one shape's
+    colours, the nearest to the frame's. Never aviators.
+  - **The frame's colour:** the thinnest thing crossed by short lines over the bridge, below each eye and out from the corners, with over half of the skin's hue taken off,
+    since a thin rim picks it up. Reflections still fool it now and then; the maker opens on the colour, to change.
+  - **Glasses in the photo's colour…** starts Make for the game from the very pair they wear. The Sim keeps the game's look (`acc`) and beside it the made one's
+    family (`macc`), known by the game's model it kept. With the file gone, or at an age it isn't for, they wear the game's colour.
+  - **In the game:** `worn.item`'s `made` puts the made material and family on a saved Sim; `cc_check` wants that material in a file in Sims 2 Tracker made.
+    `MADE_ACC_IN_GAME` is off until a Legacy sitting, and the window says so.
+- **Eyeshadow, eyeliner and blush in the photo's colour** (P4, 30 Dec 2026, waiting for a release; `scene/makeup_colour.js`). A button each under In the game, only for a kind the player has already picked: a
+  bare face reads as a colour too, so nothing is suggested. The lids, less the lashes, give the quarter furthest from the forehead's colour; the lash line its darkest quarter; the cheeks their reddest part,
+  and nothing where they're no redder than the forehead (`MK_REDDER`: the window says it couldn't be read). The change from bare skin is made stronger by how see-through the kind is (`MK_SHOWS`). It starts
+  Make for the game from the very item they wear, whose name in the game's list is its picture's less "onlynewmakeup" (lipstick's too: those started from Classic red before). Looked at on the 23 make-up
+  portraits with a face found: blue, green, teal, red, orange and black lids came out as they look; one purple shadow on a turned face came out near black.
+- **The photo's facial hair** (P2, 30 Dec 2026, waiting for a release; `scene/beard_match.js`, `web/beard_looks.json`, `tools/beard_looks.py`, `server_parts/photo_beard.py`).
+  - **Read** at fixed places of the head's own face texture, found on the photo from its face points: seven parts a side, each one's lightness, colour and grain against the bare cheek. Rules set on
+    labelled photos say if there's any, then some or full at the moustache, chin and jaw; the sides of the mouth, under the lip and the cheeks follow by colour. The hair's colour is the darker half
+    of what's found (the paler where it's paler than the skin), moved to the light the Sim's skin is in. A face turned right away isn't read.
+  - **Kept** with the Sim as `fhair` (each part's thickness, and the colour), beside the nearest of the game's (`beard`), which is worn where theirs can't be.
+  - **Painted** hair by hair by the server on men and elders, in the place of the game's, always the same for the same facial hair; nothing of the game's artwork in it. Its stubble is as strong as the
+    game's (mean cover 0.10 to 0.39 for its four; ours 0.10 at 0.22, 0.23 at 0.45, 0.44 at 0.6). Grey on an elder unless they were one in the photo, and then too when what's read
+    is dark (2340, `beardGreyed`). The cheeks' hair stops at the jaw line where the jaw is bare (2338).
+  - **In the game:** a copy of the game's goatee for their hair colour with this picture in it (`_fhair_into_game`), made and taken out again with them; if it can't be made they wear the game's nearest, and the player is told. `FHAIR_IN_GAME` is off until a Legacy sitting.
+- **Clothes by shape, then in the photo's colours** (P1, 30 Dec 2026, waiting for a release; `scene/clothes_match.js`, `scene/clothes_colour.js`, `server_parts/clothes_looks.py`).
+  - **By shape** (Match the shape, whatever its colour; off unless ticked, remembered): the picture model compares the photo's body, legs and whole figure, in grey on a plain square, with a drawing of each
+    outfit worn (a top with a plain bottom, a bottom with a plain top). How much of each arm and leg is covered counts too (`SHAPE_COVER`). The colours of one shape are one choice, the nearest to the
+    photo's shown. The game's own 552 adult shapes come worked out (`web/clothes_looks.json`, made by `tools/clothes_looks.py`; again if the model or the drawing changes); others are worked out as they're met, 40 a
+    search, and kept in `<data>/studio/clotheslooks.json`. Without the model, or the hips in the photo, it goes by colour as before and says so. Measured in the ledger.
+  - **In the photo's colours:** `whatWorn` samples the clothes along the body, arms, legs and feet, however the person stands; `clothColours` groups them; each garment (E16's parts) takes the main colour of its
+    part of the body, the next garment there the next colour. A full outfit is divided at its own waist (`garments.waist_of`, sent with the plan) where the photo's top and bottom differ. It's shown on their Sim
+    with Make for the game's own preview, made by its own route, then worn. One colour a garment: no patterns or prints.
+    Tights and the shadows painted on the skin, the wide see-through parts with little colour, stay as the game has them in every clothes recolour (2335, `garments.on_skin`), and a bottom
+    all of one colour is divided from its boots where their colours differ at the join (2339, `garments._at_boots`).
+  - The clothes exam takes `shape: true` (`StudioBench.outfitsExam`); read `styleFirst`, as a shape is one choice.
   Styles that come in the Sim's hair colour are put first, each style has one place, and the game's own goes before a Downloads one that scores the same (2203); the other
   colours a style has in Downloads are in the menu under it. A Downloads colour that's only nearest to theirs doesn't count as theirs (2249), and choosing a hair colour puts every style in the list in it.
 - **A photo Sim's hair goes into the game in the colour shown** (2201, 2202, 2214, 2218; after 9.01). The very part chosen goes in, with its own custom hair colour on the Sim, where the game's brown went
@@ -1332,7 +1367,7 @@ Create parts) fill the window.
   - Tick Glasses and jewellery in the photo dialog to pick them; it's off unless the Sim already has some.
   - Each is the game's own piece, fitted to the Sim's face as the game fits it, in the scene and the dialog only
     (Faces and Babies show photo Sims without them).
-  - When the photo shows glasses, the dialog says so and ticking the box adds a plain pair: 55 of 56 test photos
+  - When the photo shows glasses, the dialog says so and ticking the box adds a plain pair (P3: the nearest): 55 of 56 test photos
     with glasses were found, and none of 112 without.
   - Make-up chosen in the dialog is now kept when the Sim is saved.
 - **0.70** (photo Sims' make-up and facial hair; 9 Dec): **the game's make-up, and lipstick and facial hair picked
@@ -1343,7 +1378,7 @@ Create parts) fill the window.
     dark lipstick got a close match, and none of 37 bare faces or 6 with nude lips got one.
   - Facial hair is suggested from the colour round the mouth and jaw: none of 13 clean-shaven men got any, and 32 of
     50 with facial hair got some (full beards often as full stubble). Both face judges rate the Sims more alike.
-  - Eyeshadow and blush stay as menus only: the photo's light hides them too often to suggest them safely.
+  - Eyeshadow and blush stay as menus only: the photo's light hides them too often to suggest them safely. (P4: once picked, they can be made in the photo's colour.)
 - **0.69b** (photo Sims' colours; 9 Dec): **skin and eye colours read area by area.**
   - Skin is read from nine areas of the face the segmenter marks as skin, each without its shadows and shine; eyes
     from the coloured ring of each iris inside the eyelids, without the pupil or reflections; the light is evened by

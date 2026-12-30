@@ -2157,6 +2157,12 @@ def _check_saved_sim(raw, world, rep):
     if (skin["age"], skin["gender"], skin["hairtone"], skin["skintone"]) != (a["age"], a["gender"], a["haircolor"], a["skincolor"]):
         raise Bad("The Sim's skin part doesn't match their description.")
     on = [worn.check(aside, k, stage, world, skin) for k in range(1, pieces + 1)]
+    for m in {m for x in on for m in x.get("made") or ()}:   # (P3: a colour made in Make for the game, whose material is in a file the tracker made)
+        key = ccscan.name_key(m, T["TXMT"])
+        where = world.has(T["TXMT"], *key) if key[0] == GROUP else None
+        if not where or where == "game" or os.path.dirname(where.replace("/", "\\")).lower() != MADE_DIR.lower():
+            raise Bad("The Sim's glasses or jewellery are in a colour that isn't in a file the tracker made.")
+        rep.needs_downloads.append((T["TXMT"], GROUP, key[1], where))
     if [x["key"] for x in on if x["jewellery"]] != jewels:
         raise Bad("The Sim's description doesn't list the jewellery they wear.")
     # the face meshes, their nodes, the model and the shape

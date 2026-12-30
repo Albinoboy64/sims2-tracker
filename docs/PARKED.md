@@ -7,7 +7,15 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 8.91 to 9.07 (30 Dec 2026).
+Everything up to 9.07 (30 Dec 2026) went out with it.
+
+- New photo Sim: tick "Match the shape, whatever its colour" and the closest clothes are chosen by their shape (sleeves, length, dress or trousers). It uses the picture-matching model Find online has.
+- New photo Sim: "In the photo's colours…" under Clothes shows them on your Sim with the top, bottom and shoes each in the photo's colour. Change any of them, then put them in the game; your Sim wears them.
+- Photo Sims: once you've picked an eyeshadow, eyeliner or blush, its button under In the game makes it again in the photo's colour, as Lipstick in the photo's colour does.
+- New photo Sim: when the photo shows glasses, ticking Glasses and jewellery now picks the game's pair nearest theirs (rimless, thick, thin or round, and sunglasses by shape), not the same plain pair for everyone.
+- Photo Sims: "Glasses in the photo's colour…" makes their pair in the frame's own colour, which they then wear in Studio. New colours of glasses and jewellery you've made are in the menus too.
+- New photo Sim: a man's facial hair is painted on your Sim as in the photo, in its own shape, thickness and colour, and can be changed under Colours. Fewer clean-shaven men are given stubble they don't have.
+- Studio: clothes you've made are listed by the name you gave them, and Make for the game no longer shows Front, Side and Back for glasses and jewellery, which it shows laid flat.
 
 - New photo Sim: the hairstyle found for a photo shows in the Hairstyle menu at once. If that menu was already selected, it kept saying The game's choice until you clicked elsewhere.
 
@@ -825,7 +833,13 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   drawn exam) and the game's tones drawn lit like the photo (built, left off and taken out in 8.89, E40: it moved 9 of 367 Monk
   photos and nothing on the held-back half, as it needs the whites of the eyes to know the light). Real photos with a
   grey card in them, labelled for skin tone, would settle both (STAGE_LEDGER, Phase 4b group 1).
-- **Facial hair by its outline (Phase 4b item 10, 15 Dec 2026):** measured on drawn men and not adopted. It found more
+- **A photo Sim's own facial hair in the game** (P2, 30 Dec 2026, `FHAIR_IN_GAME`, off): written and checked, with tests, and waiting for a Legacy sitting.
+  To look at: a full dark beard, a grey one and stubble on light and dark skin, in the Sim Bin, Create-a-Sim (listed under facial hair) and play, close up
+  and from the side; an adult who becomes an elder; then Undo. Until then they go in with the nearest of the game's own, and the window says which.
+  On an elder a dark one read from the photo is greyed, as the game greys their hair (2340); the player's own colour is kept. If the game's goatee can't be read they go in with the nearest, and are told.
+  Not with hair in a colour of its own: the game takes off facial hair made for another hair colour.
+- **Facial hair that stands out from the face** (P2): it's painted flat. Shaped beards were tried (P6) and weren't worth it.
+- **Facial hair by its outline (Phase 4b item 10, 15 Dec 2026; done another way in P2):** measured on drawn men and not adopted. It found more
   light stubble, which the colour suggestion leaves out on purpose so clean-shaven men stay bare, and chose the
   style worse when there was facial hair (38 of 48 against 46). Labelled real photos of stubble would be needed to
   try it again (STAGE_LEDGER).
@@ -953,7 +967,12 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
 - **Custom glasses and jewellery from Downloads:** the glasses and jewellery menus come from a table made once from
   the game's own items (`tools/make_accessory_table.py`: each item's mesh, mask and materials). A Downloads item has
   no row there, and finding its parts means reading its own records, which can't be tried without real custom
-  content on this PC.
+  content on this PC. (P3, 30 Dec 2026: colours made in Make for the game are offered, as they keep the game's mesh.)
+- **Made glasses and jewellery on a photo Sim in the game** (P3, 30 Dec 2026, `MADE_ACC_IN_GAME`, off): written and checked, with tests, and waiting for a
+  Legacy sitting. To look at: a woman in made thin rims and one in made sunglasses, in the Sim Bin, Create-a-Sim and play, saved and loaded, and older; then
+  the made file taken out of Downloads, to see what the game shows. Until then they go in with the game's own colour.
+- **Frames that can't be made in the photo's colour** (P3): the game's thin frames have no catalogue entry of their own, and its thin rims for men and teens
+  are a plain colour with no picture. Both would need new rules in the checker. Aviators are never suggested: too few openly licensed photos to set a rule by.
 - **A better hairstyle pick (phase 2, 2.4):** tried and not adopted. Weighting the fringe, the sides or the crown,
   and forgiving a small shift at the outline's edges, moved the game-portrait hair exam by one to four right-first
   answers in 66 on the tuning half, against the 10 points asked for (numbers in STAGE_LEDGER). What's missed is mostly

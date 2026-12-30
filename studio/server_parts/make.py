@@ -246,9 +246,9 @@ def _clothes_label(name):
 WEAR_NAME = re.compile(r"[pctyaeu][mfu](body|top|bottom|hair)(.+)")
 
 
-def wear_labels(names):
+def wear_labels(names, files=None):
     """(1176) {a part's own name: it in plain words, as Make for the game's lists have it} for Scene's lists of clothes and hair, which split no
-    words of their own. One not named as the game's are is left out, and shown as it is."""
+    words of their own. files: {name: its Downloads file}, for what Studio made, whose own name says little (2341). One not named as the game's are is left out, and shown as it is."""
     out = {}
     for name in names:
         plain = (name or "").lower().removeprefix("casie_")
@@ -259,6 +259,8 @@ def wear_labels(names):
                          if words else name)
         elif m or re.fullmatch(r"[^\W_]+(_[^\W_]+)+", plain) and "hair" not in plain and not plain.startswith("s2t_"):   # (1280: a creator's own name too, as Make for the game says it)
             out[name] = _clothes_label(plain)
+        elif plain.startswith("s2t_") and (files or {}).get(name):
+            out[name] = made_item_name(files[name]) or _file_label(files[name])
     return out
 
 
@@ -963,14 +965,15 @@ def make_plan(h, sc, body):
     except (recolour.RecolourError, furniture.FurnitureError) as e:
         return {"error": "Couldn't start from that: %s." % e}
     props = [recolour.props_of(items) for _, items, _ in pl["parts"]]
-    parts = recolour.garments_in(src, pl) if kind == "clothes" else {}   # (E16)
+    maps = recolour.uv_maps(src, pl) if kind == "clothes" else {}
+    parts, waists = recolour.garments_in(src, pl, maps), recolour.waists_in(src, pl, maps) if maps else {}   # (E16, P1)
     ages = 0
     for p in props:
         ages |= p.get("age", 0) if isinstance(p.get("age"), int) else 0
     return {"kind": kind, "what": recolour.OUTFITS[props[0]["outfit"]], "sex": "m" if props[0].get("gender") == 2 else "f",
             "ages": [a for a, bit in (("Toddler", 1), ("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if ages & bit],
             "textures": [{"label": lab, "tids": _tids(planner, t), "size": _size_of(src, t), "own": recolour.own_colour(src, t),
-                          **({"areas": parts[n]} if n in parts else {})} for n, (t, lab) in enumerate(zip(pl["textures"], pl["labels"]))],
+                          **({"areas": parts[n]} if n in parts else {}), **({"waist": waists[n]} if n in waists else {})} for n, (t, lab) in enumerate(zip(pl["textures"], pl["labels"]))],
             "parts": len(pl["parts"]), "tested": True, **({"unread": True} if pl["unread"] else {})}
 
 

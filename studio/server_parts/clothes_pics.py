@@ -36,8 +36,8 @@ def clothes_pic(h, sc, qs):
     return {"png": png}
 
 
-def _clothes_pieces(planner, key):
-    """[(points, texture places, triangles, (w, h, RGBA))] of one part, arms down as Sims stand, for thing_picture."""
+def _clothes_pieces(planner, key, arms=False):
+    """[(points, texture places, triangles, (w, h, RGBA))] of one part, arms down as Sims stand, for thing_picture. arms: a top's bare arms too."""
     out, cloth_z = [], []
     with planner.__dict__.setdefault("_work", threading.Lock()):
         v = planner.install.idx.get("outfits", {}).get(key)
@@ -46,7 +46,7 @@ def _clothes_pieces(planner, key):
             if tex:
                 rows = lambda name, kind, n: list(struct.iter_unpack("<%d%s" % (n, kind), base64.b64decode(mesh[name])))
                 out.append((rows("pos", "f", 3), rows("uv", "f", 2), rows("tri", "I" if mesh.get("tri32") else "H", 3), _on_figure(tex) if skin else tex))
-                if v[5] == 4:
+                if v[5] == 4 and not arms:
                     cloth_z += [p[2] for p, at in zip(*out[-1][:2]) if not skin or _alpha_at(tex, at) > 127]
     if cloth_z:   # (a top: the bare arms below it are left out, so the top fills the picture)
         low = min(cloth_z) - 0.01

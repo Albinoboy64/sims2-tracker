@@ -552,7 +552,7 @@ class EyesFromPhoto(unittest.TestCase):
         self.assertIn("M.onMadeKey = opts.start?.key || null;", self.maker)
         self.assertIn("if (M.onMade && M.item?.key === M.onMadeKey)", self.maker)
         self.assertNotIn("if (M.preset && M.onMade)", self.maker)
-        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|facial hair)$/", self.maker)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|eyeshadow|eyeliner|blush|glasses|facial hair)$/", self.maker)
 
     def test_words(self):
         m = re.search(r'id="scPhRecEye" title="([^"]+)">([^<]+)<', self.js)
@@ -588,10 +588,23 @@ class BrowsFromPhoto(unittest.TestCase):
         self.assertIn('id="scPhRecBrow"', js)
         self.assertIn("uuface_brow${sp.brow}_${sp.hair}", js)
         self.assertIn("sp.cmk = {...(sp.cmk || {}), brows: got.family};", js)
-        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|facial hair)$/", self.maker)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|eyeshadow|eyeliner|blush|glasses|facial hair)$/", self.maker)
         m = re.search(r'id="scPhRecBrow" title="([^"]+)">([^<]+)<', js)
         self.assertLessEqual(len(m.group(1).split()), 12)
         self.assertEqual(m.group(2), "Brows in the photo's colour…")
+
+    def test_glasses_the_same_way(self):
+        """(P3, 30 Dec 2026) their frames in the photo's colour, from the very pair they wear, and only a pair Make for the game can colour."""
+        js = self.js
+        m = re.search(r'id="scPhRecGlasses" title="([^"]+)">([^<]+)<', js)
+        self.assertLessEqual(len(m.group(1).split()), 12)
+        self.assertEqual(m.group(2), "Glasses in the photo's colour…")
+        self.assertIn("sp.macc = {...(sp.macc || {}), glasses: got.family};", js)
+        put_on = re.findall(r"Save to keep (?:it|them)\.</p>`;\s*redraw\((\w*)\);", js)   # (2336: what's been made is drawn on them at once)
+        self.assertEqual((len(put_on) >= 5, set(put_on)), (True, {"true"}), put_on)
+        self.assertIn("...(Object.keys(sp.macc || {}).length ? {macc: sp.macc} : {})", js, "kept with them when they're saved")
+        self.assertIn("const photoFrameOn = ph => frameSeen(ph) && !framePlain(ph);", js)
+        self.assertIn("they go in with the game's own colour.", js, "said until its sitting")
 
     def test_lipstick_and_facial_hair_the_same_way(self):
         """(664) from the game's item they wear, in the photo's colour, worn once made."""
@@ -602,6 +615,16 @@ class BrowsFromPhoto(unittest.TestCase):
                 self.assertLessEqual(len(m.group(1).split()), 12)
                 self.assertEqual(m.group(2), words)
         self.assertIn("{...(sp.cmk || {}), lipstick: got.family}", js)
+
+    def test_eyeshadow_eyeliner_and_blush_the_same_way(self):
+        """(P4) a button for each kind they wear, never one they don't."""
+        js = self.js
+        title = re.search(r'id="scPhRec-\$\{k\}" title="([^"]+)">([^<]+)<', js)
+        self.assertLessEqual(len(title.group(1).split()), 12)
+        self.assertEqual(title.group(2), "${MK_KINDS_SAID[k]} in the photo's colour…")
+        self.assertIn('MK_KINDS_SAID = {eyeshadow: "Eyeshadow", eyeliner: "Eyeliner", blush: "Blush"}', js)
+        self.assertIn("MK_MADE.filter(k => photoMkOn(ph, k))", js)
+        self.assertIn("[kind]: got.family}", js)
         self.assertIn("const BEARD_MADE = /^uuface-(goatee|mustache|stubble[123])$/;", js)
 
 
@@ -759,5 +782,5 @@ class CustomSuggestions(unittest.TestCase):
         js = pagefiles.page_text(os.path.join(root, "studio", "web"), "scene.js")   # (8.33: with its parts)
         self.assertIn("const PHOTO_CUSTOM_SUGGEST = true;", js)
         self.assertIn("suggestLipstick(makeupColours(ph.src, ph.L), sex, ph.age, custom)", js)
-        self.assertIn("suggestBeard(makeupColours(ph.src, ph.L), sex, ph.age, custom)", js)
+        self.assertIn('suggestBeard(m, sp.sex, age, cu) : null', js)   # (P2: only where the photo clearly shows some)
         self.assertIn("let cbd = bd - 5, pick = best;", js, "a custom beard must beat the game's best by 5 units")

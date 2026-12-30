@@ -111,7 +111,7 @@
     return Object.keys(l).length > 1 ? {look: l} : {};
   };
   const photoCodesOf = (ph, sp) => { const c = ph.codes || sp.codes, o = {}; for (const k of ["skin", "eye", "hair"]) if (/^#[0-9a-f]{6}$/.test(c?.[k] || "")) o[k] = c[k]; return Object.keys(o).length ? {codes: o} : {}; };
-  const photoCustomOf = sp => ({...(sp.skin ? {skin: sp.skin} : {}), ...(sp.eyeg ? {eyeg: sp.eyeg} : {}), ...(sp.hairg ? {hairg: sp.hairg} : {}), ...(Object.keys(sp.cmk || {}).length ? {cmk: sp.cmk} : {})});
+  const photoCustomOf = sp => ({...(sp.skin ? {skin: sp.skin} : {}), ...(sp.eyeg ? {eyeg: sp.eyeg} : {}), ...(sp.hairg ? {hairg: sp.hairg} : {}), ...(Object.keys(sp.cmk || {}).length ? {cmk: sp.cmk} : {}), ...(Object.keys(sp.macc || {}).length ? {macc: sp.macc} : {})});
   const customTable = (sex, age = "Adult") => {
     const k = `${S.scene?.hood || ""}|${sex}|${age}`;
     if (!CUSTOM.has(k)) CUSTOM.set(k, api(`/api/studio/photo/custom.json?hood=${encodeURIComponent(S.scene?.hood || "")}&sex=${sex}&age=${encodeURIComponent(age)}`)
@@ -596,7 +596,45 @@
       for (let u = 0.2; u <= 0.81; u += 0.1) { const x = a[0] + (b[0] - a[0]) * u, y = Math.min(H - 1, (a[1] + b[1]) / 2 + dy); if (kind(x, y) === 4) add(cloth, x, y); }
     }
     const mean = acc => acc[3] >= 3 ? [0, 1, 2].map(i => Math.round(acc[i] / acc[3])) : null;
-    return {body: q.every(Boolean), top: mean(cloth), low: mean(low) || mean(shin), cover};
+    return {body: q.every(Boolean), top: mean(cloth), low: mean(low) || mean(shin), cover, at: whereWorn(P, pt, kind, W, H), cloth: whatWorn(pt, kind, (x, y) => { const o = 4 * (Math.floor(y) * W + Math.floor(x)); return [img[o], img[o + 1], img[o + 2]]; })};
+  }
+  // (P1) the person from their collar to the floor, for comparing their clothes' shape: {box: [x0, y0, x1, y1], feet: whether the photo shows them all
+  // the way down}, or null without their shoulders and hips. Without their feet it's as tall as those say (measured on the game's plain figure).
+  function whereWorn(P, pt, kind, W, H) {
+    const mid = (...ks) => { const ps = ks.map(pt).filter(Boolean); return ps.length ? ps.reduce((t, p) => t + p[1], 0) / ps.length : null; };
+    const sh = mid(11, 12), hip = mid(23, 24), foot = Math.max(...[27, 28, 29, 30, 31, 32].map(k => pt(k)?.[1] ?? -1));
+    if (sh === null || hip === null || hip - sh < 0.03 * H) return null;
+    const feet = foot > hip + 0.9 * (hip - sh), tall = feet ? (foot - sh) / 0.93 : (hip - sh) / 0.31, y0 = Math.max(0, sh - 0.07 * tall), y1 = feet ? Math.min(H, y0 + 1.02 * tall) : y0 + tall;
+    const xs = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].map(k => P[k]).filter(p => p && (p.visibility ?? 1) > 0.3).map(p => p.x * W);
+    let x0 = Math.min(...xs), x1 = Math.max(...xs);
+    const from = x0 - 0.15 * tall, to = x1 + 0.15 * tall;   // (a skirt or a coat is wider than the limbs in it)
+    for (let y = y0; y < Math.min(H, y1); y += tall / 60) for (let x = from; x <= to; x += tall / 60) if (kind(x, y) === 4) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+    return {box: [Math.max(0, x0 - 0.03 * tall), y0, Math.min(W, x1 + 0.03 * tall), y1], feet};
+  }
+  // (P1) the colours of what they wear, a sample of each part of them that shows, however they stand: {top, low, feet: [[r, g, b], ...]}. The body
+  // and arms, the legs, and round the feet (a shoe is often read as something they carry)
+  function whatWorn(pt, kind, rgb) {
+    const out = {top: [], low: [], feet: []}, put = (z, x, y, more) => { const k = kind(x, y); if (k === 4 || more && k === 5) out[z].push(rgb(x, y)); };
+    const [ls, rs, lh, rh] = [11, 12, 23, 24].map(pt), wide = ls && rs ? Math.hypot(ls[0] - rs[0], ls[1] - rs[1]) : 0;
+    if (wide) for (let v = 0.06; v < 1; v += 0.07) for (let u = 0.06; u < 1; u += 0.08) {
+      const down = lh && rh ? null : v * 0.8 * wide, a = [ls[0] + (rs[0] - ls[0]) * u, ls[1] + (rs[1] - ls[1]) * u];   // (without their hips: just below the shoulders)
+      if (down !== null) put("top", a[0], a[1] + down); else { const b = [lh[0] + (rh[0] - lh[0]) * u, lh[1] + (rh[1] - lh[1]) * u]; put("top", a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v); }
+    }
+    const along = (z, i, j, from, to, thick) => {
+      const a = pt(i), b = pt(j); if (!a || !b) return;
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+      for (let t = from; t <= to; t += 0.04) for (const s of [-1, 0, 1]) put(z, a[0] + (b[0] - a[0]) * t + nx * s * thick * L, a[1] + (b[1] - a[1]) * t + ny * s * thick * L);
+    };
+    for (const [i, j] of [[11, 13], [12, 14], [13, 15], [14, 16]]) along("top", i, j, 0.15, 0.86, 0.08);
+    for (const [i, j] of [[23, 25], [24, 26]]) along("low", i, j, 0, 0.95, 0.12);
+    for (const [i, j] of [[25, 27], [26, 28]]) along("low", i, j, 0.1, 0.8, 0.08);
+    for (const [knee, ankle, heel, toe] of [[25, 27, 29, 31], [26, 28, 30, 32]]) {
+      const k = pt(knee), a = pt(ankle), foot = [heel, toe].map(pt).filter(Boolean);
+      if (!k || !a || !foot.length) continue;
+      const r = 0.12 * Math.hypot(a[0] - k[0], a[1] - k[1]), ends = [a, ...foot];
+      for (const p of ends) for (const dx of [-r, 0, r]) for (const dy of [-r, 0, r]) put("feet", (p[0] + foot[0][0]) / 2 + dx, (p[1] + foot[0][1]) / 2 + dy, true);
+    }
+    return out;
   }
   // (Phase 2, 2.4) top colour, lower colour, each part covered, and colours compared as the eye sees them (Lab) rather
   // than as red, green and blue: from the clothes exam's tuning half, then on its held-back half right first 8 to 20 of
@@ -615,7 +653,8 @@
     return w ? Math.max(0, 1 - 2.5 * d / w) : 0;   // (spread out: most outfits are within a few per cent of each other otherwise)
   }
   // (bodyOnly, D2: null unless the photo shows them from the shoulders to the hips)
-  async function closestOutfits(ph, say, q = "", bodyOnly = false) {   // (q, Phase 4b 2c: "&trial=1", only the outfits being tried on)
+  // shape (P1): by their shape with the colour left out (clothes_match.js), where the picture-matching model is here
+  async function closestOutfits(ph, say, q = "", bodyOnly = false, shape = false) {   // (q, Phase 4b 2c: "&trial=1", only the outfits being tried on)
     const me = await photoLook(ph);
     if (bodyOnly && !(me.body && me.top)) return null;
     if (!me.top && me.cover.every(c => c < 0)) throw new Error("their clothes couldn't be seen clearly in the photo");
@@ -638,6 +677,8 @@
     const mine = {top: null, low: me.low, cover: [-1, -1, me.cover[2], me.cover[3]]};
     const low = lows.filter(x => !/\bapron\b/i.test(x[1])).map(x => [x, lookScore(mine, x[3])]).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
     const all = await read(q, v => say?.(Math.round(withLow ? 30 + 70 * v : 100 * v)));
+    const byShape = shape ? await outfitsByShape(ph, me, all, lows, say) : null;
+    if (byShape) return byShape;
     const worn = (look, part) => part === 4 && low ? {top: look.top, low: low[3].low, cover: [look.cover[0], look.cover[1], low[3].cover[2], low[3].cover[3]]} : look;
     return all.map(([k, nm, f, look, part]) => [k, nm, f, lookScore(me, worn(look, part)), part, part === 4 && low ? {key: low[0], name: low[1]} : null]).sort((a, b) => b[3] - a[3]);
   }

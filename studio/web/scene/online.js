@@ -244,6 +244,7 @@
     if (ph.id) { ph.saved = photoKey(ph); lowSeed(ph.id, ph.spec); }   // (8.38: as opened; 1451: and a bottom that was found is still one)
     ph.keep = ph.savedKeep = edit ? !!edit.photo : store.get("scPhKeep", true);   // (8.41: kept unless the player unticks it, which is remembered)
     PH.open = ph;   // (the bench reads the whole fit from here: the dialog shows one slider group, in steps of 5)
+    ph.byShape = !!store.get("scPhByShape", false);   // (P1)
     ph.goGame = !!PH.goGame; PH.goGame = false;
     // (Part 7) the steps across the top, each a button to its part; the current one marked
     const STEPS = [["photo", "Photo"], ["face", "Face"], ["wear", "Hair and clothes"], ["save", "Save"], ["game", "In the game"]];
@@ -359,7 +360,7 @@
           paint3();
           shown();
         };
-        v = S3View(fresh, [got.face], {size: [w * dpr | 0, h * dpr | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => true, onReady: () => setTimeout(swap)});
+        v = S3View(fresh, [tintedFace(ph, got.face)], {size: [w * dpr | 0, h * dpr | 0], places: [{x: 0, y: 0, turn: 0}], shadows: () => true, onReady: () => setTimeout(swap)});
         if (!v) { clearTimeout(slow); prog.textContent = "Couldn't draw their Sim: this window can't show 3D. Close other 3D windows, then try again."; return shown(); }
         late = setTimeout(swap, 8000);   // (a texture that never comes doesn't keep the Sim away)
       });
@@ -395,12 +396,15 @@
         return `<div id="scPhClothesBox"><div class="sc-mvrow">` + field("Clothes", `<select id="scPhOutfit"><option value="">The game's choice</option>`
             + list.map(([k, nm, file, sc]) => `<option value="${esc(k)}"${k === sp.outfit ? " selected" : ""}>${esc(wearName(nm))}${file ? " (Downloads)" : ""}${sc >= 0 ? `: ${Math.round(sc * 100)}% alike` : ""}</option>`).join("") + `</select>`)
           + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhOutfitFind"${ph.finding ? " disabled" : ""}>${ph.outfits ? "Look again" : "Find the closest to the photo"}</button>`
-             + (PHOTO_ONLINE ? `<button type="button" class="btn small" data-ph-online="clothes" title="Mod The Sims' newest clothes, closest to the photo first">Find online…</button>` : "") + `</div>` : "")
+             + (PHOTO_ONLINE ? `<button type="button" class="btn small" data-ph-online="clothes" title="Mod The Sims' newest clothes, closest to the photo first">Find online…</button>` : "")
+             + (sp.outfit && ph.src && ph.tint?.worn !== tintWorn(ph) ? `<button type="button" class="btn small" id="scPhTintOpen" title="See them in the photo's colours, then make them">In the photo's colours…</button>` : "") + `</div>` : "")
+          + shapeHtml(ph) + tintHtml(ph)   // (P1)
           // (O2) any installed top, bottom or full outfit, from the lists Try on… has
           + `<div class="sc-tools"><button type="button" class="btn small" id="scPhWardOpen" title="Any installed clothes, custom content too">Choose a top, bottom or outfit…</button></div>`
           // (0.72, B6) the game's three body shapes: fit and fat change the bare skin, and fat the clothes too
           + (photoFitAge(ph) !== "Child" ? field("Body", `<select id="scPhBody" title="Their build, as the game's fitness and weight show it">${[["", "Normal"], ["fit", "Fit"], ["fat", "Fat"]].map(([k, t]) => `<option value="${k}"${k === (sp.body || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`) : "")
-          + `</div>` + (sp.outfit && sp.bottom ? `<p class="hint" id="scPhWornWith">Worn with ${esc(wearName(sp.bname || "a bottom"))}, ${LOW_FOUND.get(sp) === sp.bottom ? "the closest to the photo" : "which you chose"}.</p>` : "") + `<p class="hint" id="scPhWornFor"${wornForSay(ph) ? "" : " hidden"}>${esc(wornForSay(ph))}</p></div>`;
+          + `</div>` + (sp.outfit && sp.bottom ? `<p class="hint" id="scPhWornWith">Worn with ${esc(wearName(sp.bname || "a bottom"))}, ${LOW_FOUND.get(sp) === sp.bottom ? "the closest to the photo" : "which you chose"}.</p>` : "")
+            + `<p class="hint" id="scPhWornFor"${wornForSay(ph) ? "" : " hidden"}>${esc(wornForSay(ph))}</p></div>`;
       };
       // (2272) whether Put in the game can't write their hairstyle yet: as the list says, or for one kept from before the drawing of them (2287)
       const styleCant = sp => { const c = (ph.styles || []).flatMap(x => x[4] || []).find(c => c[0] === sp.style); return !!sp.style && !!(c ? c[6] : ph.styleCant?.[sp.style]); };
@@ -421,12 +425,13 @@
       // (0.70c) Glasses and jewellery: a tick box, off unless this Sim has some, then a menu each
       const accHtml = sp => {
         ph.accOn ??= !!Object.keys(sp.acc || {}).length;
-        const at = `${{Child: 1, Teen: 2, Elder: 4}[ph.age] || 3}${sp.sex}`;
+        const at = `${{Child: 1, Teen: 2, Elder: 4}[ph.age] || 3}${sp.sex}`, made = customNow(sp.sex, ph.age || "Adult")?.acc || [];   // (P3)
         return `<label class="sc-check"><input type="checkbox" id="scPhAcc"${ph.accOn ? " checked" : ""}> Glasses and jewellery</label>`
           + (!ph.accOn && ph.glasses ? `<p class="hint">The photo shows ${ph.glasses === "sun" ? "sunglasses" : "glasses"}: tick Glasses and jewellery to add them.</p>` : "")
           + (PHOTO_ONLINE && ph.L && ph.glasses ? `<div class="sc-tools"><button type="button" class="btn small" data-ph-online="glasses" title="Mod The Sims' newest glasses, closest to the photo first">Find glasses online…</button></div>` : "")
           + (ph.accOn ? `<div class="sc-mvrow">` + ACC_MENUS.map(([k, t]) => field(t, `<select id="scPhAcc-${k}"><option value="">None</option>`
-             + Object.entries(ACC[k] || {}).filter(([key, x]) => x.at[at] || sp.acc?.[k] === key).map(([key, x]) => `<option value="${esc(key)}"${sp.acc?.[k] === key ? " selected" : ""}>${esc(x.name)}</option>`).join("") + `</select>`)).join("") + `</div>` : "");
+             + Object.entries(ACC[k] || {}).filter(([key, x]) => x.at[at] || sp.acc?.[k] === key).map(([key, x]) => `<option value="${esc(key)}"${sp.acc?.[k] === key && !made.some(x => x.id === sp.macc?.[k]) ? " selected" : ""}>${esc(x.name)}</option>`).join("")
+             + made.filter(x => x.menu === k).map(x => `<option value="c:${x.id}:${esc(x.look)}"${sp.macc?.[k] === x.id ? " selected" : ""}>${esc(x.name)} (custom)</option>`).join("") + `</select>`)).join("") + `</div>` : "");
       };
       const settings = () => {
         const sp = ph.spec, opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
@@ -447,7 +452,8 @@
           + `${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eyeg ? "" : sp.eye)}${copt(cu?.eye, sp.eyeg)}${sp.eyeg && !cu?.eye?.some(x => x.id === sp.eyeg) ? `<option value="c:${sp.eyeg}" selected>Custom eyes</option>` : ""}</select>`)}`
           + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hairg ? "" : sp.hair)}${copt(cu?.hair, sp.hairg)}${sp.hairg && !cu?.hair?.some(x => x.id === sp.hairg) ? `<option value="c:${sp.hairg}" selected>Custom colour</option>` : ""}</select>`)}`
           + `${field("Brows", `<select id="scPhBrow">${opt(BROWS, cmk.brows ? "" : sp.brow)}${copt(cu?.makeup?.brows, cmk.brows)}</select>`)}`
-          + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${opt(BEARDS, beardC ? null : sp.beard || "")}${copt([...(cu?.makeup?.beard || []), ...(cu?.makeup?.stubble || [])], beardC)}</select>`) : "") + `</div>`
+          + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${beardOpt(ph, sp)}${opt(BEARDS, beardC || sp.fhair ? null : sp.beard || "")}${copt([...(cu?.makeup?.beard || []), ...(cu?.makeup?.stubble || [])], beardC)}</select>`) : "") + `</div>`
+          + beardHtml(ph, sp)
           + (ph.codes && ph.L ? `<p class="hint" title="Colours read from the photo, before the game's nearest were picked">From the photo: `
              + [["skin", "Skin"], ["eye", "eyes"], ["hair", "hair"]].filter(([k]) => ph.codes[k]).map(([k, t]) => `${t} <span style="display:inline-block;width:0.9em;height:0.9em;border-radius:2px;border:1px solid rgba(0,0,0,0.25);vertical-align:-0.1em;background:${ph.codes[k]}"></span>`).join(", ")
              + (ph.codes.ref ? " (hair and eyes evened by the white or grey you clicked)" : ph.codes.evened ? " (light evened by the whites of the eyes)" : "")
@@ -1077,13 +1083,19 @@
           if (n !== ph.run) return;
           const lip = suggestLipstick(makeupColours(ph.src, ph.L), sex, ph.age, custom);   // (0.70: lipstick, when the photo clearly shows some)
           if (lip?.cmk) ph.spec.cmk = {...(ph.spec.cmk || {}), lipstick: lip.cmk}; else if (lip) ph.spec.makeup = {lipstick: lip};   // (Phase 4b: or a custom one)
-          const beard = suggestBeard(makeupColours(ph.src, ph.L), sex, ph.age, custom);   // (0.70: facial hair, when the jaw clearly shows some)
-          if (beard?.cmk) ph.spec.cmk = {...(ph.spec.cmk || {}), [beard.kind]: beard.cmk}; else if (beard) ph.spec.beard = beard;
+          await beardOf(ph);   // (P2: facial hair in the photo's own outline, when the photo clearly shows some)
+          if (n !== ph.run) return;
+          if (beardAges(ph)) wearBeard(ph);
           if (!ACC) await accTable();
           const gl = await glassesFrom(ph.src, ph.L).catch(er => { console.warn("glasses:", er); return null; });   // (0.70c: offered once ticked)
           if (n !== ph.run) return;
-          ph.glasses = gl;
-          if (ph.accOn && ph.glasses) ph.spec.acc = {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]};
+          ph.glasses = gl; ph.glassesLike = null;
+          if (gl) {   // (P3: which of the game's they're nearest)
+            const like = await glassesLike(ph.src, ph.L, gl).catch(er => { console.warn("the glasses' look:", er); return null; });
+            if (n !== ph.run) return;
+            ph.glassesLike = like;
+          }
+          if (ph.accOn && ph.glasses) ph.spec.acc = {glasses: glassesFor(ph)};
           if (PH.marksOn ?? PHOTO_MARKS) {   // (Phase 2, 2.5: skin marks, each listed with a tick box)
             const mk = await photoMarks(ph).catch(er => { console.warn("skin marks:", er); return []; });
             if (n !== ph.run) return;
@@ -1267,12 +1279,12 @@
       // (8.37, item 24) the player's own choices in the window, by the setting they changed, kept when the face is made
       // again (a side photo added, Age or Sex changed). Colours are kept always; a hairstyle, clothes, brows, make-up and
       // moved sliders only for the same age and sex, as the game has them per age and sex. True when some were let go.
-      const CHOICE = [[/^scPhTone$/, "tone"], [/^scPhEye$/, "eye"], [/^scPhHair$/, "hair"], [/^scPhBrow$/, "brow"], [/^scPhBeard$/, "beard"],
+      const CHOICE = [[/^scPhTone$/, "tone"], [/^scPhEye$/, "eye"], [/^scPhHair$/, "hair"], [/^scPhBrow$/, "brow"], [/^scPh(Beard$|Fh)/, "beard"],
         [/^scPhAcc/, "acc"], [/^scPhMk-/, "makeup"], [/^scPhMark-/, "marks"], [/^scPhAge(On|L)$/, "agel"], [/^scPhBody$/, "body"],
         [/^scPhOutfit$/, "outfit"], [/^scPhStyle$/, "style"]];
       const choiceOf = id => CHOICE.find(([re]) => re.test(id))?.[1] || "";
       const SAME_LOOK = new Set(["brow", "beard", "makeup", "outfit", "style"]);
-      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard"], acc: ["acc"],
+      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard", "fhair"], acc: ["acc", "macc"],
                     makeup: ["makeup"], marks: ["marks"], agel: ["agel"], body: ["body"], outfit: ["outfit", "oname", "bottom", "bname"], style: ["style", "sname"]};
       const CMK = {brow: ["brows"], beard: ["beard", "stubble"]};
       function keepLook(g, prev, sp) {
@@ -1371,7 +1383,7 @@
           } catch (er) { if (er === over || !still()) return; console.warn("hairstyles:", er); said.no.push("hairstyle"); }
           try {
             bar(null, "Looking for their clothes");
-            const os = await closestOutfits(hairPh(), pct => bar(pct, "Looking for their clothes (slower the first time)"), "", true);
+            const os = await closestOutfits(hairPh(), pct => bar(pct, "Looking for their clothes (slower the first time)"), "", true, !!ph.byShape);
             if (!still()) return;
             if (!os) said.unseen = true;
             else {
@@ -1409,6 +1421,8 @@
           }});
         wardHost.scrollIntoView({block: "nearest", behavior: smooth()});
       }
+      ph.redraw3 = () => box.isConnected ? show() : null;
+      tintWire(ph, set, () => { if (box.isConnected) redoBox("scPhClothesBox"); }, text => { prog.textContent = text; mainBtn(); steps(); });   // (P1)
       box.querySelector("#scPhSex")?.addEventListener("change", e => { ph.sexTouched = true; e.target.title = ""; run(); });
       if (!MAKEUP) makeupTable().then(() => { if (MAKEUP && ph.spec && box.isConnected) settings(); });
       if (!ACC) accTable().then(() => { if (ACC && ph.spec && box.isConnected) settings(); });   // (0.70c: the glasses and jewellery menus)   // (0.70: the make-up menus, once their list is in)
@@ -1519,10 +1533,14 @@
           show();
         }
         if (t.id === "scPhBrow") { if (cid) setCmk("brows", cid); else { setCmk("brows", ""); sp.brow = t.value; } show(); }
+        if (beardChange(ph, t)) { settings(); show(); }
         if (t.id === "scPhBeard") {
-          if (cid) setCmk(cuNow?.makeup?.stubble?.some(x => x.id === cid) ? "stubble" : "beard", cid, ["beard", "stubble"]);
+          if (sp.fhair) ph.fhKept = [sp.fhair, sp.beard];   // (chosen again in this window, it's as they had it)
+          delete sp.fhair;
+          if (t.value === "photo") { setCmk("beard", "", ["stubble"]); wearBeard(ph, sp, true); }
+          else if (cid) setCmk(cuNow?.makeup?.stubble?.some(x => x.id === cid) ? "stubble" : "beard", cid, ["beard", "stubble"]);
           else { setCmk("beard", "", ["stubble"]); sp.beard = t.value; }
-          show();
+          settings(); show();
         }
         if (t.id === "scPhSims") {   // (0.71: the face made again from what's distinct about them, at the Sims-style strength or not)
           const was = ph.sims;
@@ -1536,8 +1554,8 @@
           } catch (err) { ph.sims = was; t.checked = was; prog.textContent = couldnt("change the face", errWhy(err) || "Studio's tables didn't load"); }
           settings(); show();
         }
-        if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = ph.glasses ? {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]} : {}; else delete sp.acc; settings(); show(); }
-        if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}; if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; show(); }
+        if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = ph.glasses ? {glasses: glassesFor(ph)} : {}; else { delete sp.acc; delete sp.macc; } settings(); show(); }
+        if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}, c = {...(sp.macc || {})}, [own, fam, look] = t.value.startsWith("c:") ? t.value.split(":") : []; delete c[k]; if (own) { m[k] = look; c[k] = fam; } else if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; if (Object.keys(c).length) sp.macc = c; else delete sp.macc; show(); }
         if (t.id.startsWith("scPhMk-")) { const k = t.id.slice(7), m = {...(sp.makeup || {})}; delete m[k]; if (t.value && !cid) m[k] = t.value; sp.makeup = m; setCmk(k, cid); show(); }
         if (t.id.startsWith("scPhMark-")) { const m = sp.marks?.[+t.id.slice(9)]; if (m) { if (t.checked) delete m.off; else m.off = true; show(); } }
         if (t.id === "scPhUeOn" || t.id === "scPhUeL") {   // (16 Dec 2026: the shadow under the eyes)
@@ -1551,6 +1569,7 @@
         if (t.id === "scPhHandCol") { if (/^#[0-9a-f]{6}$/.test(t.value)) { ph.handCol = t.value; ph.handColSet = true; settings(); } return; }
         if (t.id === "scPhAgeOn") { if (t.checked) sp.agel = +(set.querySelector("#scPhAgeL")?.value || 1); else delete sp.agel; show(); settings(); }   // (Phase 4b, item 12)
         if (t.id === "scPhAgeL") { sp.agel = +t.value; show(); }
+        if (t.id === "scPhByShape") { ph.byShape = t.checked; store.set("scPhByShape", ph.byShape); redoBox("scPhClothesBox"); }   // (P1)
         if (t.id === "scPhBody") { if (t.value === "fit" || t.value === "fat") sp.body = t.value; else delete sp.body; setView("body"); show(); }   // (8.38: clothes and build are drawn at once, full length)
         if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); const had = sp.bottom; wearFound(sp, t.value, t.value ? (x ? x[1] : sp.oname || "") : "", x?.[4], x?.[5]); if (sp.bottom && sp.bottom !== had) settings(); if (!sp.bottom) set.querySelector("#scPhWornWith")?.remove(); setView("body"); show(); }
         if (t.id === "scPhStyle") {
@@ -1675,11 +1694,12 @@
           const src = ph.src, L = ph.L, still = () => ph.src === src && ph.L === L && box.isConnected;
           try {
             waitText(prog, "Finding their clothes in the photo…");
-            const got = await closestOutfits(hairPh(), pct => { if (still()) waitText(prog, `Comparing the outfits${ph.outfits ? "" : " (slower the first time)"}: ${pct}%`); });
+            const seen = hairPh(), got = await closestOutfits(seen, pct => { if (still()) waitText(prog, `Comparing the outfits${ph.outfits ? "" : " (slower the first time)"}: ${pct}%`); }, "", false, !!ph.byShape);
             if (!still()) return;
+            const instead = ph.byShape && seen.shapeSaid || "";
             ph.outfits = got.slice(0, 5);
             if (ph.outfits.length) { const [k, nm, , , part, low] = ph.outfits[0]; wearFound(ph.spec, k, nm, part, low); setView("body"); show(); }
-            prog.textContent = ph.outfits.length ? `The closest is on them${ph.spec.bottom ? LOW_FOUND.get(ph.spec) === ph.spec.bottom ? ", top and bottom" : ", with the bottom you chose" : ""}; the others are under Clothes.` : "Couldn't find an outfit to compare: none of them could be read.";
+            prog.textContent = ph.outfits.length ? instead + `The closest is on them${ph.spec.bottom ? LOW_FOUND.get(ph.spec) === ph.spec.bottom ? ", top and bottom" : ", with the bottom you chose" : ""}; the others are under Clothes.` : "Couldn't find an outfit to compare: none of them could be read.";
           } catch (er) { if (still()) prog.textContent = couldnt("find the closest outfits", errWhy(er) || "the photo model didn't start", "Close this window and open it again."); console.warn("outfits:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
@@ -1700,6 +1720,7 @@
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
         }
+        if (e.target.closest("#scPhShapeModel")) return shapeModelGet(() => box.isConnected, () => redoBox("scPhClothesBox"));
         if (e.target.closest("#scPhHairModel")) return hairModelGet(() => box.isConnected, () => redoBox("scPhHairBox"));
         if (e.target.closest("#scPhStyleFind") && ph.L && !ph.finding) {   // (0.48)
           stopLooking(); ph.finding = true; settings();

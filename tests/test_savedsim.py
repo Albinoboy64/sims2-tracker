@@ -815,7 +815,7 @@ class WornTests(unittest.TestCase):
         return {m: next(k for k, v in looks.items() if v["at"].get("3f")) for m, looks in cls.table["looks"].items()}
 
     @classmethod
-    def make(cls, acc, stage=3, sex="f", bit=8, fit=None, plain=False):
+    def make(cls, acc, stage=3, sex="f", bit=8, fit=None, plain=False, made=None):
         from studio import worn
         base = next(p for p in ss.premades(LEGACY) if (p["age"], p["gender"], p["tone"]) == (bit, 1 if sex == "f" else 2, 2))
         pkg = dbpf.Package(base["path"])
@@ -827,7 +827,7 @@ class WornTests(unittest.TestCase):
         wanted, left = worn.chosen(acc, cls.table, stage, 1 if sex == "f" else 0, ("glasses", "earrings", "nose"))
         assert not left, left
         return ss.make(planner, LEGACY, spec(sex=sex), studio_server._photo_names, ("Child", "Teen", "Adult", "Elder")[stage - 1],
-                       **({} if plain else {"acc": (wanted, fit or (lambda name, pts, rest, now: [(x, y + 0.001, z) for x, y, z in pts]))}))
+                       **({} if plain else {"acc": (wanted, fit or (lambda name, pts, rest, now: [(x, y + 0.001, z) for x, y, z in pts])) + ((made,) if made else ())}))
 
     def test_a_plain_sim_needs_none_of_the_games_files_read_for_glasses(self):
         """1059: only a Sim who wears some can be refused because the files they come from can't be read."""
@@ -881,6 +881,37 @@ class WornTests(unittest.TestCase):
         without._game.discard(cc._k4(*self.one["worn"][0]["key"]))
         without.add_worn(self.one["worn"])
         self.assertTrue(cc.check_saved_sim(self.one["raw"], without).problems, "an item that isn't in the game")
+
+    def test_glasses_in_a_made_colour(self):
+        """(P3, 30 Dec 2026) in a colour made in Make for the game: their own material and family, and only while that material is in a file
+        the tracker made. Off till its Legacy sitting: until then they go in with the game's own colour."""
+        from studio import worn
+        self.assertIs(studio_server.MADE_ACC_IN_GAME, False)
+        mat, fam = "##0x1c050000!s2t_red_glasses_m0", "f0214530-46fe-5d3b-a81e-23991fbf68d7"
+        own = {"family": fam, "items": ["afaccessoryeyeglassesnoframe_black"], "mats": {"frame": mat}}
+        got = self.make({"glasses": self.ALL["glasses"]}, made={"glasses": own})
+        self.assertEqual([x["made"] for x in got["worn"]], [[mat]])
+        self.assertIn(fam.encode(), got["raw"])
+        key = cc.name_key(mat, cc.T["TXMT"])
+
+        def world(where):
+            out = self.world_of(got)
+            out._game = {k for k in out._game if k != cc._k4(cc.T["TXMT"], *key)}
+            out._game_ti.discard(cc._k2(cc.T["TXMT"], key[1]))
+            if where:
+                out.add_download((cc.T["TXMT"], *key), where)
+            return out
+        file = os.path.join("Sims 2 Tracker made", "Sims 2 Tracker Red glasses.package")
+        rep = self.report(got, world=world(file))
+        self.assertEqual(rep.problems, [])
+        self.assertIn(file, [x[3] for x in rep.needs_downloads], "their Undo and the made list know of it")
+        for where in (None, os.path.join("Someone's CC", "red.package")):
+            self.assertIn("isn't in a file the tracker made", self.report(got, world=world(where)).problems[0])
+        self.assertTrue(self.report(got, notes=self.one["worn"], world=world(file)).problems, "not without the note that they're made")
+        notes = worn.notes_for(LEGACY, self.table, got["raw"], [own])   # (Put it back, with the world read afresh)
+        self.assertEqual(self.report(got, notes=notes, world=world(file)).problems, [])
+        self.assertTrue(self.report(got, notes=worn.notes_for(LEGACY, self.table, got["raw"]), world=world(file)).problems)
+        self.assertEqual([x["made"] for x in self.make({"glasses": self.ALL["glasses"]}, made={"glasses": {**own, "items": ["another"]}})["worn"]], [[]], "another frame's colour isn't used")
 
     def test_changed_pieces_refused(self):
         from studio import worn

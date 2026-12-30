@@ -310,7 +310,7 @@
     const presetOn = M.preset?.key === item.key && M.preset.colour || M.from === "photo" && M.taken || item.colour;   // (8.37, item 48: else each picture opens on its own colour)
     M.recipes = got.textures.map((t, k) => Object.assign(fresh(presetOn ? start : t.own || start), M.kind === "furniture" ? {start: t.default} : {},
       /hat|muff/i.test(t.label) && (k > 0 || got.textures.some(x => /^hair/i.test(x.label))) ? {keep: true} : {})); M.at = Math.max(0, M.recipes.findIndex(r => !r.keep));   // (1116: the hair first)
-    M.name = ownName(item.label).replace(/'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|facial hair)$/, "");
+    M.name = ownName(item.label).replace(/'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|eyeshadow|eyeliner|blush|glasses|facial hair)$/, "");
     if (M.kind === "furniture") {   // (the game's marks and quotes don't go in a name; "? = (C^11)?" has none left)
       M.name = M.name.replace(/["“”]/g, "").trim();
       if ((M.name.match(/\p{L}/gu) || []).length < 3) M.name = item.plain || M.name;
@@ -449,6 +449,7 @@
     $m("#mkHint").textContent = M.paintOn ? "Paint on the picture as the game lays it on. Your strokes go on top of the colours." : `${VIEW_HINT}. Changes show here as you make them.`;
     $m("#mkCv").hidden = M.paintOn; $m("#mkFlat").hidden = !M.paintOn;
     if (M.kind === "pets" && !M.paintOn) { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "The body's fur, laid flat. The face, ears and tail are painted the same way."; }
+    if (M.kind === "accessories" && !M.paintOn) { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "Its picture, laid flat: Studio doesn't put it on a Sim here."; }
     if (M.kind === "skins") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "The face and the body, as the game lays them out. Changes show here as you make them."; }
     if (M.kind === "walls" && !M.paintOn) { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = outdoor() ? `${M.plan.what === "fence" ? "One of the fence's own pictures, laid flat." : "Its picture, three by three."} Changes show here as you make them.` : M.plan.what === "floor" ? "Three tiles by three, as Build mode lays them. Changes show here as you make them." : "Three wall sections side by side, as Build mode lays them. Changes show here as you make them."; }
     if (M.kind === "hairstyles") { $m("#mkViews").hidden = $m("#mkAges").hidden = $m("#mkCv").hidden = true; $m("#mkHint").textContent = "Face on and from the side: the photo's hair (cream), the game's style (blue) and the new one (dark)."; }
@@ -1753,5 +1754,5 @@
   // (audit of 8.47, item 5) for leaving.js: what closing now would lose, and whether a draft is still to be kept
   const unsaved = () => !M.open ? [] : M.putting ? ["What's being put in the game right now"] : M.dirty && !draftable() ? ["What you're making in Make for the game"] : [];
   const waiting = () => M.open && draftable() && draftSig() !== M.draftSig;
-  window.StudioMaker = {open, close, unsaved, waiting, keepDraft, draftOut, get state() { return M; }, makeView, recipeOut, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine, cards, itemCard};
+  window.StudioMaker = {open, close, askPut, unsaved, waiting, keepDraft, draftOut, get state() { return M; }, makeView, recipeOut, tablePhoto: async f => { await photoOpen(f); draw(); }, decorPhoto: async f => { await decorPhoto(f); draw(); }, KINDS, layerOf, drawPattern, remap, colourAt, fresh, putWaiting, checksTab, replacedLine, cards, itemCard};
 })();

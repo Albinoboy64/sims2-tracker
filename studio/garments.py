@@ -16,12 +16,44 @@ LEAST = 0.035       # an area smaller than this share of what shows joins the ne
 AWAY = 90.0         # what being outside an area's heights costs, in colour distance for the outfit's whole height
 SAMPLE = 6000
 WAIST = (0.30, 0.45)   # what's above the first is a whole outfit's top, below the second its bottom
+MEET, CHANGE, BELT = (0.12, 0.22, 0.47, 0.62), 6.0, 0.32   # (waist_of: the heights read, and those it can be between)
 APART = 12.0        # (1575) a colour whose top and bottom are this far apart is two garments (a dark top, dark jeans: 17; a dress's: 0 to 6)
 BOTH = 0.12         # and this much of the picture, or more, is each
+BOOTS, BOOT, EDGE = (0.44, 0.95), 4.5, 0.08   # (2339) a bottom's shoes: where they can start, how different in colour, and how near the join that's seen
+SHEER, PALE = 150, 32.0   # (2335) as see-through as this or more, and no stronger a colour, is tights or a shadow painted on the skin
 
 
 def _far(p, q):
     return math.sqrt((0.5 * (p[0] - q[0])) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2)
+
+
+def on_skin(width, height, rgba, lab):
+    """(2335) A byte for each pixel, 1 where the picture is tights or a shadow on the skin (a wide see-through part; a garment's soft edge is
+    narrow), which stay as the game has them, or None without any. (Looked at on 27 of the game's outfits: none had see-through cloth there, but
+    one pair of red nylons, which their colour tells apart.)"""
+    alpha = bytes(rgba[3::4])
+    band = alpha.translate(bytes(1 if 0 < a <= SHEER else 0 for a in range(256)))
+    show = len(alpha) - alpha.count(0)
+    if band.count(1) < 0.03 * show or sum(alpha.count(a) for a in range(200, 256)) < 0.2 * show:   # (nearly all see-through: that's the garment)
+        return None
+    reach, b = 2 + width // 256, int.from_bytes(band, "little")
+    core = b & b << 8 * reach & b >> 8 * reach & b << 8 * reach * width & b >> 8 * reach * width
+    for step in (8, 8 * width):
+        grown = core
+        for n in range(1, reach + 1):
+            grown |= core << step * n | core >> step * n
+        core = grown & b
+    out = bytearray(core.to_bytes(len(band) + 1, "little")[:len(band)])
+    memo, k = {}, out.find(1)
+    while k >= 0:
+        c = bytes(rgba[4 * k:4 * k + 3])
+        if c not in memo:
+            _, p, q = lab(c)
+            memo[c] = p * p + q * q < PALE * PALE
+        if not memo[c]:
+            out[k] = 0
+        k = out.find(1, k + 1)
+    return bytes(out) if any(out) else None
 
 
 def _height(hs, side, x, y, w, h):
@@ -31,11 +63,11 @@ def _height(hs, side, x, y, w, h):
 def _points(width, height, rgba, hs, side, lab):
     """[(L*a*b*, height)] of a steady sample of the pixels that show."""
     step = max(1, int(math.sqrt(width * height / SAMPLE)))
-    out, memo = [], {}
+    out, memo, skin = [], {}, on_skin(width, height, rgba, lab)
     for y in range(step // 2, height, step):
         for x in range(step // 2, width, step):
             k = 4 * (y * width + x)
-            if rgba[k + 3] >= 128:
+            if rgba[k + 3] >= 128 and not (skin and skin[k // 4]):
                 c = rgba[k:k + 3]
                 if c not in memo:
                     memo[c] = lab(c)
@@ -95,6 +127,8 @@ def areas_of(width, height, rgba, hs, lab, piece=8):
             break
         parts.remove(small)
         min(parts, key=lambda o: far(small, o)).extend(small)
+    if len(parts) == 1 and piece == 16:
+        parts = _at_boots(parts[0], 2 * LEAST * len(ps))
     if len(parts) < 2:
         return []
     return [{"lab": [round(v, 1) for v in _mean(g)], "from": round(_span(g)[0], 3), "to": round(_span(g)[1], 3), "share": round(len(g) / len(ps), 3), "worn": _middle(g),
@@ -114,10 +148,45 @@ def _at_waist(g, least):
     return [[p for p, t in zip(g, first) if t], [p for p, t in zip(g, first) if not t]]
 
 
+def _at_boots(g, least):
+    """(2339) A bottom all of one colour as the one or two garments it is: black trousers and dark brown boots are near enough to be taken for one."""
+    g = sorted(g, key=lambda p: p[1])
+    total, up, best, i = [sum(p[0][j] for p in g) for j in range(3)], [0.0] * 3, (0.0, None), 0
+    for step in range(int(BOOTS[0] * 64), int(BOOTS[1] * 64) + 1):
+        while i < len(g) and g[i][1] < step / 64:
+            up = [u + v for u, v in zip(up, g[i][0])]
+            i += 1
+        if min(i, len(g) - i) < max(least, 20):
+            continue
+        d = _far([u / i for u in up], [(t - u) / (len(g) - i) for t, u in zip(total, up)])
+        if d >= BOOT and i * (len(g) - i) * d * d > best[0]:
+            near = [[p for p in part if abs(p[1] - step / 64) < EDGE] for part in (g[:i], g[i:])]
+            if all(near) and _far(_mean(near[0]), _mean(near[1])) > 0.6 * d:   # (a join, not a leg getting darker as it goes down)
+                best = (i * (len(g) - i) * d * d, i)
+    return [g[:best[1]], g[best[1]:]] if best[1] else [g]
+
+
 def _span(g):
     """The heights nearly all of an area lies between."""
     hs = sorted(p[1] for p in g)
     return hs[int(0.02 * len(hs))], hs[min(len(hs) - 1, int(0.98 * len(hs)))]
+
+
+def waist_of(width, height, rgba, hs, lab):
+    """(P1) How far down a full outfit its top meets its bottom, 0 to 1, for giving each a colour of its own: where the body and the hips are
+    furthest apart in colour, each taken as a whole (a belt or a pocket isn't the waist), or a belt's height when they're all one."""
+    ps = sorted((p for p in _points(width, height, rgba, hs, int(math.sqrt(len(hs))), lab) if MEET[0] < p[1] < MEET[3]), key=lambda p: p[1])
+    total, up, best, i = [sum(p[0][j] for p in ps) for j in range(3)], [0.0] * 3, (0.0, BELT), 0
+    for step in range(int(MEET[1] * 64), int(MEET[2] * 64) + 1):
+        while i < len(ps) and ps[i][1] < step / 64:
+            up = [u + v for u, v in zip(up, ps[i][0])]
+            i += 1
+        if min(i, len(ps) - i) < 30:
+            continue
+        d = _far([u / i for u in up], [(t - u) / (len(ps) - i) for t, u in zip(total, up)])
+        if d >= CHANGE and i * (len(ps) - i) * d * d > best[0]:
+            best = (i * (len(ps) - i) * d * d, round(step / 64, 3))
+    return best[1]
 
 
 def _middle(g):

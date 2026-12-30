@@ -179,11 +179,11 @@ def acc_on_face(planner):
     return fit
 
 
-def acc_extras(planner, acc, sex, stage):
+def acc_extras(planner, acc, sex, stage, made=None):
     """face3d's P["extras"] for a photo Sim's glasses and jewellery ({menu: look}): a function (href, V, age) giving
     each item as a hair piece, fitted to the face V (the plain head href's corners moved), drawn with its own
     textures, or a plain colour where the game's material has none (lenses and most jewellery, see-through where
-    it is). Items the game hasn't got for that life stage are left out."""
+    it is). Items the game hasn't got for that life stage are left out. made: made_worn's, whose frames are drawn in their own colour (P3)."""
     import face3d
     table = photo_accessories()
 
@@ -194,6 +194,8 @@ def acc_extras(planner, acc, sex, stage):
             look = table["looks"][menu].get(acc.get(menu) or "")
             for name in (look or {}).get("at", {}).get(at, []):
                 item = table["items"].get(name)
+                if item and name in (made or {}).get(menu, {}).get("items", ()):
+                    item = {**item, "mats": {g: [made[menu]["tex"].get(g.lower(), m[0])] + list(m[1:]) for g, m in item["mats"].items()}}
                 try:
                     out += _acc_pieces(planner, item, href, V)
                 except Exception as e:  # noqa: BLE001 - one odd item is left out, the face still shows
@@ -281,8 +283,8 @@ def _face_prior():
 
 
 PHOTO_KEYS = ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo",
-              "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body",
-              "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "xs", "bottom", "bname")   # (hshape and xs: from measuring before 8.89, passed over)
+              "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "macc", "sims", "body",
+              "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "fhair", "xs", "bottom", "bname")   # (hshape and xs: from measuring before 8.89, passed over)
 
 
 def _photo_spec(v):
@@ -305,9 +307,11 @@ def _photo_spec(v):
             **({"age": v["age"]} if v.get("age") in PHOTO_AGES and v["age"] != "Adult" else {}),   # (0.67, B11: the photo's age, which the scene shows them at first)
             **({"makeup": _photo_makeup(v["makeup"])} if v.get("makeup") else {}),   # (0.70, B7: the game's make-up, by kind)
             **({"acc": _photo_acc(v["acc"])} if v.get("acc") else {}),   # (0.70c, B8: the game's glasses and jewellery, by menu)
+            **({"macc": m} if v.get("macc") and (m := _photo_macc(v["macc"], v.get("acc"))) else {}),   # (P3: in a colour made in Make for the game)
             **({"sims": True} if v.get("sims") is True else {}),   # (0.71, B4: made with the Sims-style face ticked)
             **({"body": v["body"]} if v.get("body") in PHOTO_BODIES else {}),   # (0.72, B6: fit or fat, as the game's Body Flags)
             **({"agel": v["agel"]} if v.get("agel") in PHOTO_AGE_LINES else {}),   # (Phase 4b, item 12: the game's age lines, light to strong)
+            **({"fhair": f} if v.get("fhair") and v["sex"] == "m" and (f := _photo_fhair(v["fhair"])) else {}),   # (P2: facial hair in the photo's own outline)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {}),   # (0.64: couldn't be moved; not tried again)
             **_photo_custom(v),   # (phase 2: custom skins, colours and make-up, by GUID; format 2)
@@ -565,6 +569,8 @@ def _photo_names(spec, age, planner=None, worn=None):
             elif kind in kinds:
                 mk = [x for x in mk if not (table.get(kind) and x[1] in table[kind])] + [(got[2] or {"blush": 20, "eyeshadow": 30, "eyeliner": 40, "lipstick": 90}[kind], got[0])]
         mk.sort(key=lambda x: x[0])
+    if planner is not None and (own := fhair_name(planner, spec, age)):   # (P2: in the photo's own outline)
+        beard = [own]
     if spec.get("agel") in PHOTO_AGE_LINES and age in (3, 4):   # (Phase 4b, item 12; held lighter, as they go in the game)
         mk = sorted(mk + [(60, age_lines_name(planner, spec["agel"]))], key=lambda x: x[0])
     under, over = [t for l, t in mk if l < 60], [t for l, t in mk if l >= 60]
@@ -700,11 +706,25 @@ def details_label(spec):
     return re.sub(r" {2,}", " ", re.sub(r"[^A-Za-z0-9 _-]+", " ", "Face details %s" % (spec.get("name") or ""))).strip()[:40].strip()
 
 
+def _keep_face_item(made, install, title, res, said, uses):
+    """(family, the file's name if it was saved just now, else None): a photo Sim's own make-up item saved, or the very same one found."""
+    from studio import dbpf_write
+    raw = dbpf_write.package_bytes(res["resources"])
+    digest = hashlib.sha256(raw).hexdigest()
+    live = [r for r in made.manifest()["made"] if not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))]
+    if any(r.get("sha256") == digest for r in live):
+        return res["family"], None
+    stem, n = "Sims 2 Tracker %s" % title, 2
+    while os.path.lexists(os.path.join(made.folder, stem + ".package")):
+        stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1
+    return res["family"], made.save(stem, raw, _saved_sim_world(install, made.downloads), said, kind="makeup", full_colour=False, uses=uses)["file"]
+
+
 def _details_into_game(planner, install, made, spec):
     """Put in the game's own step for face details: made (or the same file found already made). (family, the file
     name if it was made just now, else None), or (None, None) when there are none. Raises makeup.MakeupError or
     dbpf_write.Refused."""
-    from studio import dbpf_write, makeup
+    from studio import makeup
     if not _has_details(spec):   # (8.06: nothing to make, so the game's make-up isn't read for it)
         return None, None
     src = _makeup_source(planner, install)
@@ -712,18 +732,8 @@ def _details_into_game(planner, install, made, spec):
     if det is None:
         return None, None
     title = details_label(spec)
-    res = makeup.make(src, det[0], None, title, small=True, pixels=det[1])
-    raw = dbpf_write.package_bytes(res["resources"])
-    digest = hashlib.sha256(raw).hexdigest()
-    live = [r for r in made.manifest()["made"] if not r.get("undone") and os.path.isfile(os.path.join(made.folder, r["file"]))]
-    new = None
-    if not any(r.get("sha256") == digest for r in live):
-        stem, n = "Sims 2 Tracker %s" % title, 2
-        while os.path.lexists(os.path.join(made.folder, stem + ".package")):
-            stem, n = "Sims 2 Tracker %s %d" % (title, n), n + 1
-        new = made.save(stem, raw, _saved_sim_world(install, made.downloads), "the face details “%s”" % title, kind="makeup", full_colour=False,
-                        uses=("AGE_LINES_IN_GAME",) if spec.get("agel") in PHOTO_AGE_LINES else ())["file"]
-    return res["family"], new
+    return _keep_face_item(made, install, title, makeup.make(src, det[0], None, title, small=True, pixels=det[1]), "the face details “%s”" % title,
+                           ("AGE_LINES_IN_GAME",) if spec.get("agel") in PHOTO_AGE_LINES else ())
 
 
 PHOTO_BODIES = {"fit": 0x10, "fat": 0x1}   # (0.72, B6) the Body Flags bits a photo Sim's body shape stands for (face3d.body_shape)
@@ -783,7 +793,8 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             planner.job = {"pct": 60, "text": "Making the face"}
             P = photo_parent(spec, age, planner)   # (0.64: drawn by the game's own formula, GameFaces, at every age)
             if spec.get("acc"):   # (0.70c: their glasses and jewellery, only here: Faces and Babies show them without)
-                P["extras"] = acc_extras(planner, spec["acc"], spec["sex"], age if age in (1, 2, 3, 4) else 3)
+                at = age if age in (1, 2, 3, 4) else 3
+                P["extras"] = acc_extras(planner, spec["acc"], spec["sex"], at, made_worn(planner, spec, at))
             genes = {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]],
                      "body": PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0}   # (0.72, B6: fit or fat skin and shape, teens to elders)
             face = planner._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig,

@@ -538,7 +538,7 @@ def make(src, key, target, label, small=False, clash=None, tone=None):
         tw, th, px = got
         if tw & (tw - 1) or th & (th - 1) or max(tw, th) > cc_check.MAX_TEXTURE:
             raise RecolourError("its texture is a size the tracker doesn't make")
-        new = painted(tw, th, px, recipes[k], maps.get(k))
+        new = _skin_kept(tw, th, px, painted(tw, th, px, recipes[k], maps.get(k)), kind)
         levels = mip_levels(tw, th, new)
         if small:
             fmt, levels = paint.dxt_levels(tw, th, levels)
@@ -559,6 +559,19 @@ def painted(width, height, rgba, recipe, the_map=None):
     return paint.paint(width, height, rgba, recipe, the_map or paint.rows_map(), recolour_pixels)
 
 
+def _skin_kept(width, height, rgba, new, kind):
+    """(2335) Painted clothes with their tights and the shadows on the skin as the game has them: the game's picture of tights stops at the knee
+    on some outfits, so another colour left a line across both legs."""
+    skin = garments.on_skin(width, height, rgba, lab) if kind != "hair" else None
+    if not skin:
+        return new
+    out, k = bytearray(new), skin.find(1)
+    while k >= 0:
+        out[4 * k:4 * k + 3] = rgba[4 * k:4 * k + 3]
+        k = skin.find(1, k + 1)
+    return bytes(out)
+
+
 def shown_tone(parts, tone):
     """The colour Create-a-Sim lists a hair recolour under: an elder-only style keeps the game's grey."""
     if tone and all(props_of(items).get("age") == 16 for _, items, _ in parts):
@@ -574,13 +587,21 @@ def _material(d):
         raise RecolourError("one of its materials is a kind the tracker doesn't recolour") from None
 
 
-def garments_in(src, the_plan):
+def waists_in(src, the_plan, maps):
+    """(P1) {texture index: where the top meets the bottom, 0 to 1 down it} of a full outfit's pictures."""
+    if props_of(the_plan["parts"][0][1]).get("outfit", 8) != 8:
+        return {}
+    got = {k: (src.texture(the_plan["textures"][k], 256), m[0]) for k, m in maps.items()}
+    return {k: garments.waist_of(*pic, hs, lab) for k, (pic, hs) in got.items() if pic}
+
+
+def garments_in(src, the_plan, maps=None):
     """(E16) {texture index: [the areas a full outfit's picture divides into, each with its own colour as "own" and where it's worn]}."""
     out, piece = {}, props_of(the_plan["parts"][0][1]).get("outfit", 8)
-    for k, m in uv_maps(src, the_plan).items():
+    for k, m in (uv_maps(src, the_plan) if maps is None else maps).items():
         got = src.texture(the_plan["textures"][k], 256)
         if got and (areas := garments.areas_of(*got, m[0], lab, piece)):
-            out[k] = [{**{f: a[f] for f in ("lab", "from", "to")}, "own": "#%02x%02x%02x" % rgb(a["lab"]), "where": garments.where(a, piece)} for a in areas]
+            out[k] = [{**{f: a[f] for f in ("lab", "from", "to", "share", "above")}, "own": "#%02x%02x%02x" % rgb(a["lab"]), "where": garments.where(a, piece)} for a in areas]
     return out
 
 
@@ -599,7 +620,7 @@ def previews(src, key, target, size=256):
         if not got:
             continue
         tw, th, px = got
-        out.append((k, (tw, th, px if recipe == "keep" else painted(tw, th, px, recipe, maps.get(k)))))
+        out.append((k, (tw, th, px if recipe == "keep" else _skin_kept(tw, th, px, painted(tw, th, px, recipe, maps.get(k)), OUTFITS[props_of(the_plan["parts"][0][1])["outfit"]]))))
     return out
 
 

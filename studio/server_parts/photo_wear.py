@@ -428,6 +428,7 @@ def photo_custom_items(planner, sex="f", age=3):
         if rgb and game["hair"]:
             out["hair"].append({"id": guid, "name": names["hair"].get(guid, "Custom")[:60], "hair": _rgb_near(rgb, game["hair"]), "rgb": rgb})
     _told_apart(out["hair"])
+    out["acc"] = [{"id": f, "name": x["name"], "menu": x["menu"], "look": x["look"]} for f, x in sorted(made_accessories(planner).items()) if "%d%s" % (age, sex) in x["at"]]   # (P3)
     cache[key] = out
     return out
 
@@ -529,7 +530,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
                     cache.clear(); cache["idx"] = planner.install.idx
                 cache[(key, box, bool(head), age, sex, turn, mid)] = got
             out.append([key, name, file, got, colour, hair_stamp(planner, planner.install.idx["gzps"][key][1]), own, int(_hair_cant(planner, key, age, sex))])   # (Phase 2: its colour by hairtone; 637: its file's size and time)
-    return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
+    return {"total": len(items), "items": out, "labels": wear_labels((x[1] for x in out), {x[1]: x[2] for x in out})}
 
 
 # (0.67, D3) A hairstyle made to a photo (Make for the game's Hairstyles): the hair outside the head's own outline (seen front on)
@@ -823,7 +824,7 @@ def outfit_look(planner, okey, head):
 
 
 def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None, bottoms=False):
-    """(0.50) {"total", "items": [[key, name, file, look (outfit_look's, or None), 4 a top or 8 a full outfit], ...]} for the everyday outfits a
+    """(0.50) {"total", "items": [[key, name, file, look (outfit_look's, or None), 4 a top or 8 a full outfit, hair_stamp's], ...]} for the everyday outfits a
     Sim of this age and sex can wear (wardrobe's, as a photo Sim's own clothes are their everyday ones), count of them
     from start; each worked out once per reading of the install. The lock is let go between outfits, so Sims waiting
     to be drawn don't wait for the whole batch. bottoms (637): the everyday bottoms worn with a top instead (16)."""
@@ -847,8 +848,9 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None
                     log.info("Studio: the look of outfit %s couldn't be read: %s", key, e)
                     look = None
             cache[(key, age, sex)] = look
-        out.append([key, name, file, cache[(key, age, sex)], part])
-    return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
+        v = planner.install.idx["outfits"].get(key)
+        out.append([key, name, file, cache[(key, age, sex)], part, hair_stamp(planner, v[1]) if v else ""])
+    return {"total": len(items), "items": out, "labels": wear_labels((x[1] for x in out), {x[1]: x[2] for x in out})}
 
 
 def hat_hair(planner, key):

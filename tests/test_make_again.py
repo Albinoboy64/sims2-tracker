@@ -58,6 +58,53 @@ class Garments(unittest.TestCase):
         self.assertEqual(of((60, 40, 45), (70, 48, 53))[0], [])
         self.assertEqual(garments.where({"worn": (0.34, 0.7), "above": 0.17}), "Top and bottom")
 
+    def test_black_trousers_and_their_brown_boots_are_two(self):
+        """(2339) near enough in colour to be taken for one garment. Trousers that only darken as they go down stay one, and so does a dress."""
+        n, side = 128, paint.MAP
+        hs = [(y + 0.5) / side for y in range(side) for _ in range(side)]
+
+        def of(colour, piece=16):
+            px = b"".join((bytes(colour(y)) + b"\xff" if y > 40 else bytes(4)) * n for y in range(n))
+            return garments.areas_of(n, n, px, hs, recolour.lab, piece)
+
+        def boots(y):
+            return (28, 28, 30) if y < 100 else (44, 34, 26)
+        parts = of(boots)
+        self.assertEqual(len(parts), 2)
+        self.assertAlmostEqual(min(a["to"] for a in parts), 100 / n, delta=0.04)
+        self.assertEqual(of(boots, 8), [], "a whole outfit is left to its own rules")
+        self.assertEqual(of(lambda y: [round(60 - 0.3 * (y - 40)) + k for k in (0, 0, 2)]), [])
+
+    def test_tights_and_shadows_on_the_skin_arent_cloth(self):
+        """(2335) wide see-through parts with little colour stay as the game has them; a soft edge, coloured gauze or a garment all of it doesn't."""
+        n = 128
+
+        def picture(at):
+            return b"".join(bytes(at(x, y)) for y in range(n) for x in range(n))
+
+        def dress(x, y, sheer=(40, 38, 44, 90)):
+            return (170, 40, 40, 255) if y < 60 else (170, 40, 40, 100) if y < 62 else sheer if 80 <= y < 120 else (0, 0, 0, 0)
+        px = picture(dress)
+        skin = garments.on_skin(n, n, px, recolour.lab)
+        self.assertEqual(sorted({k // n for k, v in enumerate(skin) if v}), list(range(80, 120)))
+        self.assertIsNone(garments.on_skin(n, n, picture(lambda x, y: dress(x, y, (200, 20, 30, 90))), recolour.lab), "red net is cloth")
+        self.assertIsNone(garments.on_skin(n, n, picture(lambda x, y: (40, 38, 44, 90)), recolour.lab), "all see-through: the garment itself")
+        self.assertIsNone(garments.on_skin(n, n, picture(lambda x, y: (*RED, 255)), recolour.lab))
+        blue = picture(lambda x, y: (20, 30, 200, dress(x, y)[3]))
+        kept = recolour._skin_kept(n, n, px, blue, "outfit")
+        self.assertEqual((kept[4 * n * 90:4 * n * 90 + 4], kept[4 * n * 30:4 * n * 30 + 4], kept[4 * n * 61:4 * n * 61 + 4]), (bytes((40, 38, 44, 90)), bytes((20, 30, 200, 255)), bytes((20, 30, 200, 100))))
+        self.assertIs(recolour._skin_kept(n, n, px, blue, "hair"), blue)
+
+    def test_an_outfits_waist(self):
+        """(P1) Where its top meets its bottom, past a belt and pockets; a belt's height when it's all one colour."""
+        n, side = 64, paint.MAP
+        hs = [(y + 0.5) / side for y in range(side) for _ in range(side)]
+        def of(colour):
+            return garments.waist_of(n, n, b"".join((bytes(colour(y / n)) + b"\xff") * n for y in range(n)), hs, recolour.lab)
+        self.assertEqual(of(lambda v: WHITE), garments.BELT)
+        self.assertAlmostEqual(of(lambda v: RED if v < 0.4 else BLUE), 0.4, delta=0.02)
+        self.assertAlmostEqual(of(lambda v: (150, 156, 162) if v < 0.3 else (20, 22, 26) if v < 0.32 or 0.42 < v < 0.44 else (90, 94, 100)), 0.3, delta=0.02)
+
     def test_a_top_or_a_bottom_on_its_own(self):
         """(1582) A swimming top's hem was called its feet, and a T-shirt's front a bottom half."""
         for piece, worn, want in ((4, (0.95, 0.97), "Lower part"), (4, (0.17, 0.39), "Upper part"), (4, (0.60, 0.84), "Lower part"), (4, (0.29, 0.69), "All over"),

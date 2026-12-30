@@ -105,6 +105,36 @@ class Making(unittest.TestCase):
         self.assertEqual(make()["resources"], got["resources"], "the same every time")
         self.assertEqual(got["what"], "glasses")
 
+    def test_offered_to_photo_sims_by_the_frame_it_was_made_from(self):
+        """(P3, 30 Dec 2026) a made pair is known by the game's own model, which it keeps: for the same frame, ages and sex, and no other."""
+        import os
+        import tempfile
+        import types
+        import ccscan
+        from studio import studio_server as ss
+        crest = ccscan.name_key("afaccessoryeyeglassesnoframe_cres", cc.T["CRES"])
+        game = FakeGame()
+        game.refs[GLASSES][0] = (cc.T["CRES"], MAT) + tuple(crest[1:])
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = w.package_bytes(ac.make(game, GLASSES, (200, 50, 40), "Bea")["resources"])
+            paths = []
+            for folder, name in ((cc.MADE_DIR, "Sims 2 Tracker Bea glasses.package"), ("Someone's", "Sims 2 Tracker Ann glasses.package"), (cc.MADE_DIR, "broken.package")):
+                os.makedirs(os.path.join(tmp, folder), exist_ok=True)
+                paths.append(os.path.join(tmp, folder, name))
+                with open(paths[-1], "wb") as f:
+                    f.write(raw if "broken" not in name else b"not a package")
+            planner = types.SimpleNamespace(install=types.SimpleNamespace(idx={"pkgs": ["game.package"] + paths, "cc_from": 1, "tex": {}}), _texname=lambda n: n.split("!")[-1])
+            found = ss.made_accessories(planner)
+            (fam, x), = found.items()
+            self.assertEqual(x["family"], fam, "2337: read by worn.item, when they go into the game")
+            self.assertEqual((x["name"], x["menu"], x["look"], x["at"]), ("Bea", "glasses", "eyeglassesnoframe_black", ["3f", "4f"]))
+            self.assertEqual((list(x["mats"]), x["tex"]["frame"].startswith("s2t_bea")), (["frame"], True))
+            spec = {"sex": "f", "acc": {"glasses": "eyeglassesnoframe_black"}, "macc": {"glasses": fam}}
+            self.assertEqual(ss.made_worn(planner, spec, 3), {"glasses": x})
+            for other in ({**spec, "sex": "m"}, {**spec, "acc": {"glasses": "eyeglassesthickrims"}}, {**spec, "macc": {"glasses": fam[:-1] + "x"}}, {**spec, "macc": {}}):
+                self.assertEqual(ss.made_worn(planner, other, 3), {}, other)
+            self.assertEqual(ss.made_worn(planner, spec, 1), {}, "a child's are another model")
+
     def test_the_overlay_keeps_the_games_values(self):
         got = make()
         p = rc.props_of(rc.cpf_items(next(r for r in got["resources"] if r[0] == cc.T["XMOL"])[4]))

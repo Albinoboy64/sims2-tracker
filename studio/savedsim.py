@@ -723,7 +723,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     skincolor, the skin part's and face material's tone; any_maker: it may be anyone's from Downloads. own_hair (8.44):
     a custom hair colour's GUID, worn if the Sim's style comes in it for this age ("own_hair" in the answer says so).
     An eye layer in extra_families is their eye colour, by its family. acc (656): their glasses and jewellery, (worn.chosen's
-    list, worn.pieces' fit); "worn" in the answer is what cc_check must know of them, [] when they couldn't be fitted.
+    list, worn.pieces' fit, and its made ones if any); "worn" in the answer is what cc_check must know of them, [] when they couldn't be fitted.
     Raises Cannot."""
     from studio import worn
     age = age if age in AGES else spec.get("age") if spec.get("age") in AGES else "Adult"
@@ -789,7 +789,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
                 raise Cannot("their skin tone has no %s for this age" % ("face" if pr.get("outfit") == 2 else "bare body"))
             out_wear[n] = (k, (T_GZPS,) + got + (0,))
     try:
-        fitted, unfitted = worn.pieces(planner, install, acc[0], stage, s01, moved[stage | s01 << 8][1], acc[1]) if acc and acc[0] else ([], [])
+        fitted, unfitted = worn.pieces(planner, install, acc[0], stage, s01, moved[stage | s01 << 8][1], *acc[1:]) if acc and acc[0] else ([], [])
     except worn.Cannot as e:
         log.info("Studio: a photo Sim's glasses and jewellery were left off: %s", e)
         fitted, unfitted = [], [menu for menu, _ in acc[0]]

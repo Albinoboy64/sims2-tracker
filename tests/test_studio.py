@@ -1838,6 +1838,12 @@ class SceneFiles(TempCase):
         got = self.sc.photo_sim(self.sc.save_photo_sim(good)["id"])
         self.assertEqual(got["acc"], good["acc"])
         self.assertNotIn("acc", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, acc={}))["id"]))
+        fam = "f0214530-46fe-5d3b-a81e-23991fbf68d7"   # (P3: glasses in a colour made in Make for the game, beside the game's look)
+        self.assertEqual(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, macc={"glasses": fam}))["id"])["macc"], {"glasses": fam})
+        self.assertNotIn("macc", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, acc={}, macc={"glasses": fam}))["id"]), "never without the look")
+        for bad in ({"glasses": "nope"}, {"hat": fam}, {"glasses": 3}, {"glasses": fam.upper()}, [fam], fam):
+            with self.assertRaises(studio.Bad, msg=bad):
+                self.sc.save_photo_sim(dict(good, macc=bad))
         self.assertIs(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, sims=True))["id"])["sims"], True)   # (0.71: the Sims-style face)
         self.assertNotIn("sims", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, sims="yes"))["id"]))
         self.assertEqual(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, body="fat"))["id"])["body"], "fat")   # (0.72, B6: the body shape)
@@ -3763,6 +3769,14 @@ class StudioRoutes(TempCase):
                 elif name == "accessories.json":   # (0.70c: the game's glasses and jewellery)
                     self.assertEqual(set(body["looks"]), {"glasses", "earrings", "nose"})
                     self.assertTrue(body["items"])
+                elif name == "beard_looks.json":   # (P2: where the face points lie on the head's texture, and the rules)
+                    self.assertEqual((set(body["rules"]), 0 < body["least"] < 1), ({"any", "m1", "m2", "h1", "h2", "j1", "j2"}, True))
+                    self.assertTrue(all(0 <= v <= 1 for p in body["points"].values() for v in p))
+                elif name == "glasses_looks.json":   # (P3: the kinds of frame, and the game's sunglasses, by the same model)
+                    self.assertEqual((body["model"], set(body["glasses"]["looks"])), (studio.MODEL["sha256"][:16], {"noframe", "thickrims", "thinframe", "thinrims"}))
+                    shapes = {k.split("_")[0].replace("sunglasses", "") for k in studio.photo_accessories()["looks"]["glasses"] if k.startswith("sun")}
+                    self.assertEqual({k[2:] for k in body["sun"]["looks"]}, shapes, "every shape of the game's sunglasses")
+                    self.assertTrue(all(len(base64.b64decode(v[0])) == 768 for s in ("glasses", "sun") for v in [body[s]["mean"], *body[s]["looks"].values()]))
                 elif name == "online_means.json":   # (Phase 4b, 2c: the averages Find online centres by)
                     self.assertEqual((len(body["photo"]), len(body["preview"])), (768, 768))
                 elif name == "photo_young.json":   # (646: how a child's face differs from a grown-up's)
@@ -3771,6 +3785,10 @@ class StudioRoutes(TempCase):
                 elif name == "hair_looks.json":   # (637: the game's own hairstyles, two views each, by the model Find online fetches)
                     self.assertEqual(body["model"], studio.MODEL["sha256"][:16])
                     self.assertTrue(all(re.fullmatch(r"(Adult|Teen|Child|Elder)\|[fm]\|[a-z0-9_]+", k) and len(base64.b64decode(v)) == studio.HAIR_LOOK_BYTES for k, v in body["looks"].items()))
+                    self.assertEqual(len({k.rsplit("|", 1)[0] for k in body["looks"]}), 8)   # (every age and both sexes)
+                elif name == "clothes_looks.json":   # (P1: the game's own everyday clothes, the top half, the legs and all of each)
+                    self.assertEqual((body["model"], set(body["photo"]), set(body["photo"]["size"])), (studio.MODEL["sha256"][:16], {"up", "low", "whole", "size"}, {"up", "low", "whole"}))
+                    self.assertTrue(all(re.fullmatch(r"(Adult|Teen|Child|Elder)\|[fm]\|[a-z0-9]+", k) and len(base64.b64decode(v)) == studio.CLOTHES_LOOKS[1] for k, v in body["looks"].items()))
                     self.assertEqual(len({k.rsplit("|", 1)[0] for k in body["looks"]}), 8)   # (every age and both sexes)
                 elif name == "hair_words.json":   # (29 Dec 2026: the phrases a photo's hair is judged by, by the same model)
                     self.assertEqual(body["model"], studio.MODEL["sha256"][:16])
@@ -5369,7 +5387,7 @@ class StudioRoutes(TempCase):
 
                 def into(h, sc, b):
                     calls.append(b["id"])
-                    return {"error": "Couldn't put them in the game: no."} if len(calls) == 2 else {"file": "a.package", "details": "a details.package"}
+                    return {"error": "Couldn't put them in the game: no."} if len(calls) == 2 else {"file": "a.package", "details": ["a details.package"]}
                 with mock.patch.object(studio, "photo_sim_into_game", into), \
                         mock.patch.object(made, "undo", lambda f, place, *a, **k: undone.append((f, place))):
                     self.assertIn("Nothing was put in", self.req("POST", "/api/studio/lots/family", ask)[1]["error"])
@@ -6033,6 +6051,38 @@ class StudioRoutes(TempCase):
         self.assertEqual([len(p[2]) for p in top], [2, 0], "a top's bare arms below it are left out")
         self.assertEqual([len(p[2]) for p in bottom], [2, 2], "legs under a skirt stay, so its length shows")
         self.assertEqual((top[0][3][2], bottom[1][3][2]), (bytes([200, 40, 40, 255]), bytes(studio.CLOTHES_FIGURE) + b"\xff"))
+
+    def test_clothes_drawn_to_compare_their_shape(self):
+        """(P1) a top is drawn with a plain bottom and a bottom with a plain top, a full outfit by itself; a bad request is refused."""
+        import face3d
+        route = "/api/studio/photo/clotheslook/pic.json?hood=x&age=Adult&sex=f&key="
+        for bad in (route + "..%2Fx", route.replace("sex=f", "sex=x") + "0000000a:00000001", route.replace("Adult", "Baby") + "0000000a:00000001"):
+            self.assertEqual(self.req("GET", bad)[0], 400)
+        mesh = face3d.mesh_json([(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)], [(0, 0.9), (1, 0.9), (1, 0.1), (0, 0.1)], [(0, 1, 2), (0, 2, 3)])
+        k = "0000000a:0000000%d"
+        outfits = {k % 1: ["aftoptank_red", 0, 8, 1, 7, 4], k % 2: ["afbottomslacks_red", 0, 8, 1, 7, 16], k % 3: ["afbodydress_red", 0, 8, 1, 7, 8], k % 4: ["aftopzebra_red", 0, 8, 1, 7, 4],
+                   k % 5: ["afbottomskirt_red", 0, 8, 1, 7, 16], k % 6: ["cc_afbottomslacks", 1, 8, 1, 7, 16]}
+        asked = []
+
+        class Planner:
+            install = mock.Mock(idx={"outfits": outfits})
+            tex = mock.Mock(_load=lambda name, want: (1, 1, bytes([200, 40, 40, 255])))
+
+            def _body_mesh(self, v, key, cut):
+                asked.append(v[0])
+                return [(mesh, "cloth", True)]
+        planner = Planner()
+        with mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: (planner, None, None)), mock.patch.object(studio, "_is_cc", lambda p, pkg: pkg == 1), \
+                mock.patch.object(studio, "studio_bottoms", lambda *a: [x for x, v in outfits.items() if v[5] == 16]), \
+                mock.patch.object(studio, "studio_outfits", lambda *a: [x for x, v in outfits.items() if v[5] != 16]):
+            for n, want in ((4, ["aftopzebra_red", "afbottomslacks_red"]), (5, ["afbottomskirt_red", "aftoptank_red"]), (3, ["afbodydress_red"])):
+                with self.subTest(n=n):
+                    self.assertTrue(self.req("GET", route + k % n)[1]["png"].startswith("data:image/png;base64,"))
+                    self.assertEqual(asked, want)
+                    asked.clear()
+            self.assertEqual(self.req("GET", route + k % 9)[1], {"png": ""}, "one the game hasn't got")
+            with mock.patch.object(planner, "_body_mesh", side_effect=ValueError("odd"), create=True):
+                self.assertEqual(self.req("GET", route + k % 3)[1], {"png": ""}, "an odd one isn't compared; the rest are")
 
     def test_lot_maker_things_routes(self):
         """(Phase 6 stage 4) things from the game's own bin lots: listed for the size's template (one a kind, only
@@ -7344,11 +7394,11 @@ class SceneUxPage(unittest.TestCase):
         items = [["a:1", "aftop_blue", "", 4, 7], ["a:2", "afbody_red", "", 8, 7]]
         with mock.patch.object(studio, "studio_outfits", return_value=["a:1", "a:2"]), mock.patch.object(studio, "wardrobe", return_value=items), \
                 mock.patch.object(studio, "outfit_look", return_value=None):
-            got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(), model=mock.Mock()), 3, "f")["items"]
+            got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(idx={"outfits": {}}), model=mock.Mock()), 3, "f")["items"]
         self.assertEqual([(x[0], x[4]) for x in got], [("a:1", 4), ("a:2", 8)], "which are tops is sent")
         with mock.patch.object(studio, "studio_bottoms", return_value=["a:3"]), mock.patch.object(studio, "wardrobe", side_effect=lambda p, a, s, kind, d=None: [["a:3", "afbottom_jeans", "", 16, 7]] if kind == "bottom" else items), \
                 mock.patch.object(studio, "outfit_look", return_value={"top": None, "low": [20, 30, 90], "cover": [-1, -1, 1, 1]}):
-            got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(), model=mock.Mock()), 3, "f", bottoms=True)["items"]
+            got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(idx={"outfits": {}}), model=mock.Mock()), 3, "f", bottoms=True)["items"]
         self.assertEqual([(x[0], x[4], x[3]["low"]) for x in got], [("a:3", 16, [20, 30, 90])], "(637) the bottoms, by the same reading")
 
     def test_the_feet_and_floor_fixes_are_apart(self):
@@ -7398,7 +7448,7 @@ class SceneUxPage(unittest.TestCase):
                     "File menu's Recolour", "Photo still works", "from Photo first", "Photo and videos show them",
                     "Couldn't follow it:", "confirm(`⚠", "Add… in In the scene."):
             self.assertNotIn(old, self.scene)
-        for new in ("Choose a colour in More, Make for the game, instead.", "Save picture still works.",
+        for new in ("Save picture still works.",
                     "Add a shot first with Save picture or video, Add to a story page.", 'couldnt("follow the download", er)',
                     'couldnt("compare the pictures", er)', ">Install anyway</button>",
                     "Add… at the top.", "the 3D view isn't ready yet. Try again in a moment.", " The newest 200."):

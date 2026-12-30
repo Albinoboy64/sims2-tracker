@@ -1634,6 +1634,57 @@
       const redAt = L => SS.suggestLipstick({skin: [L, 0, 0], lips: red.seen["2"].map((v, i) => v + lips.bare.line[i][0] + lips.bare.line[i][1] * L)}, "f", "Adult");
       eq([!!redAt(Ls), !!redAt(88), redAt(92), redAt(100)], [true, true, null, null], "no lipstick from a photo that's far too bright");
       eq([SS.beardColour({hairAt: {upper: [0.2, 0.1, 0], chin: [0.4, 0.3, 0.2], jaw: null}}, "uuface-goatee"), SS.beardColour({hairAt: {}}, "uuface-stubble1")], ["#4d331a", null], "facial hair's colour where that kind grows");
+      // (P4) eyeshadow, eyeliner and blush read off a painted face; bare cheeks give no blush
+      const Q = Array.from({length: 478}, () => ({x: 0.5, y: 0.5})), put = (ks, at) => ks.forEach((k, i) => { const [x, y] = at(i / Math.max(1, ks.length - 1)); Q[k] = {x, y}; });
+      put([10, 152], t => [0.5, 0.1 + 0.8 * t]); put([151, 197], t => [0.5, 0.2 + 0.3 * t]); put([108, 337], t => [0.4 + 0.2 * t, 0.21]);
+      for (const [lid, brow, cheek, m] of [[[33, 246, 161, 160, 159, 158, 157, 173, 133], [46, 53, 52, 65, 55], [50, 101, 118, 117, 123, 147, 187, 205], 0], [[263, 466, 388, 387, 386, 385, 384, 398, 362], [276, 283, 282, 295, 285], [280, 330, 347, 346, 352, 376, 411, 425], 1]]) {
+        const sx = x => m ? 1 - x : x;
+        put(lid, t => [sx(0.26 + 0.16 * t), 0.42]); put(brow, t => [sx(0.26 + 0.16 * t), 0.3]); put(cheek, t => [sx(0.3 + 0.05 * Math.cos(5.5 * t)), 0.62 + 0.05 * Math.sin(5.5 * t)]);
+      }
+      const madeUp = (lids, cheeks, line = "#1a1412") => {
+        const c = Object.assign(document.createElement("canvas"), {width: 500, height: 500}), g = c.getContext("2d"), fill = (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(500 * x, 500 * y, 500 * w, 500 * h); };
+        fill("#d8a98c", 0, 0, 1, 1); for (const x of [0.25, 0.57]) { fill(lids, x, 0.3, 0.18, 0.11); fill(line, x, 0.41, 0.18, 0.02); } for (const x of [0.24, 0.64]) fill(cheeks, x, 0.56, 0.12, 0.12);
+        return SS.eyeAndCheekColours(c, Q);
+      };
+      const rgb3 = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), azure = madeUp("#4f7fb8", "#d8a98c"), sooty = madeUp("#262324", "#d88078"), top = c => Math.max(...rgb3(c));
+      ok(rgb3(azure.eyeshadow)[2] > rgb3(azure.eyeshadow)[0] + 60, "blue lids, a blue paint: " + azure.eyeshadow);
+      eq(azure.blush, null, "bare cheeks: no blush to read");
+      ok(top(sooty.eyeshadow) < 50 && Math.max(...rgb3(sooty.eyeshadow)) - Math.min(...rgb3(sooty.eyeshadow)) < 12, "black lids stay black, not blue: " + sooty.eyeshadow);
+      ok(rgb3(sooty.blush)[0] > rgb3(sooty.blush)[1] + 60, "red cheeks, a red paint: " + sooty.blush);
+      ok(top(sooty.eyeliner) < 50, "a dark line: " + sooty.eyeliner);
+      // (P2) facial hair read off a painted face: none, a moustache alone, a full beard, a grey one on dark skin
+      const FB = await SS.beardLooks(), F = Array.from({length: 478}, () => ({x: 0.5, y: 0.5}));
+      for (const [k, [u, v]] of Object.entries(FB.points)) F[k] = {x: 1 - u, y: v};
+      for (const [k, x, y] of [[4, 0.5, 0.56], [234, 0.09, 0.45], [454, 0.91, 0.45], [10, 0.5, 0.05], [152, 0.5, 0.9]]) F[k] = {x, y};
+      const shaved = (skin, hair, boxes) => {
+        const c = Object.assign(document.createElement("canvas"), {width: 600, height: 600}), g = c.getContext("2d"); g.fillStyle = skin; g.fillRect(0, 0, 600, 600);
+        g.fillStyle = hair; for (const [x, y, w, h] of boxes) for (let q = 0; q < w * 600; q += 3) for (let r = 0; r < h * 600; r += 6) g.fillRect(x * 600 + q, y * 600 + r + q % 5, 2, 5);
+        return SS.beardRead(c, F);
+      };
+      const lip = [[0.33, 0.605, 0.34, 0.06]], all = [...lip, [0.32, 0.66, 0.05, 0.16], [0.63, 0.66, 0.05, 0.16], [0.18, 0.78, 0.64, 0.13], [0.12, 0.66, 0.2, 0.16], [0.68, 0.66, 0.2, 0.16]];
+      const none = await shaved("#d8a98c", "#d8a98c", []), tash = await shaved("#d8a98c", "#2a1a12", lip), full = await shaved("#d8a98c", "#2a1a12", all), dim = c => parseInt(c.slice(1, 3), 16);
+      eq([Object.keys(none.parts), Object.keys(none.maybe).length > 0], [[], true], "a bare face stays bare, unless the player says otherwise");
+      ok(tash.parts.m > 0.6 && !tash.parts.j && !tash.parts.k, "a moustache alone: " + JSON.stringify(tash.parts));
+      ok(full.parts.m > 0.6 && full.parts.h > 0.6 && full.parts.j > 0.6 && full.parts.k, "a full beard: " + JSON.stringify(full.parts)); ok(dim(full.rgb) < 130, "in its colour: " + full.rgb);
+      eq([{m: 1}, {m: 0.9, h: 0.8}, {m: 1, h: 1, j: 0.9}, {m: 0.3, h: 0.3, j: 0.3}, {m: 0.55, h: 0.55, j: 0.55}, {}].map(SS.gameBeard), ["uuface-mustache", "uuface-goatee", "uuface-beard", "uuface-stubble1", "uuface-stubble3", ""], "the nearest of the game's");
+      const greyed = SS.beardGreyed("#2a1a12"), tones = [1, 3, 5].map(i => parseInt(greyed.slice(i, i + 2), 16));
+      ok(Math.min(...tones) > 85 && Math.max(...tones) - Math.min(...tones) < 25, "(2340) an elder's dark beard is greyed: " + greyed);
+      eq(SS.beardGreyed("#b8b4ae"), "#b8b4ae", "one that's grey already stays");
+      // (P3) glasses: the frame's colour off a painted face, and the nearest of the game's at each age and sex
+      const specs = rim => {
+        const c = Object.assign(document.createElement("canvas"), {width: 500, height: 500}), g = c.getContext("2d"); g.fillStyle = "#d8a98c"; g.fillRect(0, 0, 500, 500);
+        if (rim) { g.strokeStyle = rim; g.lineWidth = 5; for (const x of [170, 330]) { g.beginPath(); g.arc(x, 215, 52, 0, 7); g.stroke(); } g.beginPath(); g.moveTo(222, 205); g.lineTo(278, 205); g.moveTo(118, 210); g.lineTo(60, 210); g.moveTo(382, 210); g.lineTo(440, 210); g.stroke(); }
+        return SS.frameColour(c, Q);
+      };
+      Q[133] = {x: 0.42, y: 0.42}; Q[362] = {x: 0.58, y: 0.42};
+      const teal = specs("#1f6f6a"), soot = specs("#1c1a1a");
+      ok(teal && teal[1] < -8, "a teal frame reads as teal: " + teal); ok(soot && soot[0] < 25 && Math.hypot(soot[1], soot[2]) < 8, "a black one as black: " + soot); eq(specs(null), null, "no rims, no colour");
+      await SS.accTable();
+      const near = (shape, frame, at, kind = "glasses") => SS.glassesNearest({kind, frame, near: kind === "sun" ? {["f|" + shape]: 1, ["m|" + shape]: 1} : {noframe: 0, thickrims: 0, thinframe: 0, thinrims: 0, [shape]: 1}}, at);
+      eq([near("thinrims", null, "3m"), near("noframe", [20, 0, 0], "3f"), near("noframe", [35, 15, 20], "3f"), near("thickrims", null, "1f")],
+         ["eyeglassesthinrims", "eyeglassesnoframe_black", "eyeglassesnoframe_tortoiseshell", "eyeglassesthickrims"], "the shape, in the colour nearest the photo's");
+      ok(/^sunglassesdesigner_frame_pink/.test(near("designer", [60, 45, -5], "3f", "sun")), "sunglasses too");
+      ok(!!SS.glassesNearest({kind: "glasses"}, "3f"), "a plain pair without the model");
       // laid on the head: one patch under each eye, between the rings, with the colour and strength asked for
       const P = L.map(p => [p.x * 512, p.y * 512, 0]), map = {L: P, vert: Int32Array.from(P, (_, k) => k), uv: Float32Array.from(P.flatMap(p => [p[0] / 512, p[1] / 512]))};
       const ue = SS.underEyeMarks(map, [120, 80, 70], 0.55, "under the eyes");

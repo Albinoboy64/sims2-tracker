@@ -175,10 +175,10 @@
   drawIcons(group);
   $("#makerBtn").onclick = () => { if (data) Studio.maker(lookWorn()); };
   let makerP = null;
+  Studio.makerParts = () => (makerP ||= script("/studio/colourpick.js").then(() => script("/studio/maker.js"))).catch(e => { makerP = null; throw e; });   // (8.37, item 48: one colour picker)
   Studio.maker = async (opts = {}) => {
     try {
-      makerP ||= script("/studio/colourpick.js").then(() => script("/studio/maker.js"));   // (8.37, item 48: one colour picker)
-      await makerP;
+      await Studio.makerParts();
     } catch (e) { makerP = null; return toast(couldnt("open Make for the game", e.message), true); }
     await window.StudioMaker.open({hood: current, ...opts});
   };
@@ -199,8 +199,7 @@
   // in (its record and Undo, in Tracker's changes); null when the player says no
   Studio.putWaiting = async (id, onBusy) => {
     try {
-      makerP ||= script("/studio/colourpick.js").then(() => script("/studio/maker.js"));   // (8.37, item 48: one colour picker)
-      await makerP;
+      await Studio.makerParts();
     } catch (e) { makerP = null; return {error: couldnt("put it in the game", e.message)}; }
     return window.StudioMaker.putWaiting(id, current, onBusy);
   };
@@ -265,13 +264,14 @@
       <p>A clear photo, face on, works best, and a second one from the side helps a lot: <b>Add photos from other angles…</b> takes up to five more. The window goes in steps across the top (Photo, Face, Hair and clothes, Save, In the game), with tabs for <b>Face</b>, <b>Colours</b>, <b>Hair and clothes</b> and <b>Extras</b>. Their photos are kept with them, on this PC only, so you can change them from those photos later: untick <b>Keep the photos with them</b> if you'd rather not.</p>`},
     {id: "photo-likeness", part: "photo", t: "How do I make a photo Sim look more like the photo?", b: `
       <p>On the <b>Face</b> tab, press <b>Find a closer likeness</b>, or move the sliders for the head, brows, eyes, nose, mouth, jaw and ears yourself. <b>How closely to follow the photo</b> and <b>Bolder features, like a game Sim</b> change how Sim-like the face is.</p>
-      <p>The <b>Colours</b> tab sets skin, eyes, hair, brows, facial hair and make-up; <b>Click something white or grey</b> on the photo corrects its colours first. On the <b>Extras</b> tab are glasses and jewellery, age lines, and moles, freckles, scars and birthmarks (<b>Add from the photo</b>, or <b>Place on their face</b> to put one where you click). For a Sim you've already saved, <b>Check for closer matches</b> shows what's changed since, before and after, to take or leave.</p>`},
+      <p>The <b>Colours</b> tab sets skin, eyes, hair, brows, facial hair and make-up. A man's facial hair is painted <b>As in the photo</b> when it shows some: tick the parts that have hair, and choose how thick and its colour. <b>Click something white or grey</b> on the photo corrects its colours first. On the <b>Extras</b> tab are glasses and jewellery, age lines, and moles, freckles, scars and birthmarks (<b>Add from the photo</b>, or <b>Place on their face</b> to put one where you click). For a Sim you've already saved, <b>Check for closer matches</b> shows what's changed since, before and after, to take or leave.</p>`},
     {id: "photo-hair", part: "photo", t: "How do I find hair and clothes to match the photo?", b: `
       <p>It's done for you: once the photo is read, the closest hairstyle is put on, and the closest clothes too if the photo shows them from the shoulders to the hips, trousers or a skirt with a top among them. Buns, braids and short cuts are told apart better with the picture-matching model Find online uses: press <b>Get the model</b> in the Hairstyle box. Others are in the lists on the <b>Hair and clothes</b> tab, and <b>Look again</b> searches again. <b>Choose a top, bottom or outfit…</b> lists everything you have, so a top and a bottom can be chosen apart; both go into the game.</p>
+      <p>For clothes of the right shape in the wrong colour, tick <b>Match the shape, whatever its colour</b>, then press <b>In the photo's colours…</b>. The top, bottom and shoes are each shown on your Sim in the photo's colour, to change or untick. <b>Put in the game…</b> makes them, with Undo, and your Sim wears them. Patterns and prints aren't copied.</p>
       <p><b>Find online…</b> lists Mod The Sims' newest hair or clothes, closest to the photo first. It reads the site only when you press <b>Look on Mod The Sims</b>, and compares each cover picture with the photo on this PC, which needs a picture-matching model fetched once from the tracker's own GitHub page (<b>Get the model</b>). <b>Try the closest on them</b> puts a few on your Sim without touching the game, and <b>Add</b> checks one and puts it in your Downloads, with the game closed and with Undo. <b>Look in other places too</b> adds links to a few other sites, which open in your browser. Make for the game can also make a hairstyle to the photo (see <b>How do I make new colours for the game?</b>).</p>`},
     {id: "photo-game", part: "photo", t: "How do I put a photo Sim in the game?", b: `
       <p>Close The Sims 2, open the Sim's window (<b>Change…</b> in Photo Sims) and press <b>Put in the game</b> under <b>In the game</b>, then <b>Put them in</b>. They go into the game's Sim Bin, ready to move into a household from Create-a-Family.</p>
-      <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b>, <b>Lipstick in the photo's colour…</b>, <b>Facial hair in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. Their glasses, jewellery and any hair colour you made go in with them. A fit or fat body isn't carried; the window says what was left out. <b>Undo</b> in Tracker's changes takes them out of the Sim Bin again (a Sim already in a household stays there).</p>`},
+      <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b>, <b>Lipstick in the photo's colour…</b>, <b>Glasses in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. Their glasses, jewellery and any hair colour you made go in with them. A fit or fat body isn't carried; the window says what was left out. <b>Undo</b> in Tracker's changes takes them out of the Sim Bin again (a Sim already in a household stays there).</p>`},
     {id: "photo-list", part: "photo", t: "Where are all my photo Sims?", b: `
       <p>In <b>Photo Sims</b>, in the side bar: every Sim you've made from a photo, with whether they're in the game. Each has <b>Change…</b>, <b>Put in the game…</b>, <b>Share…</b> and <b>Pose in Scene</b>.</p>
       <p>Teens and older also have <b>Find a partner</b>, the single Sims in this neighbourhood who could suit them, and <b>See their children</b>, which opens Babies with them as a parent.</p>`},

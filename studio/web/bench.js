@@ -634,9 +634,9 @@ window.StudioBench = (() => {
           if (!faces.length) { res.push({name: s.guid, outfit: wear.outfit, error: "no face found"}); continue; }
           window.__outfitPics[s.guid] = {cv, faces};
         }
-        const list = await SS.closestOutfits(cv, faces, s.sex, s.age || "Adult");
-        const rank = list.findIndex(x => x[0] === wear.outfit), own = list[rank]?.[1] || "";
-        if (rank < 0) { res.push({name: s.guid, outfit: wear.outfit, error: "not offered", top: list.slice(0, 2).map(x => x[1])}); continue; }   // (a uniform or costume the game hides from Create-a-Sim: photo matching never offers it)
+        const list = await SS.closestOutfits(cv, faces, s.sex, s.age || "Adult", null, !!o.shape), all = o.shape ? await SS.closestOutfits(cv, faces, s.sex, s.age || "Adult") : list;   // (o.shape, P1: by shape, whatever its colour: a shape is one choice, so styleFirst is the number to read)
+        const rank = list.findIndex(x => x[0] === wear.outfit), own = all.find(x => x[0] === wear.outfit)?.[1] || "";
+        if (rank < 0 && !(o.shape && own)) { res.push({name: s.guid, outfit: wear.outfit, error: "not offered", top: list.slice(0, 2).map(x => x[1])}); continue; }   // (a uniform or costume the game hides from Create-a-Sim: photo matching never offers it)
         const srank = list.findIndex(x => own ? base(x[1]) === base(own) : x[0] === wear.outfit);
         res.push({name: s.guid, sex: s.sex, outfit: wear.outfit, oname: own, rank: rank < 0 ? null : rank + 1, srank: srank < 0 ? null : srank + 1,
                   top: list.slice(0, 5).map(x => [x[1], +x[3].toFixed(3)]), n: list.length, low: list.find(x => x[5])?.[5].name || "", lowOwn: wear.bottom || "", ...(o.keep ? {pic: cv.toDataURL("image/jpeg", 0.8)} : {})});
