@@ -81,6 +81,13 @@ class ItsPicture(unittest.TestCase):
         self.assertTrue(got[0] < 0.2 < got[-1] * 0.25, got)
         self.assertEqual(ss.fhair_picture(FULL, 128), ss.fhair_picture(dict(FULL), 128))
 
+    def test_cheeks_leave_a_bare_jaw_bare(self):
+        """(2338) the cheeks' shape reaches over the jaw line."""
+        with_jaw, without = (ss.fhair_picture({"rgb": "#4a3020", "k": 1, "u": 1, **more}, 256) for more in ({"j": 1}, {}))
+        self.assertGreater(mean(with_jaw, *self.AREAS["j"]), 0.7)
+        self.assertLess(mean(without, *self.AREAS["j"]), 0.1)
+        self.assertGreater(mean(without, *self.AREAS["k"]), 0.5, "the cheeks themselves stay")
+
     def test_its_colour(self):
         n, _, raw = ss.fhair_picture({"rgb": "#a04020", "h": 1}, 256)
         got = [[raw[4 * (y * n + x) + k] for k in range(3)] for y in range(217, 225) for x in range(110, 146)]
@@ -148,7 +155,7 @@ class IntoTheGame(unittest.TestCase):
         made.undo(file, "downloads")
         self.assertEqual(os.listdir(made.folder), [])
 
-    def put(self, on, found=True, refuse=False, **over):
+    def put(self, on, found=True, refuse=False, cannot=None, **over):
         """What photo_sim_into_game hands the writer: (its answer, the face layers, whose families, what was taken out again)."""
         from studio import savedsim
         seen = {"undone": []}
@@ -200,7 +207,7 @@ class IntoTheGame(unittest.TestCase):
             seen["names"], seen["extra"] = names(sp, 3), kw.get("extra_families")
             return {"file": "Sims 2 Tracker Dev", "raw": b"x", "age": "Adult", "held": 0, "kept_clothes": False, "bottom": None, "wear": ""}
         with mock.patch.object(ss, "FHAIR_IN_GAME", on), mock.patch.object(ss, "_ingame_place", lambda *a: ("game", "install", Made())), \
-                mock.patch.object(ss, "_game_running", lambda: False), mock.patch.object(ss, "_fhair_into_game", lambda *a: ("own-family", "own.package")), \
+                mock.patch.object(ss, "_game_running", lambda: False), mock.patch.object(ss, "_fhair_into_game", **({"side_effect": cannot} if cannot else {"return_value": ("own-family", "own.package")})), \
                 mock.patch.object(ss, "_saved_sim_world", lambda *a: mock.Mock()), mock.patch.object(savedsim, "make", make):
             return ss.photo_sim_into_game(H(), SC(), {"id": "a9f494337c6e8bcc", "hood": "x"}), seen
 
@@ -220,6 +227,16 @@ class IntoTheGame(unittest.TestCase):
             got, seen = self.put(True, **how)
             self.assertIn("error", got)
             self.assertEqual(seen["undone"], ["own.package"], how)
+
+    def test_the_games_nearest_when_theirs_cannot_be_made(self):
+        """they still go in, and the player is told; a file that can't be written stops it, as before."""
+        got, seen = self.put(True, cannot=mu.MakeupError("the game's goatee couldn't be read"))
+        self.assertNotIn("error", got)
+        self.assertIn("uuface-beard-brown", seen["names"])
+        self.assertIn("fhair", got["off"])
+        got, seen = self.put(True, cannot=w.Refused("No."))
+        self.assertIn("error", got)
+        self.assertNotIn("fhair", self.put(True)[0].get("off", []))
 
     def test_waits_for_its_sitting(self):
         self.assertIs(ss.FHAIR_IN_GAME, False)

@@ -600,6 +600,8 @@ class BrowsFromPhoto(unittest.TestCase):
         self.assertLessEqual(len(m.group(1).split()), 12)
         self.assertEqual(m.group(2), "Glasses in the photo's colour…")
         self.assertIn("sp.macc = {...(sp.macc || {}), glasses: got.family};", js)
+        put_on = re.findall(r"Save to keep (?:it|them)\.</p>`;\s*redraw\((\w*)\);", js)   # (2336: what's been made is drawn on them at once)
+        self.assertEqual((len(put_on) >= 5, set(put_on)), (True, {"true"}), put_on)
         self.assertIn("...(Object.keys(sp.macc || {}).length ? {macc: sp.macc} : {})", js, "kept with them when they're saved")
         self.assertIn("const photoFrameOn = ph => frameSeen(ph) && !framePlain(ph);", js)
         self.assertIn("they go in with the game's own colour.", js, "said until its sitting")

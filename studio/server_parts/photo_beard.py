@@ -29,6 +29,18 @@ def _photo_fhair(v):
     return {"rgb": v["rgb"], **parts} if parts else None
 
 
+def _fhair_grid(part, n, d=1.0):
+    """[d inside a part's shape, 0 outside] over one side of the face, as _fhair_thick's."""
+    shape, grid = FHAIR_AT[part], [0.0] * (n * n)
+    for y in range(n):
+        fy = (y + 0.5) / n
+        cross = sorted(xa + (fy - ya) * (xb - xa) / (yb - ya) for (xa, ya), (xb, yb) in zip(shape, shape[1:] + shape[:1]) if (ya > fy) != (yb > fy))
+        for a, b in zip(cross[::2], cross[1::2]):
+            for x in range(max(0, math.ceil(a * 2 * n - 0.5)), min(n, math.ceil(b * 2 * n - 0.5))):
+                grid[y * n + x] = d
+    return grid
+
+
 def _fhair_thick(fhair, n):
     """[thickness] over one side of the face, n by n over x 0-0.5 and y 0-1 of the texture: each part's shape with a soft edge."""
     out = [0.0] * (n * n)
@@ -36,13 +48,9 @@ def _fhair_thick(fhair, n):
         d = fhair.get(part)
         if not d:
             continue
-        shape, grid = FHAIR_AT[part], [0.0] * (n * n)
-        for y in range(n):
-            fy = (y + 0.5) / n
-            cross = sorted(xa + (fy - ya) * (xb - xa) / (yb - ya) for (xa, ya), (xb, yb) in zip(shape, shape[1:] + shape[:1]) if (ya > fy) != (yb > fy))
-            for a, b in zip(cross[::2], cross[1::2]):
-                for x in range(max(0, math.ceil(a * 2 * n - 0.5)), min(n, math.ceil(b * 2 * n - 0.5))):
-                    grid[y * n + x] = d
+        grid = _fhair_grid(part, n, d)
+        if part in "ku" and not fhair.get("j"):   # (2338: the cheeks' hair reaches down over the jaw line, which is bare here)
+            grid = [0.0 if e else g for g, e in zip(grid, _fhair_grid("j", n))]
         for i, g in enumerate(grid):
             if g > out[i]:
                 out[i] = g

@@ -325,6 +325,8 @@ class Studio(TempCase):
                          {"afbodyblousedwaist_blackunderthings": "Bloused waist, black underthings", "CASIE_aftopgranitelady_teal": "Granite lady, teal",
                           "amhairhatbeardgenie_beard_black": "Beard genie hat, beard, black", "efhairpagepunk_pink_clone": "Page punk, pink", "afhairhat_ep6_pirate_black": "Pirate hat, black"},
                          "a creator's own name is left as it is")
+        self.assertEqual(studio_server.wear_labels(["s2t_annasred_afbody_s_0", "s2t_b"], {"s2t_annasred_afbody_s_0": "Sims 2 Tracker made/Sims 2 Tracker Anna's red outfit.package", "s2t_b": ""}),
+                         {"s2t_annasred_afbody_s_0": "Anna's red"}, "(2341) one made here is named as the player named it")
 
     def test_a_word_that_isnt_listed_keeps_its_end(self):
         """(1157) 8.83's longer list broke names that were whole: "gra night", "lad y", "zip per", "sun glass es"."""

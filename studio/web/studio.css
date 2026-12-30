@@ -390,7 +390,8 @@ body.studio-scene-open { overflow: hidden; }
 .sc-onpanel .sc-dlg-head h4 { margin: 0; }
 /* (P1) clothes in the photo's colours: a part and its colour to a line */
 .sc-tint { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
-.sc-tint .sc-mvrow { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0; }
+.sc-tint .sc-mvrow { display: grid; grid-template-columns: minmax(0, 1fr) 160px; align-items: center; gap: 10px; min-height: 36px; margin: 2px 0; }
+.sc-tint .sc-mvrow > .hint { margin: 0; }
 .sc-tint .cp-field { flex: 0 1 auto; margin: 0; }
 .sc-tint .cp-field > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sc-tint .cp-code { width: 9ch; }

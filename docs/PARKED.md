@@ -20,6 +20,7 @@ Everything up to 9.07 (30 Dec 2026) went out with it.
 - Photo Sims: "Shape the glasses to the photo" gives their pair the photo's lenses. The outline is drawn on the photo, to drag into place or change with sliders.
 - Photo Sims have a Necklace menu: the game's own chains, chokers, beads and pendants.
 - Studio draws chandelier, fan and shell earrings with their holes, not as solid plates.
+- Studio: clothes you've made are listed by the name you gave them, and Make for the game no longer shows Front, Side and Back for glasses and jewellery, which it shows laid flat.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
@@ -838,6 +839,7 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
 - **A photo Sim's own facial hair in the game** (P2, 30 Dec 2026, `FHAIR_IN_GAME`, off): written and checked, with tests, and waiting for a Legacy sitting.
   To look at: a full dark beard, a grey one and stubble on light and dark skin, in the Sim Bin, Create-a-Sim (listed under facial hair) and play, close up
   and from the side; an adult who becomes an elder; then Undo. Until then they go in with the nearest of the game's own, and the window says which.
+  On an elder a dark one read from the photo is greyed, as the game greys their hair (2340); the player's own colour is kept. If the game's goatee can't be read they go in with the nearest, and are told.
   Not with hair in a colour of its own: the game takes off facial hair made for another hair colour.
 - **Earrings in the photo** (P5, 30 Dec 2026): hanging ones have no close match in the game (none in plain gold or silver, none for men), so they're only offered. A black stone gets a clear one, as the
   game has no black. The window never says there are no earrings: hidden ears often read as bare. About one in five is missed, mostly in dark photos or among curls.

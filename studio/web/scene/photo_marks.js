@@ -225,12 +225,12 @@
         ph.hairAge = age;
         const hs = await closestHair(ph, await headMap(sp.sex, age), pct => say?.(`Comparing the hairstyles: ${pct}%`));
         const top = hs[0], mine = hs.findIndex(x => x[0] === sp.style || x[4]?.some(c => c[0] === sp.style));
-        if (top && mine !== 0) { ph.styles = hs.slice(0, 5); out.push({what: "Hairstyle", before: sp.sname || "The game's", after: top[1], apply: s => { s.style = top[0]; s.sname = top[1].slice(0, 120); }}); }
+        if (top && mine !== 0) { ph.styles = hs.slice(0, 5); out.push({what: "Hairstyle", before: sp.sname ? wearName(sp.sname) : "The game's", after: wearName(top[1]), apply: s => { s.style = top[0]; s.sname = top[1].slice(0, 120); }}); }
       } catch (er) { console.warn("closer matches, hair:", er); }
       try {
         say?.("Comparing the outfits…");
         const os = await closestOutfits(ph, pct => say?.(`Comparing the outfits: ${pct}%`)), top = os[0];
-        if (top && top[0] !== sp.outfit && (!sp.outfit || os.findIndex(x => x[0] === sp.outfit) !== 0)) { ph.outfits = os.slice(0, 5); out.push({what: "Clothes", before: sp.oname || "The game's", after: top[1], apply: s => wearFound(s, top[0], top[1], top[4], top[5])}); }
+        if (top && top[0] !== sp.outfit && (!sp.outfit || os.findIndex(x => x[0] === sp.outfit) !== 0)) { ph.outfits = os.slice(0, 5); out.push({what: "Clothes", before: sp.oname ? wearName(sp.oname) : "The game's", after: wearName(top[1]), apply: s => wearFound(s, top[0], top[1], top[4], top[5])}); }
       } catch (er) { console.warn("closer matches, clothes:", er); }
     }
     return out;
@@ -1203,7 +1203,7 @@
         sp.eyeg = got.family;
         CUSTOM.clear();   // (the new colour is listed from now on)
         g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "has" : "have"} the new eye colour. Save to keep it.</p>`;
-        redraw();
+        redraw(true);
       });
       return true;
     }
@@ -1230,7 +1230,7 @@
         sp.cmk = eyes ? {...(sp.cmk || {}), [kind]: got.family} : kind === "lipstick" ? {...(sp.cmk || {}), lipstick: got.family} : {...c, [/stubble/.test(it.name) ? "stubble" : "beard"]: got.family};
         CUSTOM.clear();
         g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "wears" : "wear"} it. Save to keep it.</p>`;
-        redraw();
+        redraw(true);
       });
       return true;
     }
@@ -1252,7 +1252,7 @@
         sp.cmk = {...(sp.cmk || {}), brows: got.family};
         CUSTOM.clear();
         g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "has" : "have"} the new brows. Save to keep them.</p>`;
-        redraw();
+        redraw(true);
       });
       return true;
     }
@@ -1287,7 +1287,7 @@
         ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may not be made for that age, or may have left Downloads.",
           own_style: "Their hairstyle is one of the game's that the tracker can't put on a Sim in the game yet, so they wear another.",
           bottom: "The bottom you chose is gone, or isn't made for that age or kind of clothes, so they wear another.", blush: "Their blush was left off, as their face details take its place in the game.",
-          body: "They have the game's usual body, not a fit or fat one."})[k] || ""),
+          body: "They have the game's usual body, not a fit or fat one.", fhair: "Their facial hair couldn't be made from the photo, so they have the nearest of the game's."})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       const said = more => `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${more}</p>`;
       if (got.same) g.msg = `<p class="hint">They're already in the game just like this${got.age ? `, as ${/^[AE]/.test(got.age) ? "an" : "a"} ${esc(got.age.toLowerCase())}` : ""}, so nothing was added.</p>`;

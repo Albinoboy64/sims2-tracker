@@ -1667,6 +1667,9 @@
       ok(tash.parts.m > 0.6 && !tash.parts.j && !tash.parts.k, "a moustache alone: " + JSON.stringify(tash.parts));
       ok(full.parts.m > 0.6 && full.parts.h > 0.6 && full.parts.j > 0.6 && full.parts.k, "a full beard: " + JSON.stringify(full.parts)); ok(dim(full.rgb) < 130, "in its colour: " + full.rgb);
       eq([{m: 1}, {m: 0.9, h: 0.8}, {m: 1, h: 1, j: 0.9}, {m: 0.3, h: 0.3, j: 0.3}, {m: 0.55, h: 0.55, j: 0.55}, {}].map(SS.gameBeard), ["uuface-mustache", "uuface-goatee", "uuface-beard", "uuface-stubble1", "uuface-stubble3", ""], "the nearest of the game's");
+      const greyed = SS.beardGreyed("#2a1a12"), tones = [1, 3, 5].map(i => parseInt(greyed.slice(i, i + 2), 16));
+      ok(Math.min(...tones) > 85 && Math.max(...tones) - Math.min(...tones) < 25, "(2340) an elder's dark beard is greyed: " + greyed);
+      eq(SS.beardGreyed("#b8b4ae"), "#b8b4ae", "one that's grey already stays");
       // (P3) glasses: the frame's colour off a painted face, and the nearest of the game's at each age and sex
       const specs = rim => {
         const c = Object.assign(document.createElement("canvas"), {width: 500, height: 500}), g = c.getContext("2d"); g.fillStyle = "#d8a98c"; g.fillRect(0, 0, 500, 500);

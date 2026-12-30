@@ -126,6 +126,7 @@ class Making(unittest.TestCase):
             planner = types.SimpleNamespace(install=types.SimpleNamespace(idx={"pkgs": ["game.package"] + paths, "cc_from": 1, "tex": {}}), _texname=lambda n: n.split("!")[-1])
             found = ss.made_accessories(planner)
             (fam, x), = found.items()
+            self.assertEqual(x["family"], fam, "2337: read by worn.item, when they go into the game")
             self.assertEqual((x["name"], x["menu"], x["look"], x["at"]), ("Bea", "glasses", "eyeglassesnoframe_black", ["3f", "4f"]))
             self.assertEqual((list(x["mats"]), x["tex"]["frame"].startswith("s2t_bea")), (["frame"], True))
             spec = {"sex": "f", "acc": {"glasses": "eyeglassesnoframe_black"}, "macc": {"glasses": fam}}

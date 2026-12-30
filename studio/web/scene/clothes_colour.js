@@ -185,6 +185,6 @@
       (ph.chose ??= new Set()).add("outfit");
     }
     t.busy = t.making = false; CUSTOM.clear();
-    if (done === doing.length) { ph.tint = null; tintForget(); mine(`${sp.name || "They"} now ${sp.name ? "wears" : "wear"} them. Save to keep it. They're in Create-a-Sim too, with Undo in Tracker's changes.`); }
+    if (done === doing.length) { ph.tint = null; tintForget(); mine(`${sp.name || "They"} now ${sp.name ? "wears" : "wear"} them. Save to keep them. They're in Create-a-Sim too, with Undo in Tracker's changes.`); }
     draw(); await ph.redraw3?.();
   }
