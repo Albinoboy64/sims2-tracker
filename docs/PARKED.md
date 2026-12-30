@@ -20,7 +20,10 @@ Everything waiting here went out in 8.91 to 9.03 (29 Dec 2026).
 - `PHOTO_HAIR_IN_GAME` is off, and `studio/hair_kit.json` has no address, so its download isn't offered. Its files have been on GitHub since 30 Dec 2026
   (pre-release models-3, the owner's yes); the address, `https://github.com/Albinoboy64/sims2-tracker/releases/download/models-3/`, goes in with the switch.
   Its third look on the Legacy copy (30 Dec) passed every mend so far, the way round included, but found the strands had been inside out all along, so the game never showed them from outside.
-  They're turned the right way out, with an inside where you'd see through the hair. That changes how every made hair looks, so it needs one more look in the game before the switch.
+  They're turned the right way out, with an inside where you'd see through the hair. Its fourth look (30 Dec) showed them right, but close up in Create a Sim the strands of tight curls stood out as
+  lighter patches, and a dark bob had slivers of face at its temple. Both are mended and measured here, not yet seen in the game: one more short look before the switch.
+- The alien face shape still comes through hair beside the face, and the game's shape `Caus` a little on some styles; the other twenty-five for women hardly at all (at four in five of them, at most 145 square mm
+  over six views on the worst style, most under 40; up to 1,051 before). On men's short cuts a strong brow or temple does too, a little.
 - Left as they are: on some short cuts the hair crosses the very top edge of the ear, and one braided bob has a small notch in its hairline by one eye.
 - Not tried in the game: swimming, sleeping and hats. A Sim whose ears are at the far end of the ears-out slider may still show them through close hair.
 - Tried on one graphics card only (an RTX 4070) and on the processor. How little memory a card can have isn't known.

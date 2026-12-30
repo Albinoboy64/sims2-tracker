@@ -26,15 +26,24 @@ KINDS = {
 SHORT = dict(n=110, w=.021, long=.042, over=.004)
 COILED = ("tight", "curly", "braids")
 DARK = {"braids": .82, "tight": .80, "curly": .84, "afro": .9}      # (how much darker the skin under the strips is)
+BEGIN = {"afro": .05, "braids": .45}      # (how much of a strip's length it takes to come in: one that began at once showed as a point laid on the hair)
+ROOM = .0032    # how much further off the plain head hair that falls beside the face is held there (m): four in five of the game's face shapes stand out by less than this and `clear`'s own
 INSIDE = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1/3]*3, [.7, .15, .15], [.15, .7, .15], [.15, .15, .7]])
 
 
+def beside(p):
+    """How much of the room by the face a place gets, 0 to 1: beside the brow, the cheekbone and the cheek, where Sims' faces differ most."""
+    x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
+    return np.clip((x - .036)/.01, 0, 1)*np.clip((y - .010)/.015, 0, 1)*np.clip((z - 1.685)/.015, 0, 1)*np.clip((1.800 - z)/.015, 0, 1)
+
+
 def clear(v, f, head, want=.0012, crown=0.):
-    """Every triangle moved out until no point tried on it is in the head. crown: how much further out over the forehead, where the head's own mesh has its rim."""
+    """Every triangle moved out until no point tried on it is in the head. crown: how much further out over the forehead, where the head's own mesh has its rim.
+    head's room: how much further out beside the face."""
     v = v.copy()
     for _ in range(14):
         p = np.einsum("bk,tkc->tbc", INSIDE, v[f])
-        w = np.clip(want + crown*np.clip((p[..., 2] - 1.80)/.01, 0, 1) - hm.at(head["field"], p.reshape(-1, 3)).reshape(len(f), -1), 0, .012)
+        w = np.clip(want + head.get("room", 0)*beside(p).reshape(len(f), -1) + crown*np.clip((p[..., 2] - 1.80)/.01, 0, 1) - hm.at(head["field"], p.reshape(-1, 3)).reshape(len(f), -1), 0, .012)
         if w.max() < 1e-5:
             break
         g = hm.slope(head["slope"], p.reshape(-1, 3)).reshape(p.shape)
@@ -72,6 +81,14 @@ def mesh(solid, triangles, head, soft=1.1, crown=0.):
     if (n*(v2 - v2.mean(0))).sum() < 0:
         f2, n = f2[:, ::-1], -n
     return v2, f2, n
+
+
+def spread(v, down, across):
+    """The places on a strip, (points down it, 3 across, xyz), under each dot of its picture: down and across from 0 to 1."""
+    long = np.stack([[np.interp(down*(len(v) - 1), np.arange(len(v)), v[:, k, c]) for c in range(3)] for k in range(3)])   # (across, xyz, down)
+    a = across[None, :, None]*2
+    left, mid, right = [q.T[:, None] for q in long]
+    return np.where(a < 1, left*(1 - a) + mid*a, mid*(2 - a) + right*(a - 1))
 
 
 def scalp(head):
@@ -396,17 +413,22 @@ class Finish:
         cw, ch = size//across, size//int(np.ceil(n/across))
         w, h = cw - 2*pad, ch - 2*pad
         tt, ss = (np.arange(h) + .5)/h, (np.arange(w) + .5)/w
-        plain = self.kind in ("straight", "wavy")
+        plain, begin, afro = self.kind in ("straight", "wavy"), BEGIN.get(self.kind, .30), self.kind == "afro"
         uv, drawn = np.zeros((len(v), 2)), []
         for j in range(n):
             s, a = self.strands(w, h, k["w"]*100, float(size_m[j])*100, rng)
             ragged = (np.sin(ss*37 + j) + np.sin(ss*61 + 2*j) + np.sin(ss*113 + 3*j))[None]*(.10 if plain else .08)
             thin = 0*np.clip(1 - (1 - tt)[:, None]/.3, 0, 1)
             top = .07*(1 + np.sin(ss*43 + 5*j)*np.sin(ss*17 + 2*j))[None]              # (its locks start at different heights: a straight edge would show)
-            a = a*np.clip((tt[:, None] - top)/.05, 0, 1)*np.clip((1 - tt)[:, None]/(.06) + ragged - thin, 0, 1)
+            a = a*np.clip((tt[:, None] - top)/begin, 0, 1)*np.clip((1 - tt)[:, None]/(.06) + ragged - thin, 0, 1)
             p = np.stack([np.interp(tt*(m - 1), np.arange(m), path[j, :, c]) for c in range(3)], 1)
+            if self.kind == "braids":                                          # (on the head itself the skin's own plaits are enough: bits of a loose one glinted there)
+                a = a*np.clip((self.head["top"] - .045 - p[:, 2:])/.03, 0, 1)
             x, y = (j % across)*cw + pad, (j//across)*ch + pad
-            s = s - (s*a).sum()/max(a.sum(), 1)
+            if afro:                                                           # (the same coils as the skin's: coils of its own stood out on it as patches)
+                s = self.fuzz(spread(v[ix[j]], tt, ss).reshape(-1, 3)).reshape(h, w)
+            else:
+                s = s - (s*a).sum()/max(a.sum(), 1)
             drawn.append((s, a, self.colour(p), x, y))
             u = np.stack([np.full(m, x + .5), np.full(m, x + w/2), np.full(m, x + w - .5)], 1)/size
             uv[ix[j].ravel()] = np.stack([u, np.repeat((y + .5 + np.linspace(0, 1, m)*(h - 1))[:, None], 3, 1)/size], -1).reshape(-1, 2)
@@ -418,8 +440,11 @@ class Finish:
             for s, a, col, x, y in drawn:
                 own = np.clip(col[:, 0] + gain, 1, 98)[:, None]
                 room = np.clip((own + 8)/26, .85 if coiled else .5, 1)
-                root = 1 + self.lit*(np.interp(tt, [0, .3, 1], [.86, 1, 1.03])[:, None] - 1)
-                light = np.clip(own*root + s/shade*amp*room*(1.25 if coiled else 1), 0, 99)
+                if afro:
+                    light = np.clip(own*self.dark() + s*self.amp*self.much()*np.clip((own + 8)/26, .5, 1), 0, 99)
+                else:
+                    root = 1 + self.lit*(np.interp(tt, [0, .3, 1], [.86, 1, 1.03])[:, None] - 1)
+                    light = np.clip(own*root + s/shade*amp*room*(1.25 if coiled else 1), 0, 99)
                 c = np.clip((light + 6)/(col[:, 0][:, None] + 6), .4, 1.35)
                 warm = np.clip((own - light)*.10, 0, 3)                         # (the game's shadows are warm)
                 rgb = hm.unlab(np.dstack([light, col[:, 1][:, None]*c + warm, col[:, 2][:, None]*c]).reshape(-1, 3)).reshape(h, w, 3)
@@ -429,9 +454,17 @@ class Finish:
         layers = [f[np.tile(np.repeat(lay == j, m - 1), 4)] for j in range(3)]
         return dict(V=v, N=np.repeat(nn[:, :, None], 3, 2).reshape(-1, 3), UV=uv), layers, paint
 
+    def dark(self):
+        """How light the skin under the strips is, against the hair's own."""
+        return 1 - (1 - DARK.get(self.kind, .94))*self.lit
+
+    def much(self):
+        """How strongly the skin's light and dark are painted."""
+        return .9 if self.seen[0] < 50 else .8
+
     def fuzz(self, p):
         """An afro's close coils: small soft spots, light and dark."""
-        line = sum(k*nd.map_coordinates(self.noise, (p/g).T % 72, order=1, mode="grid-wrap") for k, g in ((1, .0024), (.6, .0048)))
+        line = sum(k*nd.map_coordinates(self.noise, (p/g).T % 72, order=1, mode="grid-wrap") for k, g in ((.9, .0013), (1, .0024), (.6, .0048)))
         return line/(line.std() + 1e-9)
 
     def painted(self, p, v, f):
@@ -552,7 +585,7 @@ class Finish:
         empty = np.ones((size, size), bool)
         empty[y, x] = False
         fill = tuple(nd.distance_transform_edt(empty, return_distances=False, return_indices=True))
-        amp = self.amp*(.9 if self.seen[0] < 50 else .8)
+        amp = self.amp*self.much()
 
         def go(gain):
             r = np.clip(col[:, 0] + gain, 1, 98)
@@ -566,7 +599,8 @@ class Finish:
 
     def make(self):
         """The hair's groups, from the inside out: [{name, V, N, UV, F, tex, solid}]."""
-        head, hair = self.head, self.photo["hair"]
+        self.head = head = dict(self.head, room=0. if self.up or self.short and not self.eared else ROOM)    # (cut above the ears or tied up, it lies flat at the temples, as the game's does)
+        hair = self.photo["hair"]
         grid, field, gap, z = head["grid"], head["field"], head["gap"], head["grid"][..., 2]
         a, b = hm.blurred(self.lab, self.sure, .8/self.px)
         self.fine = self.lab[..., 0] - (a/np.maximum(b, 1e-4)[..., None])[..., 0]
@@ -587,7 +621,7 @@ class Finish:
         cv = hair_mend.sunk(cv, cf, sv, sf, sn, head, lambda v: clear(v, cf, head))
         sv = hair_mend.lifted(sv, sf, sn, np.concatenate([cv, top[0]]), np.concatenate([cf, top[1] + len(cv)]), head, lambda v: clear(v, sf, head, crown=.0026))
         self.own_cap = (cv, cf)
-        dark = 1 - (1 - DARK.get(self.kind, .94))*self.lit
+        dark = self.dark()
         cap, cap_go = self.surface(np.concatenate([cv, top[0]]), np.concatenate([cf, top[1] + len(cv)]), np.concatenate([cn, top[2]]), 512, False, dark*(1 - .15*self.lit), hairy)
         skin, skin_go = self.surface(sv, sf, sn, 1024 if self.long else 512, True, dark, hairy)
 

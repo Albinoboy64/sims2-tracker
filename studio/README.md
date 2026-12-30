@@ -51,12 +51,19 @@ Create parts) fill the window.
     photo shows it (`hair_head.seen`), everything is made on that, and `hair_make` turns the finished hair back. Seen right in the third sitting.
   - **From its third Legacy sitting** (30 Dec 2026): the way round, the slits by the ears and the plain patches were right at every age looked at. It found the strands had been inside out from the
     start: their triangles faced inwards, so the game showed only the smooth skin from outside, and strands only where you look in behind the hair. Every drawing and measure here showed both
-    sides, so none of them could tell. Mended after it, not yet seen in the game:
+    sides, so none of them could tell. Mended after it, and seen right in the fourth:
     - the strips face outwards, and `hair_math.draw` leaves out what faces away, as the game does (`facing`);
     - a look in behind the hair, by a temple or under its ends, went through to the room (400 to 2,200 square mm in a view of long hair). `hair_mend.lined` gives every strip an inside, and
-      the skin one wherever it's needed; at most 31 now, on the heads and ages measured;
+      the skin one wherever it's needed; at most 31 after it on the heads and ages measured (77 on grown-ups since the fourth sitting's mends, in one view of one style: a sliver by the ends);
     - strands that can be seen have to lie right: they're kept off an ear that shows (`off_ears`), and a thin one that reaches out of a short cut is cleared (`spikes`), though not a flat
       lock of the hair's own skin.
+  - **From its fourth Legacy sitting** (30 Dec 2026): the strands showed the right way out at every age looked at, and moved with a Sim on a lot. Mended after it, not yet seen in the game:
+    - on tight curls the strips stood out as lighter patches on a softer, darker skin. An afro's strips now wear the very pattern of the skin under them (`spread` says what lies under each dot
+      of a strip's picture, `fuzz` is both's), as dark as it; other strips come in over the first third of their length (`BEGIN`), and loose plaits only below the crown;
+    - slivers of face came through at the temple of a dark bob. Sims' faces differ most beside the brow, the cheekbone and the cheek: four in five of the game's shapes for women stand out there
+      by up to about 4 mm, and the hair lay 1 to 2 mm off the plain head. `clear` holds hair that falls beside the face 3.2 mm further off there (`ROOM`, `beside`); hair cut above the ears or tied up
+      lies flat, as the game's does;
+    - a sharp corner of the hair's own skin on the cheek is cleared below the brow (`corners`), but only where it's seen square on with the face beside it: edge on, a broad lock looks as thin.
   - **From the main chat's check of it** (30 Dec 2026): the page loads Scene's scripts itself before it looks for a face (`Studio.sceneScripts`; 2323: opened without Scene, no photo could
     be read). Left while a hair is being made, it asks nothing and shows that hair again on coming back, or once the page is opened afresh, done or not (`unseen` in `hairkit.status`, until
     `view.json` has given its picture; 2324), or says why it couldn't be made (2328). The photo and its two cut-outs go once a hair is done, and what the tracker closed on half way goes when it next looks (2325). The page's

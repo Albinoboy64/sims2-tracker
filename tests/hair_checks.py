@@ -298,10 +298,75 @@ if __name__ == "__main__":
         assert shown(hair_mend.off_ears([p], ear, [1])[0]) < .1 and shown(hair_mend.off_ears([p], ear, [-1])[0]) > .9
         assert shown(hair_mend.off_ears([dict(p, name="hairalpha3")], ear, [1])[0]) > .9
 
+    def strips_of_close_coils_match_the_skin():
+        """An afro's strips are painted with the very pattern of the skin under them: drawn apart, they stood out as patches."""
+        import hair_finish
+        from scipy import ndimage as nd
+        path = np.stack([np.zeros(5), np.full(5, .1), np.linspace(1.76, 1.72, 5)], 1)
+        wide = np.stack([path - [.01, 0, 0], path, path + [.01, 0, 0]], 1)
+        down, across = (np.arange(24) + .5)/24, (np.arange(12) + .5)/12
+        at = hair_finish.spread(wide, down, across)
+        assert np.allclose(at[..., 0], (across*.02 - .01)[None]) and np.allclose(at[..., 2], (1.76 - .04*down)[:, None])
+        lock = object.__new__(hair_finish.Finish)
+        noise = nd.gaussian_filter(np.random.default_rng(3).standard_normal((72,)*3), .7, mode="wrap")
+        lock.k, lock.rng, lock.kind, lock.amp, lock.lit, lock.noise = dict(w=.02), np.random.default_rng(1), "afro", 8., .5, noise/noise.std()
+        lock.seen, lock.head, lock.out = np.array([40., 5, 5]), dict(top=1.87), np.zeros(hm.SIZE, np.float32)
+        lock.lines = lambda: (path[None], np.array([.04]), np.array([0]))
+        lock.outward = lambda p: np.broadcast_to([0., 1, 0], p.shape)
+        lock.settle = lambda q, c: q
+        lock.strands = lambda w, h, *a: (np.random.default_rng(2).normal(0, 9, (h, w)), np.ones((h, w)))   # (a drawing of its own, which mustn't be used)
+        lock.colour = lambda p: np.tile([40., 5, 5], (len(p), 1))
+        real, hair_finish.clear = hair_finish.clear, lambda v, *a: v
+        try:
+            mesh, layers, paint = lock.strips()
+        finally:
+            hair_finish.clear = real
+        tex = paint(0.)
+        y, x = np.nonzero(tex[..., 3] > 200)
+        _, which, where = hm.raster(np.c_[mesh["UV"]*1024, np.zeros(len(mesh["UV"]))], layers[0], 1024, 1024)
+        on = which[0][y, x] >= 0
+        y, x = y[on], x[on]
+        b = where[0][y, x]
+        q = (mesh["V"][layers[0][which[0][y, x]]]*np.c_[1 - b.sum(1), b][..., None]).sum(1)
+        want = np.clip(40*lock.dark() + lock.fuzz(q)*lock.amp*lock.much(), 0, 99)
+        got = hm.lab(tex[y, x, :3].astype(np.float32))[:, 0]
+        assert len(got) > 500 and np.abs(got - want).mean() < 1.5, np.abs(got - want).mean()
+
+    def room_beside_the_face():
+        """Hair by the brow and the cheek stands off the plain head, as Sims' faces are wider there; elsewhere, or for a short cut, it doesn't."""
+        import hair_finish
+        size, grid = hm.SIZE, hm.grid()
+        flat = dict(field=(grid[..., 0] - .05).astype(np.float32), slope=np.gradient((grid[..., 0] - .05).astype(np.float32)))   # (a head whose side is a plain wall at x = 5 cm)
+        def off(y, z, **more):
+            v = np.array([[.051, y, z], [.051, y + .004, z], [.051, y, z + .004]])
+            return float(hair_finish.clear(v, np.array([[0, 1, 2]]), dict(flat, **more))[:, 0].min() - .05)
+        assert len(size) == 3 and off(.05, 1.75, room=hair_finish.ROOM) > .0040, off(.05, 1.75, room=hair_finish.ROOM)
+        assert off(.05, 1.75) < .0020 and off(-.05, 1.75, room=hair_finish.ROOM) < .0020 and off(.05, 1.82, room=hair_finish.ROOM) < .0020
+
+    def sharp_corners_on_the_cheek():
+        """A corner of the hair's own skin that points across the cheek is cleared; the same on the forehead, or a strand's, isn't."""
+        face = sheet(-.09, .09, 1.60, 1.85, y=.05)
+        def corner(name, z):
+            return dict(part(name, False, -.05, -.02, z, z + .003, y=.055), tex=np.full((16, 16, 4), 255, np.uint8))   # (a dot of its picture about as big as a real one's)
+        hair = part("hairalpha3", False, -.09, -.05, 1.60, 1.85, y=.055)
+        body = part("hair", True, -.09, .09, 1.86, 1.90)
+        up = part("hairalpha3", False, -.09, -.05, 1.84, 1.87, y=.055)
+        low, high, lock = [hair_mend.swept([body, up, hair, corner(n, z)], face)[3] for n, z in (("hairalpha3", 1.70), ("hairalpha3", 1.80), ("hairalpha5", 1.70))]
+        assert shown(low) < .4 and shown(high) > .8 and shown(lock) > .8, (shown(low), shown(high), shown(lock))
+        skin, on, straight = np.zeros((60, 60), bool), np.zeros((60, 60), bool), np.ones((60, 60))
+        skin[:, :20], on[:, :50] = True, True
+        skin[30:32, 20:32] = True                                              # (a corner over the face)
+        assert hair_mend.corners(skin, skin, on, straight, 1000)[30, 28]
+        assert not hair_mend.corners(skin, skin, on, straight*.3, 1000).any(), "a lock seen edge on"
+        skin[:, 32:52] = True                                                  # (the hair on the face's far side)
+        rim = np.zeros((60, 60), bool)
+        rim[:, 47:50] = True                                                   # (the face's far edge: hair on it, the room beside it)
+        assert not hair_mend.corners(rim, rim, on, straight, 1000).any(), "the far edge"
+
     q = sheet(0, 1, 0, 1)
     facing = float(np.sign(np.cross(q["V"][1] - q["V"][0], q["V"][2] - q["V"][0])[1]))   # (turned over and its corners taken the other way round, it faces the way it did)
 
-    for check in (seen_from_outside_only, thin_strands_of_a_short_cut, strands_off_a_bare_ear, the_photos_way_round, the_picture_is_the_games, loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
+    for check in (strips_of_close_coils_match_the_skin, room_beside_the_face, sharp_corners_on_the_cheek, seen_from_outside_only, thin_strands_of_a_short_cut, strands_off_a_bare_ear, the_photos_way_round, the_picture_is_the_games, loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
                   the_heads_edge_is_closed, nowhere_left_plain, nothing_comes_through_the_skin, ears_that_stand_out, both_ears_of_short_hair):
         check()
         print("ok", check.__name__, flush=True)

@@ -216,6 +216,15 @@ def strand(p):
     return not p["solid"] and p["name"] != "hairalpha3"
 
 
+def shell(p):
+    """Whether a part is the hair's own skin."""
+    return p["name"] == "hairalpha3"
+
+
+def no_solid(p):
+    return not p["solid"]
+
+
 def lined(parts, head, size=420, sides=24, least=.35):
     """The parts with an inside where one is needed. The game shows a triangle only from its outside, so a look in behind the hair, by the forehead or under its ends, went right through
     to the room. Every strand gets one, as it bends away at the hair's edge; of the rest, each triangle that would fill such a place."""
@@ -244,6 +253,9 @@ def lined(parts, head, size=420, sides=24, least=.35):
     return [dict(p, F=np.concatenate([p["F"], p["F"][(w > 1) | strand(p)][:, ::-1]])) for p, w in zip(parts, wanted)]
 
 
+BROW = 1.755     # below this (m) the hair's edge beside the face has no sharp corners
+
+
 def spikes(full, skin, k, slim=.006, out=.004):
     """Thin strands that reach out of an outline: what of it is narrower than slim and gets further than out from the rest (m). k: picture points a metre."""
     e = lambda m: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*int(round(m*k/2)) + 1,)*2)
@@ -256,6 +268,19 @@ def spikes(full, skin, k, slim=.006, out=.004):
     return thin & (far > out*k)[lb]
 
 
+def corners(skin, hair, bare, square, k):
+    """The sharp corners the hair's own skin points across the face with. bare: where the head is; square: how squarely each place is seen. Edge on, a broad lock is thin too, and
+    past the cheek it's the room that lies beside it, not the face: neither is a corner."""
+    burr = spikes(skin, np.zeros(skin.shape, bool), k, .005, .0025)
+    n, lb = cv2.connectedComponents(burr.astype(np.uint8), connectivity=8)
+    for j in range(1, n):
+        piece = lb == j
+        by = (cv2.dilate(piece.astype(np.uint8), np.ones((3, 3))) > 0) & ~hair
+        if square[piece].min() < .5 or not by.any() or not bare[by].all():
+            burr[piece] = False
+    return burr
+
+
 def swept(parts, head, size=420, sides=12, times=5, short=False):
     """The parts looked at from all round, nothing else in the way: any piece of hair that stands apart from the rest in the outline is made see-through where
     it was seen. (Two places can touch and still show a gap from the side.) So is a small patch by itself on the bare face or neck, as the top of a beard leaves.
@@ -266,24 +291,30 @@ def swept(parts, head, size=420, sides=12, times=5, short=False):
     k, middle = framed(v, size)
     new = {id(p["tex"]): p["tex"] if p["solid"] else p["tex"].copy() for p in parts}
     pics = [new[id(p["tex"])] for p in parts]
+    area = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)*k*k + 1e-9
     views, angles = [], [(y, 0) for y in np.arange(sides//2)*2*np.pi/sides] + [(y, .3) for y in np.arange(sides)*2*np.pi/sides + .3]   # (level, the other side's outline is the same)
     for angle in angles + [(y, 0) for y in (-1.6, -.8, 0, .8, 1.6)]:
-        face, cam = None, [*angle, 0, k, size/2, middle]
-        spot, t, b, near = hm.outline(hm.project(v, cam), f, size, size)
+        face, bare, square, cam = None, None, None, [*angle, 0, k, size/2, middle]
+        seen_as = hm.project(v, cam)
+        spot, t, b, near = hm.outline(seen_as, f, size, size)
         if len(views) >= len(angles):                                          # (what lies on the skin, not what's seen past the neck)
             skin = hm.raster(hm.project(head["V"], cam), head["F"], size, size)[0][0].ravel()
             seen = near > skin[spot]
             spot, t, b = spot[seen], t[seen], b[seen]
             face = np.full(size*size, -9.)
             np.maximum.at(face, spot, near[seen])
-            face = ((skin > -9) & (face - skin < .03)).reshape(size, size)
+            face, bare = ((skin > -9) & (face - skin < .03)).reshape(size, size), (skin > -9).reshape(size, size)
+            e, g = [(seen_as[f[t, c]] - seen_as[f[t, 0]])[:, :2] for c in (1, 2)]
+            mine, square = np.array([shell(p) for p in parts])[own[t]], np.zeros(size*size)
+            np.maximum.at(square, spot[mine], (np.abs(e[:, 0]*g[:, 1] - e[:, 1]*g[:, 0])/area[t])[mine])
+            square = square.reshape(size, size)
         elif short:
             there = np.zeros(size*size, bool)
             there[hm.outline(hm.project(head["V"], cam), head["F"], size, size)[0]] = True
-        views.append((spot, own[t], (uv[f[t]]*np.c_[1 - b.sum(1), b][..., None]).sum(1), face, there.reshape(size, size) if short and face is None else None))
+        views.append((spot, own[t], (uv[f[t]]*np.c_[1 - b.sum(1), b][..., None]).sum(1), face, there.reshape(size, size) if short and face is None else None, bare, square))
     for _ in range(times):
         found = 0
-        for spot, who, at, face, there in views:
+        for spot, who, at, face, there, bare, square in views:
             a, places = np.zeros(len(who), np.float32), []
             for j, (p, tex) in enumerate(zip(parts, pics)):
                 m = np.nonzero(who == j)[0]
@@ -291,7 +322,14 @@ def swept(parts, head, size=420, sides=12, times=5, short=False):
                 a[m] = 1 if p["solid"] else tex[y, x, 3]/255
                 places.append((m, y, x))
             shows = (1 - np.exp(np.bincount(spot, np.log(np.maximum(1 - a, 1e-6)), size*size))).reshape(size, size)
-            apart, thin = np.zeros((size, size), bool), None
+            apart, thin, burr = np.zeros((size, size), bool), None, None
+            if face is not None:                                               # (a sharp corner of the hair's own skin on the cheek; a fringe may come to points)
+                own = np.zeros(size*size)
+                for p, (m, _, _) in zip(parts, places):
+                    if shell(p):
+                        np.maximum.at(own, spot[m], a[m])
+                burr = corners(own.reshape(size, size) > .35, shows > .35, bare, square, k)
+                burr[:max(0, int(middle - k*(BROW - hm.MIDDLE[2])))] = False
             if there is not None:                                              # (a flat lock seen edge on is thin too, but the hair's own skin is in it)
                 skins = np.zeros(size*size)
                 for p, (m, _, _) in zip(parts, places):
@@ -307,13 +345,13 @@ def swept(parts, head, size=420, sides=12, times=5, short=False):
                     many = np.bincount(lb.ravel(), minlength=n)
                     off &= ((np.bincount(lb[face], minlength=n) > .8*many) & (many < .0008*k*k))[lb]
                 apart |= off
-            for where, only, wide in ((apart, False, 5), (thin, True, 11)):
+            for where, only, wide in ((apart, no_solid, 5), (thin, strand, 11), (burr, shell, 5)):
                 if where is None or not where.any():
                     continue
                 hit = where.ravel()[spot]
                 found += int(where.sum())
                 for p, tex, (m, y, x) in zip(parts, pics, places):
-                    if (strand(p) if only else not p["solid"]) and hit[m].any():
+                    if only(p) and hit[m].any():
                         mark = np.zeros(tex.shape[:2], np.uint8)
                         mark[y[hit[m]], x[hit[m]]] = 1
                         tex[cv2.dilate(mark, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (wide, wide))) > 0, 3] = 0
