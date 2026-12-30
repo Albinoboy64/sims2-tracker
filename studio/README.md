@@ -57,7 +57,7 @@ Create parts) fill the window.
       the skin one wherever it's needed; at most 31 after it on the heads and ages measured (77 on grown-ups since the fourth sitting's mends, in one view of one style: a sliver by the ends);
     - strands that can be seen have to lie right: they're kept off an ear that shows (`off_ears`), and a thin one that reaches out of a short cut is cleared (`spikes`), though not a flat
       lock of the hair's own skin.
-  - **From its fourth Legacy sitting** (30 Dec 2026): the strands showed the right way out at every age looked at, and moved with a Sim on a lot. Mended after it, not yet seen in the game:
+  - **From its fourth Legacy sitting** (30 Dec 2026): the strands showed the right way out at every age looked at, and moved with a Sim on a lot. Mended after it, and seen right at the fifth (30 Dec):
     - on tight curls the strips stood out as lighter patches on a softer, darker skin. An afro's strips now wear the very pattern of the skin under them (`spread` says what lies under each dot
       of a strip's picture, `fuzz` is both's), as dark as it; other strips come in over the first third of their length (`BEGIN`), and loose plaits only below the crown;
     - slivers of face came through at the temple of a dark bob. Sims' faces differ most beside the brow, the cheekbone and the cheek: four in five of the game's shapes for women stand out there
