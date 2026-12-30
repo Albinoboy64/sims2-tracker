@@ -1,7 +1,7 @@
   // ---- (P1, 30 Dec 2026) Their clothes in the photo's own colours, in one step: the top, the bottom and each garment of a full outfit (E16's
   // parts) in the colour the photo shows on that part of them, seen on their Sim before anything is made, then made by Make for the game's own
   // routes and worn. One colour a garment: patterns and prints aren't copied. ph.tint while the panel is open.
-  const TINT_LEAST = 8, TINT_ALIKE = 18, TINT_SHARE = 0.18, TINT_TRIM = 20, TINT_DARK = 28, TINT_LIGHT = 60, TINT_APART = 25, TINT_WAIST = 0.32, TINT_MOST = 6, TINT_CLOSE = 45;
+  const TINT_LEAST = 8, TINT_ALIKE = 18, TINT_SHARE = 0.18, TINT_TRIM = 20, TINT_DARK = 28, TINT_LIGHT = 60, TINT_APART = 18, TINT_WAIST = 0.32, TINT_MOST = 6, TINT_CLOSE = 45;
   const tintLab = c => labOf(c), tintFar = (p, q) => Math.hypot(0.5 * (p[0] - q[0]), p[1] - q[1], p[2] - q[2]);
   // the colours of a part of what they wear, most of it first: [{rgb, share}]. cloth: whatWorn's; z: top, low, feet, or all for both of the first two
   function clothColours(cloth, z) {

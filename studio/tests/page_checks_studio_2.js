@@ -1054,6 +1054,7 @@
       const jeans = S.tintHalves([{own: "#62656b", waist: 0.29, areas: [{lab: [36, 0.4, -3.5], from: 0.35, to: 1, own: "#53555a", where: "Bottom half"}, {lab: [60.3, 0, -3.9], from: 0.04, to: 0.4, own: "#8e9298", where: "Top half"}]}], cloth)[0].areas;
       eq(jeans.map(a => [a.from, a.to, a.lab]), [[0.29, 1, [48.2, 0.2, -3.7]], [0.04, 0.29, [48.2, 0.2, -3.7]]], "jeans with light hips, told from the top by height");
       eq(two.map(a => [a.where, a.from, a.to]), [["Top half", 0, 0.32], ["Bottom half", 0.32, 1]], "an outfit in one cloth, divided at the waist");
+      eq(S.tintHalves([one], {top: some([77, 101, 129]), low: some([36, 36, 36]), feet: []})[0].areas.length, 2, "a blue shirt and black trousers");
       eq(S.tintHalves([one], {top: some(red), low: some(red), feet: []}), [one], "a dress stays whole");
       eq(S.shapesOf([["1", "afbodydress_red", "", {top: [200, 0, 0], low: [200, 0, 0]}, 8], ["2", "afbodydress_blue", "", {top: [0, 0, 200], low: [0, 0, 200]}, 8], ["3", "afbodydress_red", "x.package", {top: [0, 0, 200], low: null}, 8]], {top: [10, 10, 190], low: null}, 0).map(([x, all]) => [x[0], all.length]), [["2", 2], ["3", 1]],
         "one of each shape, the colour nearest the photo's, a Downloads one by itself");
