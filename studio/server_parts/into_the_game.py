@@ -611,6 +611,20 @@ def _games_own_hair(planner, style):
     return bool(p and not p["cc"] and style not in planner._hair_db()["by_key"])
 
 
+def _hair_cant(planner, style, stage, sex):
+    """(2272) Whether Put in the game would put another hairstyle on them, known beforehand: _games_own_hair, or (2289) an elder's from Downloads that
+    comes in no grey: the game keeps an elder's hair grey, so a style with only a blue one can't go in. Not one made here, whose first style is worn."""
+    p = photo_hair_db(planner)["by_key"].get(style)
+    if stage != 4 or not MADE_HAIR_IN_GAME or not p or not p["cc"] or style.lower().startswith("1c050000:"):
+        return _games_own_hair(planner, style)
+    return not _made_hair(planner, {"style": style, "sex": sex}, 4)[0] and not _wears_style(planner, style, _pick_hair(planner, style, sex))
+
+
+def _pick_hair(planner, style, sex):
+    from studio import savedsim
+    return savedsim.pick_hair(planner, style, None, sex, 4, "grey")
+
+
 def _custom_looks(planner, spec, stage):
     """(8.44, cc_check.CUSTOM_LOOKS) What of a photo Sim's custom colours and make-up Put in the game can write, at this
     life stage: (the spec with only those left on it, {texture layer: its family}). Each is found in the 3D index as

@@ -282,6 +282,14 @@ class Copy(unittest.TestCase):
         self.assertTrue(lt.doors_open(moved))
         self.assertFalse(lt.doors_open([r if r[0] != lt.T_XMTO else (*r[:4], r[4][:-2] + struct.pack("<h", 7)) for r in moved]), "a part of another's isn't the lead")
         self.assertFalse(lt.doors_open(place(lot, bin_lot(), THINGS[1:])), "no door on it")
+        # (2292) an archway has no door in it to stay open; two of the game's named so have
+        named = lambda m: [(*r[:4], r[4].replace(lt._model(r[4]).encode(), m.encode())) if r[0] == lt.T_OBJECT and r[2] == 8 else r for r in never]   # noqa: E731
+        was = lt._model(next(r[4] for r in never if r[0] == lt.T_OBJECT and r[2] == 8))
+        self.assertTrue(was and lt.doors_open(named("x" * len(was))))
+        with mock.patch.object(lt, "_model", lambda d: "doorwalnutarch"):
+            self.assertFalse(lt.doors_open(never))
+        self.assertEqual([bool(lt.ARCHWAY.search(m)) for m in ("doorarchdeco", "doorclub1archdiagonal", "doorcolonialtwotileemptyarch", "doortwotilewidefrenchemptyarch", "doorcolonialtwotilearch", "doortwotilewidefrencharchdiagonal", "doorwalnut", "")],
+                         [True] * 4 + [False] * 4)
         kept = [lt.read_objm(next(r[4] for r in bin_lot() if r[0] == lt.T_OBJM and r[2] == 1))["table"][i - 1] for i in (20, 21)]
         self.assertTrue(lt.wakes(kept))
         self.assertEqual(om["table"][7:12], kept + [lt.NEW_SLOT] * 3)

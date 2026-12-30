@@ -2222,7 +2222,7 @@
     });
     await check("2286, 2287: a hairstyle that can't go into the game yet says so when the Sim is opened again, and as soon as the menu moves", async () => {
       const cant = "2c17b74a:0cbffb01", made = await api("/api/studio/photosim", {sim: {name: "Bo", sex: "m", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black", style: cant, sname: "amhairsemibald_black"}});
-      const realFetch = window.fetch, says = () => !q("#scPhStyleCant").hidden;
+      const realFetch = window.fetch, says = () => !q("#scPhStyleCant").hidden && q("#scPhStyleCant").style.visibility !== "hidden", topOf = () => q("#scPhStyle").getBoundingClientRect().top;
       window.fetch = async (u, o, ...a) => {
         const s = String(u), give = v => new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}});
         if (s.startsWith("/api/face3d/status")) return give({state: "ready", error: null, progress: null});
@@ -2235,7 +2235,7 @@
         await until(() => q("#scPhStyleCant") && says(), "said for the style they were saved in");
         q("#scPhSteps [data-ph-step=wear]").click(); await until(() => q("#scPhStyle")?.offsetWidth && says(), "on its own tab too");
         const pick = v => { const m = q("#scPhStyle"); m.focus(); m.value = v; m.dispatchEvent(new Event("change", {bubbles: true})); };
-        pick(""); eq([says(), document.activeElement?.id], [false, "scPhStyle"], "gone at once, the menu still in use");
+        const top = topOf(); pick(""); eq([says(), document.activeElement?.id, topOf()], [false, "scPhStyle", top], "gone at once, the menu still in use and where it was (2293)");
         pick(cant); eq([says(), document.activeElement?.id], [true, "scPhStyle"], "and back at once");
       } finally {
         window.fetch = realFetch;
@@ -3551,6 +3551,12 @@
             const drag = (...xs) => { X.kit.dragStart(["items"], "test"); for (const x of xs) X.kit.moveBy(x - it.rec.place.x, 0); X.kit.dragEnd(); return it.rec.place.z || 0; }, set = (x, z) => Object.assign(it.rec.place, {x, y: 0, z});
             set(-3, 0); const lawn = drag(6); ok(lawn < -2, "past the edge: down on the ground"); ok(drag(5) < -2, "along the ground"); eq(drag(-3), 0, "dragged back in: on the floor it was dropped off");
             ok(drag(6) < -2, "off it once more"); eq(drag(-3, 6, -3), 0, "in, out and in again in one drag"); drag(6); X.kit.raiseSel(true, false); X.kit.dragEnd(); ok(drag(-3) < -2, "forgotten once it's raised by hand");
+            // (2295) kept through Undo, a drag let go with Esc, another choice of where to stand and back, and being let go on paving
+            set(-3, 0); drag(6); const low2 = X.kit.take("items"); eq(drag(-3), 0, "back up"); X.kit.put("items", low2); ok(it.rec.place.z < -2, "put back, as Undo and Esc do: down again"); eq(drag(-3), 0, "and it still knows its floor");
+            drag(6); await X.kit.change(["bg"], () => { S.scene.lot = {id: 1, where: "back"}; }); await X.kit.change(["bg"], () => { S.scene.lot = {id: 1}; }); eq(drag(-3), 0, "another place to stand, and back");
+            const paved = deep.map((v, n) => n % 3 === 0 ? v / 2 + 6 : n % 3 === 2 ? v + 0.05 : v); under.push(mesh(paved, {floor: true})); S0.room = {slot: 90, stage: {body: {parts: under}}};
+            drag(6); ok(it.rec.place.z < -2, "on the paving"); eq(drag(-3), 0, "off the paving: up on its floor"); ok(!("off" in X.kit.sceneDoc().items[0].place), "not in what's saved"); under.pop();
+            set(6, lawn);
             // (2281, 2290, 2291) one that was always on the lawn stays there, under a balcony or a bridge
             set(6, lawn); ok(Math.max(drag(1), drag(-3), drag(6)) < -2, "never off a floor: on the ground all along");
             // (2294) a house on a raised base: ground closed in under its floor isn't somewhere to lie; the open ground under something higher is

@@ -61,7 +61,7 @@
       if (sameList) v.forEach((it, k) => {
         const {place, ...rest} = it, cur = S.scene.items[k];
         for (const key of Object.keys(cur)) if (key !== "place" && !(key in rest)) delete cur[key];   // (a style chosen after the copy: undone too)
-        Object.assign(cur, rest); if (!place.z) delete cur.place.z; Object.assign(cur.place, place);   // (8.37: a raise undone)
+        Object.assign(cur, rest); if (!place.z) delete cur.place.z; delete cur.place.off; Object.assign(cur.place, place);   // (8.37: a raise undone)
         const x = S.items[k];   // (another style put back: fetched again, from the cache)
         if (x && (it.model || "") !== (x.stage?.model || "")) { x.stage = null; x.err = ""; }
       });

@@ -2339,6 +2339,9 @@ class SceneFiles(TempCase):
         alike = [{"name": n, "rgb": c} for n, c in (("Black", (42, 38, 35)), ("Brown", (60, 55, 50)), ("Black", (150, 146, 140)), ("Red", (140, 30, 60)), ("Brown", (80, 45, 55)), ("Brown", (63, 5, 53)), ("Red", (197, 8, 128)))]
         studio._told_apart(alike)
         self.assertEqual([x["name"] for x in alike], ["Black", "Brown", "Grey", "Red", "Brown, red", "Purple", "Pink"], "(2285: the game's own black hair is as light as the first)")
+        alike = [{"name": n, "rgb": (69, 60, 54)} for n in ("Brown", "Black")]
+        studio._told_apart(alike)
+        self.assertEqual([x["name"] for x in alike], ["Brown", "Grey"], "the game's own child's formal brown keeps its name")
         # what they wear can't be something they can't (a child's top on an adult, a hairstyle of the other sex)
         for outfit, hair in (("00000003:00000003", None), ("ffffffff:ffffffff", None), (None, "ffffffff:ffffffff")):
             with self.subTest(outfit=outfit, hair=hair):
@@ -4677,6 +4680,14 @@ class StudioRoutes(TempCase):
         planner = mock.Mock(_hair_db=lambda: {"by_key": {"a": {}}})
         with mock.patch.object(studio, "photo_hair_db", lambda p: {"by_key": {"a": {"cc": False}, "bald": {"cc": False}, "theirs": {"cc": True}}}):
             self.assertEqual([studio._games_own_hair(planner, k) for k in ("a", "bald", "theirs", "gone", None)], [False, True, False, False, False])
+            # (2289) an elder's from Downloads that comes in no grey is known beforehand
+            made = {"blue": None, "greyed": "g"}
+            with mock.patch.object(studio, "MADE_HAIR_IN_GAME", True), mock.patch.object(studio, "_made_hair", lambda p, spec, stage: (made.get(spec["style"]), spec)), \
+                    mock.patch.object(studio, "_pick_hair", lambda p, style, sex: "other"), \
+                    mock.patch.object(studio, "photo_hair_db", lambda p: {"by_key": {"a": {"cc": False}, "bald": {"cc": False}, "blue": {"cc": True, "fam": 1}, "greyed": {"cc": True, "fam": 2}, "1c050000:00000001": {"cc": True, "fam": 3}}}):
+                planner._hair_db = lambda: {"by_key": {"a": {}}, "parts": []}
+                self.assertEqual([studio._hair_cant(planner, k, 4, "m") for k in ("a", "bald", "blue", "greyed", "1c050000:00000001", "gone")], [False, True, True, False, False, False])
+                self.assertFalse(studio._hair_cant(planner, "blue", 3, "m"), "an adult wears it")
 
     def test_a_song_into_the_game_and_undo(self):
         """(0.76) A song sent in pieces, put in a station the game made, listed, refused while the game is open, and

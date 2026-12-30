@@ -2,6 +2,12 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.07", ["Scene: a sunken hot tub dragged off an upstairs floor goes back up on it when it's dragged back, also after Undo or Esc, or when it was let go on paving.",
+            "Photo Sims: an elder whose hairstyle from Downloads comes in no grey is told before Put in the game that they'd wear another there. The Hairstyle menu stays where it is as that note comes and goes.",
+            "Furniture from sizes with only a new price or description says so, and how to change the one in the game, in place of \"the same thing is already there\".",
+            "Lot maker: a made lot with only an archway is no longer marked \"older doors\".",
+            "Make for the game: hair from a photo no longer leaves a small tuft lying across the cheek in front of the ear, as it did on a few styles. Hair already made stays as it is."],
+    []],
   ["9.06", ["Make for the game: hair from a photo. The tracker makes a new hairstyle from the hair in your photo, in its own colour, for every age. It needs a download of about 4 GB, once, and works best with a graphics card."],
     []],
   ["9.05", ["Make for the game: a photo on furniture from sizes reads the right way round on every side and sits in the middle of the piece. It was back to front on the front and one side, and split down the middle. Pieces already made stay as they are.",

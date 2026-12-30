@@ -323,7 +323,7 @@ def _told_apart(items):
             word = ("black" if light < 0.12 else "white" if light > 0.7 else "grey") if plain or light < 0.12 or light > 0.85 else \
                 next(w for top, w in ((15, "red"), (45, "orange"), (70, "yellow"), (165, "green"), (255, "blue"), (290, "purple"), (345, "pink"), (361, "red")) if h * 360 < top)
             word = "brown" if word == "orange" and light < 0.45 else ("red" if h * 360 > 320 else "purple") if word == "pink" and light < 0.36 else word   # (2285: a dark one isn't pink)
-            if theirs and it["name"].strip().lower() != "red" and word == "grey" and light < 0.22:   # (2285: the game's own black hair is as light as this, and a dull brown)
+            if theirs and it["name"].strip().lower() != "red" and word == "grey" and light < (0.26 if it["name"].strip().lower() == "brown" else 0.22):   # (2285: the game's own black hair is as light as this, and a dull brown: a child's formal one is 0.24)
                 continue
             if theirs and word in ("white", "grey", "green", "blue", "purple", "pink"):
                 it["name"] = word.capitalize()
@@ -496,7 +496,7 @@ def hair_outline(V, T, box, grid=HAIR_GRID, head=None, turn=0.0, mid=(0.0, 0.0))
 
 def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, head=False, turn=0.0, mid=(0.0, 0.0), only=None):
     """(0.48) {"total", "items": [[key, name, file, outline (base64 of hair_outline, "" if it can't be read), colour, its file's size and time,
-    its own hair colour or "", 1 if Put in the game can't write it yet (2272: _games_own_hair)], ...]}
+    its own hair colour or "", 1 if Put in the game can't write it yet (2272: _hair_cant)], ...]}
     for the hairstyles a Sim of this age and sex can wear (wardrobe's, custom content first), count of them from
     start; each worked out once (meshes only, no textures). downloads: that game folder's Downloads, readied first, as
     the wardrobe route does (the cache goes with each reading of the install)."""
@@ -529,7 +529,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
                 if len(cache) > 4000:
                     cache.clear(); cache["idx"] = planner.install.idx
                 cache[(key, box, bool(head), age, sex, turn, mid)] = got
-            out.append([key, name, file, got, colour, hair_stamp(planner, planner.install.idx["gzps"][key][1]), own, int(_games_own_hair(planner, key))])   # (Phase 2: its colour by hairtone; 637: its file's size and time)
+            out.append([key, name, file, got, colour, hair_stamp(planner, planner.install.idx["gzps"][key][1]), own, int(_hair_cant(planner, key, age, sex))])   # (Phase 2: its colour by hairtone; 637: its file's size and time)
     return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
 
 

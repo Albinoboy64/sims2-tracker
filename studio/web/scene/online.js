@@ -408,7 +408,8 @@
       };
       // (2272) whether Put in the game can't write their hairstyle yet: as the list says, or for one kept from before the drawing of them (2287)
       const styleCant = sp => { const c = (ph.styles || []).flatMap(x => x[4] || []).find(c => c[0] === sp.style); return !!sp.style && !!(c ? c[6] : ph.styleCant?.[sp.style]); };
-      const cantSay = () => { const p = set.querySelector("#scPhStyleCant"); if (p) p.hidden = !styleCant(ph.spec); };   // (2286: at once, while the menu is still in use)
+      const cantLook = sp => styleCant(sp) ? "" : (ph.styles || []).some(x => (x[4] || []).some(c => c[6])) || Object.values(ph.styleCant || {}).some(Boolean) ? ' style="visibility:hidden"' : " hidden";   // (2293: its room is kept while a style listed would need it, so the menu stays where it is)
+      const cantSay = () => { const p = set.querySelector("#scPhStyleCant"), look = cantLook(ph.spec); if (p) { p.hidden = look === " hidden"; p.style.visibility = look && !p.hidden ? "hidden" : ""; } };   // (2286: at once, while the menu is still in use)
       const hairStyleHtml = sp => {
         const list = [...(ph.styles || [])];
         if (sp.style && !list.some(x => x[0] === sp.style)) list.unshift([sp.style, sp.sname || "Chosen before", "", -1]);
@@ -419,7 +420,7 @@
             + (more.length ? `<optgroup label="The same style from Downloads">${more.map(([k, nm]) => `<option value="${esc(k)}">${esc(wearName(nm))}</option>`).join("")}</optgroup>` : "") + `</select>`)
           + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhStyleFind"${ph.finding ? " disabled" : ""}>${ph.styles ? "Look again" : "Find the closest to the photo"}</button>`
              + (PHOTO_ONLINE ? `<button type="button" class="btn small" data-ph-online="hair" title="Mod The Sims' newest hairstyles, closest to the photo first">Find online…</button>` : "") + `</div>` : "")
-          + `</div><p class="hint" id="scPhStyleCant"${styleCant(sp) ? "" : " hidden"}>The tracker can't put this hairstyle in the game yet, so they'd wear another there.</p>${ph.L && ph.styles ? hairModelHtml() : ""}</div>`;
+          + `</div><p class="hint" id="scPhStyleCant"${cantLook(sp)}>The tracker can't put this hairstyle in the game yet, so they'd wear another there.</p>${ph.L && ph.styles ? hairModelHtml() : ""}</div>`;
       };
       // (0.70c) Glasses and jewellery: a tick box, off unless this Sim has some, then a menu each
       const accHtml = sp => {

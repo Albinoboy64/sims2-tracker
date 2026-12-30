@@ -678,16 +678,21 @@ def wakes(times):
     return bool(times) and all(v >> 16 == DOOR_KIND and v & 0xFFFF < DOOR_MOST for v in times)
 
 
+# a way through with no door in it: every door model of the game's named an arch but its two with leaves of their own (their meshes read, 30 Dec 2026)
+ARCHWAY = re.compile(r"door(?!colonialtwotilearch|twotilewidefrencharch)\w*arch")
+
+
 def doors_open(parts):
     """(2274) Whether a made lot has a door that stays open once a Sim goes through it: "never" in ObjM's table, as every copied thing had before
-    9.01 (wakes). parts: its (type, group, instance, instance-high, bytes). Not the game's bookcase door, which has no time in its own lots."""
+    9.01 (wakes). parts: its (type, group, instance, instance-high, bytes). Not the game's bookcase door, which has no time in its own lots,
+    nor an archway (2292: ARCHWAY)."""
     by = {(t, i): d for t, _, i, _, d in parts}
     if (T_OBJM, 1) not in by:
         return False
     om = read_objm(by[T_OBJM, 1])
     for i, t in ((i, t) for i, _ in om["pairs"] for t in STATES if (t, i) in by):   # (2284: a door's lead is an XMTO in every one of the game's)
         d = by[t, i]
-        if i <= len(om["table"]) and om["table"][i - 1] == NEW_SLOT and b"bookcase" not in by.get((T_OBJECT, i), b"").lower():
+        if i <= len(om["table"]) and om["table"][i - 1] == NEW_SLOT and b"bookcase" not in by.get((T_OBJECT, i), b"").lower() and not ARCHWAY.search(_model(by.get((T_OBJECT, i), b""))):
             try:
                 st = read_state(d, om["version"])
             except Bad:
