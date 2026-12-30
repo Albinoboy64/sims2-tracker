@@ -363,10 +363,23 @@ if __name__ == "__main__":
         rim[:, 47:50] = True                                                   # (the face's far edge: hair on it, the room beside it)
         assert not hair_mend.corners(rim, rim, on, straight, 1000).any(), "the far edge"
 
+    def a_tuft_across_the_cheek():
+        """(2333) A thick tuft that reaches forward over the cheek is cleared; a sideburn, a wide lock and the hairline's own waves stay."""
+        skin, on, straight = np.zeros((90, 90), bool), np.zeros((90, 90), bool), np.ones((90, 90))
+        skin[:, :20], on[:, :80] = True, True                                  # (1 mm a point)
+        was = skin.copy()
+        skin[40:51, 20:33] = True                                              # (11 mm thick, 13 mm out)
+        got = hair_mend.corners(skin, skin, on, straight, 1000)
+        assert got[41:50, 21:32].all() and not (got & was).any(), int(got.sum())
+        for name, (y, x) in dict(sideburn=(slice(0, 40), slice(20, 34)), lock=(slice(30, 60), slice(20, 40)), wave=(slice(40, 51), slice(20, 24))).items():
+            other = was.copy()
+            other[y, x] = True
+            assert not hair_mend.tongues(other, on & ~other, 1000).any(), name
+
     q = sheet(0, 1, 0, 1)
     facing = float(np.sign(np.cross(q["V"][1] - q["V"][0], q["V"][2] - q["V"][0])[1]))   # (turned over and its corners taken the other way round, it faces the way it did)
 
-    for check in (strips_of_close_coils_match_the_skin, room_beside_the_face, sharp_corners_on_the_cheek, seen_from_outside_only, thin_strands_of_a_short_cut, strands_off_a_bare_ear, the_photos_way_round, the_picture_is_the_games, loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
+    for check in (strips_of_close_coils_match_the_skin, room_beside_the_face, sharp_corners_on_the_cheek, a_tuft_across_the_cheek, seen_from_outside_only, thin_strands_of_a_short_cut, strands_off_a_bare_ear, the_photos_way_round, the_picture_is_the_games, loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
                   the_heads_edge_is_closed, nowhere_left_plain, nothing_comes_through_the_skin, ears_that_stand_out, both_ears_of_short_hair):
         check()
         print("ok", check.__name__, flush=True)

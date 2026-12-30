@@ -253,7 +253,7 @@ class ItsSums(unittest.TestCase):
         no layer through the next, nothing left plain, ears covered, the nape closed, and all of it seen from outside only, as in the game."""
         r = subprocess.run([os.path.join(MAKER, "py", "python.exe"), "-B", os.path.join(ROOT, "tests", "hair_checks.py"), os.path.join(ROOT, "studio", "hair_helper"), os.path.join(MAKER, "lib")],
                            capture_output=True, text=True, timeout=120)
-        self.assertEqual((r.returncode, r.stdout.count("ok ")), (0, 18), r.stderr[-2000:])
+        self.assertEqual((r.returncode, r.stdout.count("ok ")), (0, 19), r.stderr[-2000:])
 
 
 def made(change=None):
