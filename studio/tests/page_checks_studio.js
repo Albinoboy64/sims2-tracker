@@ -2194,6 +2194,7 @@
         q("#scPhSteps button").focus(); await until(() => q("#scPhStyle") !== m, "drawn again once they leave it");
         q("#scPhStyle").focus(); const m2 = q("#scPhStyle"); StudioScene.photoRedo("scPhHairBox");
         eq([q("#scPhStyle") === m2, document.activeElement?.id], [false, "scPhStyle"], "a menu that isn't open doesn't hold back what was found (2334)");
+        q("#scPhHairBox").insertAdjacentHTML("beforeend", `<input type="checkbox" id="zzTick">`); q("#zzTick").focus(); StudioScene.photoRedo("scPhHairBox"); eq(!!q("#zzTick"), false, "nor does a tick box just ticked");
       } finally {
         window.fetch = realFetch;
         q("#scDialog [data-sc-dlg-close]")?.click();
