@@ -2890,7 +2890,8 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   height and the slope came up through the water. After 9.02 its deck's sides carry on down a metre (`_tub_sides`, 2265: a dark gap showed under it from downhill), a floor
   counts as under it only where the tub's middle is over it or within 0.3 m, one in a scene kept before heights were gets its height as the scene opens (`bedOpened`),
   Page Down lowers it to the ground it's on even below 0 (2275), and one dragged off a floor and back goes up on it again, in one drag or two (2276): it remembers the floor
-  it was dropped off (`bedStart`) until it lies on a floor again, is raised or lowered, or the lot changes. One that was always on the ground stays on it under a balcony, a bridge
+  it was dropped off (`bedStart`) until it's back up there, or is raised or lowered, and only uses it on the lot it was dropped on. (2295) That's kept with its place, so Undo and Esc have it,
+  but not in a saved scene: an older tracker refuses a place with anything new in it, so one dropped off upstairs and saved there stays down once the scene is opened again. One that was always on the ground stays on it under a balcony, a bridge
   or a house's upper floors, but not under a floor less than 1.5 m above it (2294: out of sight under a house on a raised base). Working out what's indoors from the walls was tried and taken out (2281, 2290, 2291: wrong on some lots, and slow). Two Sims in one (8.47): each half of the game's pair clips is made from its own
   corner seat, the second in the next corner round; `face3d.pair_frames` takes a (turn, x, y) for it.
 - Furniture that moves with who's on it (December 2026, `server_parts/moving_pieces.py`, `web/scene/moving.js`): the game's own shapes in a piece's

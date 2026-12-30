@@ -51,21 +51,23 @@
     bedStart(k); p.x += mx; p.y += my; bedHere(k);
   }
   // as a drag begins: the height it has, and whether that's a floor's. (2276) Dropped off that floor, it goes back up on it when it's next dragged
-  // under it: it stayed out of sight under the house. Forgotten once it lies on a floor, is raised or lowered, or the lot is drawn another way (2281,
-  // 2291: a rule by the floors and walls alone sent tubs on the lawn up onto balconies, or left them downstairs)
+  // under it: it stayed out of sight under the house. Forgotten once it's back up there, or is raised or lowered; it only counts on the lot, and the part
+  // of it, it was dropped on (2281, 2291: a rule by the floors and walls alone sent tubs on the lawn up onto balconies, or left them downstairs). (2295) Kept with its place, as "off", so Undo and Esc have it too; what's
+  // saved doesn't (sceneDoc: an older tracker refuses a place with anything new in it)
+  const tubLot = () => { const l = S.scene.lot; return l ? JSON.stringify([l.id, l.made?.key, l.where || "front"]) : ""; };
   function bedStart(k) {
-    const it = S.items[k], z = it?.rec.place.z || 0;
+    const it = S.items[k], p = it?.rec.place, z = p?.z || 0;
     if (!it?.stage?.holes || dragStep && it.bedStep === dragStep) return;
     const lies = bedOf(k, z);
     it.bedStep = dragStep; it.bedFrom = z; it.bedOn = !!lies && lies.onFloor && Math.abs(lies.z - z) < 0.3;
-    if (it.bedOn || it.bedOff && (it.bedOff.now !== z || it.bedOff.st !== S.room?.stage)) it.bedOff = null;
+    if (p.off && (p.off.now !== z || it.bedOn && z > p.off.was - 1)) delete p.off;
   }
   function bedHere(k) {
-    const it = S.items[k], lies = bedOf(k, it?.bedFrom, it?.bedOff?.was);
+    const it = S.items[k], p = it?.rec.place, lies = bedOf(k, it?.bedFrom, p?.off?.lot === tubLot() ? p.off.was : undefined);
     if (!lies) return;
-    if (it.bedOn && it.bedFrom - lies.z > 1) it.bedOff = {was: it.bedFrom, st: S.room.stage};
+    if (it.bedOn && it.bedFrom - lies.z > 1) p.off = {was: it.bedFrom, lot: tubLot()};
     const moved = bedAt(k, lies.z);
-    if (it.bedOff) it.bedOff.now = it.rec.place.z || 0;
+    if (p.off) p.off = {...p.off, now: p.z || 0};   // (a new one each time: Undo's copies share it)
     return moved;
   }
   // where a sunken tub lies at its place, nearest the height `by`: {z, onFloor}; undefined off the lot, or for anything else

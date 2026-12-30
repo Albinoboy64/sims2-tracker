@@ -284,7 +284,7 @@ class PutTwice(helpers.TempCase):
         self.assertTrue(wld.add_files([os.path.join(d, f) for d, _, names in os.walk(self.downloads) for f in names if f.endswith(".package")], self.downloads))
         return wld
 
-    def asked(self, kind, do):
+    def asked(self, kind, do, **more):
         bed = kind in madebeds.KINDS
 
         class Src:
@@ -292,6 +292,7 @@ class PutTwice(helpers.TempCase):
                 return objects(madebeds.KINDS[kind]["objds"]) if bed else tm.objects()
             scene = staticmethod(tm.scene_of(files() if bed else tm.scene_files()))
         body = dict(ask() if bed else tm.BODY, kind=kind, hood="x", name="Oak thing", description="", top_finish="floor_a", frame_finish="floor_b")
+        body.update(more)
         with mock.patch.dict(measured.KINDS, {**kinds(), "endtable": tm.KIND}, clear=True), \
                 mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: (object(), "install", self.made)), \
                 mock.patch.object(studio, "_table_source", lambda planner, install: Src()), \
@@ -311,6 +312,7 @@ class PutTwice(helpers.TempCase):
             with self.subTest(kind):
                 self.assertNotIn("error", self.asked(kind, studio.tables_put))
                 self.assertEqual(self.asked(kind, studio.tables_put), {"error": studio.SAME_THERE})
+                self.assertEqual([self.asked(kind, studio.tables_put, **x) for x in ({"price": 77}, {"description": "Another"})], [{"error": studio.SAME_BUT_WORDS}] * 2, "(2296)")
                 self.assertEqual(len(self.saved()), n)
 
     def test_a_name_of_the_games_takes_the_next_once(self):

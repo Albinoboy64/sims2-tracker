@@ -455,16 +455,31 @@ def tables_check(h, sc, body):
 
 
 SAME_THERE = "Couldn't put it in the game: the same thing is already there. Change it a little, or Undo the one in the game first."
+SAME_BUT_WORDS = "Couldn't put it in the game: only its price or description has changed. Undo the one in the game first, then put this one in."
 
 
 def _same_there(made, res):
-    """Whether something made and still in the game has any of these resources (2237: only "a material has the same ID" said so)."""
+    """The file of something made and still in the game that has any of these resources, or "" (2237: only "a material has the same ID" said so)."""
     from studio import dbpf_write
     mine = {tuple(r[:4]) for r in res["resources"]}
     try:
-        return any(not r.get("undone") and mine & {tuple(x) for x in r.get("resources") or ()} and os.path.isfile(os.path.join(made.folder, r["file"])) for r in made.manifest()["made"])
+        return next((r["file"] for r in made.manifest()["made"] if not r.get("undone") and mine & {tuple(x) for x in r.get("resources") or ()} and os.path.isfile(os.path.join(made.folder, r["file"]))), "")
     except dbpf_write.Refused:   # (its list can't be read: saving says so)
-        return False
+        return ""
+
+
+def _same_said(made, file, res):
+    """SAME_THERE, or that only its price or description is new (2296: its pictures and materials can't be in the game twice, so the first comes out)."""
+    import dbpf
+    from studio import measured
+    words = lambda parts: sorted((d[64 + 2 * measured.W_PRICE:66 + 2 * measured.W_PRICE] if t == measured.T_OBJD else d) for t, d in parts if t in (measured.T_OBJD, measured.T_CTSS))   # noqa: E731
+    try:
+        pk = dbpf.Package(os.path.join(made.folder, file))
+        there = words((e[0], pk.data(e)) for e in pk.entries)
+    except Exception as e:  # noqa: BLE001 - said the plain way
+        log.info("Studio: %s couldn't be read again: %s", file, e)
+        return SAME_THERE
+    return SAME_THERE if there == words((r[0], r[4]) for r in res["resources"]) else SAME_BUT_WORDS
 
 
 def tables_put(h, sc, body):
@@ -483,8 +498,8 @@ def tables_put(h, sc, body):
         return got
     _, _, made, world, res = got
     raw = dbpf_write.package_bytes(res["resources"])
-    if _same_there(made, res):
-        return {"error": SAME_THERE}
+    if there := _same_there(made, res):
+        return {"error": _same_said(made, there, res)}
     title = _make_title(body, "tables")
     word = measured.KINDS[body["kind"]]["label"].lower() if body["kind"] in madeshapes.KINDS or body["kind"] in madebeds.KINDS else "table"
     first = stem = _file_stem(title, word)
@@ -694,8 +709,8 @@ def decor_put(h, sc, body):
         return got
     _, _, made, world, res = got
     raw = dbpf_write.package_bytes(res["resources"])
-    if _same_there(made, res):
-        return {"error": SAME_THERE}
+    if there := _same_there(made, res):
+        return {"error": _same_said(made, there, res)}
     title = _make_title(body, "decor")
     first = stem = _file_stem(title, "decor", once=False)
     n = 2
