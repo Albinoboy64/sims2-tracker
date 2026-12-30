@@ -268,10 +268,19 @@ def spikes(full, skin, k, slim=.006, out=.004):
     return thin & (far > out*k)[lb]
 
 
+def tongues(skin, face, k, high=.016, out=.005):
+    """Hair that reaches forward across the cheek with bare face both above and below it, as no sideburn or lock does (2333): no higher than high, and further out than out (m)."""
+    tall = 2*int(round(high*k/2)) + 1
+    between = cv2.morphologyEx(np.pad(face.astype(np.uint8), tall), cv2.MORPH_CLOSE, np.ones((tall, 1), np.uint8))[tall:-tall, tall:-tall] > 0
+    found = between & skin
+    n, lb, st, _ = cv2.connectedComponentsWithStats(found.astype(np.uint8), connectivity=8)
+    return found & (st[:, cv2.CC_STAT_WIDTH] > out*k)[lb]
+
+
 def corners(skin, hair, bare, square, k):
     """The sharp corners the hair's own skin points across the face with. bare: where the head is; square: how squarely each place is seen. Edge on, a broad lock is thin too, and
     past the cheek it's the room that lies beside it, not the face: neither is a corner."""
-    burr = spikes(skin, np.zeros(skin.shape, bool), k, .005, .0025)
+    burr = spikes(skin, np.zeros(skin.shape, bool), k, .005, .0025) | tongues(skin, bare & ~hair, k)
     n, lb = cv2.connectedComponents(burr.astype(np.uint8), connectivity=8)
     for j in range(1, n):
         piece = lb == j

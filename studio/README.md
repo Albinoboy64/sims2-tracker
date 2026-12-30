@@ -33,6 +33,8 @@ Create parts) fill the window.
     shade, a lit band over the crown and a pointed, ragged hem (`hair_strands.locks`, `Finish.painted`). About 4,100 to 5,300 triangles, the insides counted; the game's have 140 to 2,500.
   - **No loose hair:** strips are tucked into the hair, `hair_mend.joined` clears what isn't joined to the rest in each picture, and `hair_mend.swept` looks at the finished hair from
     round about, level and from above, and clears what stands apart. On sixteen heads the worst view of any showed under 0.2 square cm loose; the game's own styles show 0 to 0.9.
+    A sharp corner of the hair on the cheek is cleared too, and so is a tuft up to 16 mm high that reaches more than 5 mm forward with bare face above and below it
+    (`corners`, `tongues`; 2333).
   - **What the photo doesn't show:** hair cut off by the photo's edge is carried on below it (`reach`); a lost side or back is filled in from the rest, to one even hem, with no hole
     or ledge (`curtain`); an afro is made round, both sides nearly alike (`ball`). The photo's own hairline, fringe and locks are kept where it shows them (`hair_fit`).
   - **From its Legacy sitting** (29 Dec 2026): all sixteen styles were listed with their pictures, worn at every age looked at, bent with the head and rested on the shoulders in a dance, and were

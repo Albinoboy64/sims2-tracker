@@ -13,6 +13,7 @@ Everything before these went out in 8.91 to 9.06 (30 Dec 2026).
 - Photo Sims: an elder whose hairstyle from Downloads comes in no grey is told before Put in the game that they'd wear another there. The Hairstyle menu stays where it is as that note comes and goes.
 - Furniture from sizes with only a new price or description says so, and how to change the one in the game, in place of "the same thing is already there".
 - Lot maker: a made lot with only an archway is no longer marked "older doors".
+- Make for the game: hair from a photo no longer leaves a small tuft lying across the cheek in front of the ear, as it did on a few styles. Hair already made stays as it is.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
@@ -23,6 +24,7 @@ Everything before these went out in 8.91 to 9.06 (30 Dec 2026).
   sixteen styles in Create a Sim, two of them only from behind, and a child and an elder) showed them gone.
 - The alien face shape still comes through hair beside the face, and the game's shape `Caus` a little on some styles; the other twenty-five for women hardly at all (at four in five of them, at most 145 square mm
   over six views on the worst style, most under 40; up to 1,051 before). On men's short cuts a strong brow or temple does too, a little.
+- A tuft of hair across the cheek (2333, 30 Dec): mended after 9.06 (`hair_mend.tongues`), tried on the very hair it was found on, looked at in the page's drawing and not yet in the game.
 - Left as they are: on some short cuts the hair crosses the very top edge of the ear, one braided bob has a small notch in its hairline by one eye,
   and on one style of long curls the end of a lock lies over the hairline with a straight-cut edge (fifth look; it's joined on, and shows only close up).
 - Not tried in the game: swimming, sleeping and hats. A Sim whose ears are at the far end of the ears-out slider may still show them through close hair.
