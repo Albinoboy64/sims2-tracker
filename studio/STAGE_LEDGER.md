@@ -3785,3 +3785,10 @@ the judged half. No photos of children, teens or elders, and no Downloads clothe
 - **The hair grid reaching further down and to the sides (643's cheap half): not adopted.** 264 of the game's Sims drawn, their own style first 83 times at the head's size, 82 at 1.2 and 82 at 1.35 times; in the
   first five 139, 133 and 138. The other half, the picture-matching model, wasn't tried: it's a 107 MB download.
 - **Looser head, neck and hand limits on copies (655): not adopted.** Four dances: the same error and the same head speed, as heads and necks never reach the limits.
+
+**The clothes exam by shape** (30 Dec 2026, `outfitsExam({count: 40, half: "b"})`, the same 40 drawn Sims both ways; a shape is one choice, so read the right outfit in any colour):
+
+| | The right outfit first | In the first five |
+|---|---|---|
+| By colour, as released | 13 | 27 |
+| By shape | 23 | 33 |
