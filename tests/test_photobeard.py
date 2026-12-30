@@ -51,7 +51,7 @@ class WhatItMayHold(unittest.TestCase):
         js = pagefiles.page_text(web, "scene.js")
         for part in ss.FHAIR_PARTS[:-1]:
             self.assertRegex(js, r"FH_WORDS = \{[^}]*\b%s: " % part)
-        self.assertIn('"marks", "fhair"]', js, "a change to it asks to be saved")
+        self.assertIn('"marks", "fhair", "lens", "solid"]', js, "a change to it asks to be saved")
         with open(os.path.join(web, "beard_looks.json"), encoding="utf-8") as f:
             table = json.load(f)
         self.assertEqual(set(table["rules"]), {"any", "m1", "m2", "h1", "h2", "j1", "j2"})
