@@ -1682,6 +1682,18 @@
          ["eyeglassesthinrims", "eyeglassesnoframe_black", "eyeglassesnoframe_tortoiseshell", "eyeglassesthickrims"], "the shape, in the colour nearest the photo's");
       ok(/^sunglassesdesigner_frame_pink/.test(near("designer", [60, 45, -5], "3f", "sun")), "sunglasses too");
       ok(!!SS.glassesNearest({kind: "glasses"}, "3f"), "a plain pair without the model");
+      // P8: the outline of a drawn pair of round glasses found, a little to one side and tilted; and stretched by a slider
+      {
+        const cv = document.createElement("canvas"), g = cv.getContext("2d"), W = cv.width = 600, H = cv.height = 500, d = 200, an = 0.1, L = [], at = (x, y) => [300 + d * (x * Math.cos(an) - y * Math.sin(an)), 240 + d * (x * Math.sin(an) + y * Math.cos(an))];
+        for (const [k, x, y] of [[33, -0.5, 0], [263, 0.5, 0], [133, -0.18, 0], [362, 0.18, 0], [168, 0, -0.05]]) { const [X, Y] = at(x, y); L[k] = {x: X / W, y: Y / H}; }
+        g.fillStyle = "#d8a583"; g.fillRect(0, 0, W, H); g.strokeStyle = "#1a1a1a"; g.lineWidth = 0.04 * d;
+        for (const s of [1, -1]) { g.beginPath(); g.arc(...at(s * 0.38, 0.05), 0.27 * d, 0, 7); g.stroke(); }
+        const l = SS.lensGuess(cv, L);
+        ok(l.r.length === 16 && l.r.every(r => Math.abs(r - 0.25) < 0.02) && Math.abs(l.gap - 0.76) < 0.02 && Math.abs(l.drop - 0.05) < 0.02 && Math.abs(l.rim - 0.04) < 0.015, "the drawn lenses: " + JSON.stringify(l));
+        const ph = {spec: {lens: l}}, wide = v => Math.max(...v.map((r, k) => r * Math.cos(Math.PI * k / 8))) - Math.min(...v.map((r, k) => r * Math.cos(Math.PI * k / 8)));
+        ok(SS.lensSlide(ph, {id: "scPhLens-w", value: "50"}) && Math.abs(wide(ph.spec.lens.r) - 0.6) < 0.02 && Math.abs(ph.spec.lens.r[4] - l.r[4]) < 0.02, "wider, and no taller: " + JSON.stringify(ph.spec.lens));
+        ok(SS.lensSlide(ph, {id: "scPhLens-rim", value: "100"}) && ph.spec.lens.rim === 0.09 && !SS.lensSlide(ph, {id: "scPhAcc-glasses", value: "x"}), "a thicker frame");
+      }
       // (P5) earrings: the game's nearest, or nothing; a stud's own colour, never the hair's
       const ear = (kind, metal, at, lab = null, set = "gold") => SS.earringsNearest({kind, metal, set, lab}, at);
       eq([ear("stud", "gold", "3m"), ear("stud", "colour", "1f", [35, 30, -35], "silver"), ear("stud", "colour", "3f"), ear("large", "silver", "3f"), ear("large", "silver", "3m"), ear("small", "gold", "4m"), ear("drop", "silver", "3f"), ear("drop", "gold", "3m")],

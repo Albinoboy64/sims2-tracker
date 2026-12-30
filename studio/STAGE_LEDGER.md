@@ -3837,3 +3837,9 @@ the hair's colour. Tried in the window with a stud and a hanging pair. Not tried
 **A necklace on a photo Sim** (P7, 30 Dec 2026). All 28 of the game's items behind the eight looks read and laid out as expected. Looked at in the photo window: a woman in each of the eight, a man, a teen,
 a child and an elder; a high collar hides or cuts them. In Scene a fat woman sitting on the floor keeps hers in place. Saved Sims with one pass the checker at four ages, alone and with
 glasses, earrings and a nose piece. Not tried: the game itself.
+
+**Glasses in the photo's shape** (P8, 30 Dec 2026). Five frames given round, square, small and large lenses, looked at from the front and the side on a woman, a man and a boy: clean, square ones keep
+their corners on frames of about 12 points a side, and the bridge stays out of the nose. The first outline was looked at on 29 Commons photos of people in glasses taken near enough face on: right or
+nearly right on about 18, nearly all of them with a rim that can be seen; rimless and half-rimmed ones, glare and dark photos are off, and the player moves the line. Those photos were used in setting it, so this
+isn't a check. Tried in the window: dragging an edge, moving the pair, the sliders, off and on, saved and in a made-up SavedSims folder at four ages with the switch on, where the
+checker passed them. Not tried: the game itself.

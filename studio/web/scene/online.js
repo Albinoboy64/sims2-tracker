@@ -431,7 +431,7 @@
           + (PHOTO_ONLINE && ph.L && ph.glasses ? `<div class="sc-tools"><button type="button" class="btn small" data-ph-online="glasses" title="Mod The Sims' newest glasses, closest to the photo first">Find glasses online…</button></div>` : "")
           + (ph.accOn ? `<div class="sc-mvrow">` + ACC_MENUS.map(([k, t]) => field(t, `<select id="scPhAcc-${k}"><option value="">None</option>`
              + Object.entries(ACC[k] || {}).filter(([key, x]) => x.at[at] || sp.acc?.[k] === key).map(([key, x]) => `<option value="${esc(key)}"${sp.acc?.[k] === key && !made.some(x => x.id === sp.macc?.[k]) ? " selected" : ""}>${esc(x.name)}</option>`).join("")
-             + made.filter(x => x.menu === k).map(x => `<option value="c:${x.id}:${esc(x.look)}"${sp.macc?.[k] === x.id ? " selected" : ""}>${esc(x.name)} (custom)</option>`).join("") + `</select>`)).join("") + `</div>` : "");
+             + made.filter(x => x.menu === k).map(x => `<option value="c:${x.id}:${esc(x.look)}"${sp.macc?.[k] === x.id ? " selected" : ""}>${esc(x.name)} (custom)</option>`).join("") + `</select>`)).join("") + `</div>` : "") + lensHtml(ph, sp);
       };
       const settings = () => {
         const sp = ph.spec, opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
@@ -479,6 +479,7 @@
           + TABS.map(([k]) => `<div class="sc-phpane" role="tabpanel" id="scPhPane-${k}" aria-labelledby="scPhTab-${k}"${k === ph.tab ? "" : " hidden"}>${P[k] || `<p class="hint">Nothing here for this photo.</p>`}</div>`).join("")
           + P.end;
         drawColourCrops(set, ph);   // (Phase 4b: the photo's cheek, hair and eye beside the chosen colours)
+        paintLens(set, ph);   // (P8)
         paintHand(set, ph);   // (16 Dec 2026: their face, for placing marks by hand)
         set.querySelector("#scPhFace")?.addEventListener("change", e => { const k = +e.target.value; if (k === ph.pick || !ph.faces?.[k]) return; ph.pick = k; ph.spec = ph.spec ? {...ph.spec, name: ph.spec.name} : null; run(); });
         if (keep && !set.contains(document.activeElement)) set.querySelector(keep)?.focus({preventScroll: true});
@@ -1283,11 +1284,11 @@
       // again (a side photo added, Age or Sex changed). Colours are kept always; a hairstyle, clothes, brows, make-up and
       // moved sliders only for the same age and sex, as the game has them per age and sex. True when some were let go.
       const CHOICE = [[/^scPhTone$/, "tone"], [/^scPhEye$/, "eye"], [/^scPhHair$/, "hair"], [/^scPhBrow$/, "brow"], [/^scPh(Beard$|Fh)/, "beard"],
-        [/^scPhAcc/, "acc"], [/^scPhMk-/, "makeup"], [/^scPhMark-/, "marks"], [/^scPhAge(On|L)$/, "agel"], [/^scPhBody$/, "body"],
+        [/^scPhAcc|^scPhLens$/, "acc"], [/^scPhMk-/, "makeup"], [/^scPhMark-/, "marks"], [/^scPhAge(On|L)$/, "agel"], [/^scPhBody$/, "body"],
         [/^scPhOutfit$/, "outfit"], [/^scPhStyle$/, "style"]];
       const choiceOf = id => CHOICE.find(([re]) => re.test(id))?.[1] || "";
       const SAME_LOOK = new Set(["brow", "beard", "makeup", "outfit", "style"]);
-      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard", "fhair"], acc: ["acc", "macc"],
+      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard", "fhair"], acc: ["acc", "macc", "lens"],
                     makeup: ["makeup"], marks: ["marks"], agel: ["agel"], body: ["body"], outfit: ["outfit", "oname", "bottom", "bname"], style: ["style", "sname"]};
       const CMK = {brow: ["brows"], beard: ["beard", "stubble"]};
       function keepLook(g, prev, sp) {
@@ -1479,6 +1480,7 @@
         const all = [{src: ph.src, L: ph.L, q: ph.q}, ...(ph.more || []).filter(m => m.L && m.kind !== "back")];
         return all.reduce((b, m) => leadScore(m.q) > leadScore(b.q) + LEAD_MARGIN ? m : b);
       };
+      lensDrag(set, ph, () => show());   // (P8: the shape of their glasses)
       set.addEventListener("click", e => {   // (Phase 4b: the white point)
         if (e.target.closest("#scPhRef")) { ph.refPick = true; settings(); return; }
         if (e.target.closest("#scPhRefNo")) { ph.refPick = false; settings(); return; }
@@ -1548,8 +1550,10 @@
           } catch (err) { ph.sims = was; t.checked = was; prog.textContent = couldnt("change the face", errWhy(err) || "Studio's tables didn't load"); }
           settings(); show();
         }
-        if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = accSeen(ph); else { delete sp.acc; delete sp.macc; } settings(); show(); }
-        if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}, c = {...(sp.macc || {})}, [own, fam, look] = t.value.startsWith("c:") ? t.value.split(":") : []; delete c[k]; if (own) { m[k] = look; c[k] = fam; } else if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; if (Object.keys(c).length) sp.macc = c; else delete sp.macc; show(); }
+        if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = accSeen(ph); else { delete sp.acc; delete sp.macc; if (sp.lens) ph.lensKept = sp.lens; delete sp.lens; } settings(); show(); }
+        const lensed = lensChange(ph, t);   // (P8)
+        if (lensed) { if (lensed === "all") settings(); show(); }
+        if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}, c = {...(sp.macc || {})}, [own, fam, look] = t.value.startsWith("c:") ? t.value.split(":") : []; delete c[k]; if (own) { m[k] = look; c[k] = fam; } else if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; if (Object.keys(c).length) sp.macc = c; else delete sp.macc; if (k === "glasses") { if (!m.glasses && sp.lens) { ph.lensKept = sp.lens; delete sp.lens; } settings(); } show(); }
         if (t.id.startsWith("scPhMk-")) { const k = t.id.slice(7), m = {...(sp.makeup || {})}; delete m[k]; if (t.value && !cid) m[k] = t.value; sp.makeup = m; setCmk(k, cid); show(); }
         if (t.id.startsWith("scPhMark-")) { const m = sp.marks?.[+t.id.slice(9)]; if (m) { if (t.checked) delete m.off; else m.off = true; show(); } }
         if (t.id === "scPhUeOn" || t.id === "scPhUeL") {   // (16 Dec 2026: the shadow under the eyes)
@@ -1626,6 +1630,7 @@
         if (e.target.closest("#scPhMarkAdd")) { ph.markKind = set.querySelector("#scPhMarkKind")?.value || "mole"; ph.markPick = ph.markKind; ph.refPick = false; settings(); return; }   // (Phase 4b, item 11)
         if (e.target.closest("#scPhMarkNo")) { ph.markPick = null; settings(); return; }
         if (e.target.closest("#scPhHand")) { ph.hand = true; ph.handSay = "Drawing their face…"; ph.handAim = null; settings(); refreshHand(); return; }   // (16 Dec 2026)
+        if (e.target.closest("#scPhLensAgain")) { ph.spec.lens = lensFind(ph); settings(); show(); return; }   // (P8)
         if (e.target.closest("#scPhHandDone")) { ph.hand = false; ph.handView = null; ph.handSay = ""; settings(); return; }
         if (e.target.closest("#scPhHandAuto")) { ph.handColSet = false; settings(); return; }
         if (e.target.id === "scPhHandCv") { const r = e.target.getBoundingClientRect(); ph.handAim = null; placeHand((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); return; }

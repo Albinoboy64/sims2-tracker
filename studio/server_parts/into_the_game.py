@@ -441,7 +441,7 @@ def photo_sims_in_game(h, sc, hood_key, style="", sex=""):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "necklace": NECKLACE_IN_GAME, "fhair": FHAIR_IN_GAME,
+    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "necklace": NECKLACE_IN_GAME, "lens": LENS_IN_GAME, "fhair": FHAIR_IN_GAME,
             **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {}),
                 **({"hair_own": mine} if kind and (mine := _hair_ages(h, made, style, own=True)) else {}),
                 **({"hair_grey": True} if kind and _hair_grey(h, made, style, sex) else {})} if style else {})}
@@ -482,6 +482,8 @@ DOWNLOADS_HAIR_IN_GAME = True   # day: moved in, saved and loaded, and the made 
 # opened again, and older; on by the owner's yes. () leaves them all off.
 ACC_IN_GAME = ("glasses", "earrings", "nose")
 NECKLACE_IN_GAME = False   # (P7, 30 Dec 2026: their necklace too. Off till it's seen right on the Legacy copy: till then it's left off, and the page says so)
+LENS_IN_GAME = False   # (P8, 30 Dec 2026: their glasses in the shape of the photo's, studio/lensshape.py. Off till they're seen right on the Legacy copy: till then
+# they go in with the game's own shape, and the page says so)
 MADE_ACC_IN_GAME = False   # (P3, 30 Dec 2026: the same in a colour made in Make for the game. Off till it's seen right on the Legacy copy: till then they go in
 # wearing the game's own colour of them, and the page says so)
 
@@ -805,7 +807,8 @@ def photo_sim_into_game(h, sc, body):
             wanted, bare = worn.chosen(asked.get("acc"), photo_accessories(), stage, 1 if spec["sex"] == "f" else 0, ACC_IN_GAME + ((worn.NECKLACE,) if NECKLACE_IN_GAME else ()))
             if wanted:
                 in_own = made_worn(planner, asked, stage) if MADE_ACC_IN_GAME else {}
-                more["acc"] = (wanted, acc_on_face(planner)) + ((in_own,) if in_own else ())
+                shape = asked.get("lens") if LENS_IN_GAME and any(menu == "glasses" for menu, _ in wanted) else None
+                more["acc"] = (wanted, acc_on_face(planner, shape, planner.model.mesh(savedsim._head_name(stage, 1 if spec["sex"] == "f" else 0)) if shape else None)) + ((in_own,) if in_own else ())
             base = _style_made_from(made, spec.get("style"))   # (901: till made hair goes in, the style it was made from, not one picked for them)
             if base != (spec.get("style") or ""):
                 spec = dict(spec, style=base)
@@ -827,6 +830,7 @@ def photo_sim_into_game(h, sc, body):
             stem, n = "%s %d" % (got["file"], n), n + 1
         same = None if made_now or body.get("again") else _there_already(made, sid, got["raw"])
         uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + (("MADE_ACC_IN_GAME",) if any(x.get("made") for x in got.get("worn") or ()) else ()) \
+            + (("LENS_IN_GAME",) if LENS_IN_GAME and asked.get("lens") and any(not x.get("jewellery") and not x.get("necklace") for x in got.get("worn") or ()) else ()) \
             + (("NECKLACE_IN_GAME",) if any(x.get("necklace") for x in got.get("worn") or ()) else ()) + ((hair_by,) if part and hair_by != "MADE_HAIR_IN_GAME" else ())
         try:
             rec = same or made.save(stem, got["raw"], world, "the saved Sim “%s” as %s %s%s" % (spec["name"], "an" if got["age"][0] in "AE" else "a", got["age"].lower(), WEAR_SAID.get(got.get("wear"), "")),

@@ -132,6 +132,7 @@
 // include scene/clothes_colour.js
 // include scene/makeup_colour.js
 // include scene/glasses_match.js
+// include scene/lens_match.js
 // include scene/earring_match.js
 // include scene/beard_match.js
 // include scene/online.js

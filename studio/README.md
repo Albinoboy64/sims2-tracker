@@ -119,6 +119,11 @@ Create parts) fill the window.
   family in the face material's list (read from EP6's premade V001_User00000, the only one who wears one); `worn.necklaces` writes that and `worn.necklace_worn` allows only a necklace just read
   from the game, for the Sim's age and sex. `NECKLACE_IN_GAME` is off until a Legacy sitting. The table's materials also have the game's alpha test now (a fifth number): chandelier, fan
   and shell earrings were drawn as solid plates.
+- **Glasses in the photo's shape** (P8, 30 Dec 2026, waiting for a release; `studio/lensshape.py`, `scene/lens_match.js`). The game's own pair with only its points moved: the lenses
+  take an outline of 16 distances, how far apart they are, how low and how thick the rim is, all in parts of the distance between the eyes' outer corners, so it fits every age. Those
+  corners are at one place in the texture on every one of the game's heads. The rim keeps its place round the lens, the bridge and arms follow it, the ears' ends stay, the lenses' own curve is
+  kept, and the pair comes up to 1 cm forward where it would cut into the face. The first outline is the closed line round both eyes that best keeps to thin lines and edges the two lenses share;
+  the player sees it on the photo and moves it. Kept with the photo Sim as `lens`. `LENS_IN_GAME` is off until a Legacy sitting.
 - **The photo's facial hair** (P2, 30 Dec 2026, waiting for a release; `scene/beard_match.js`, `web/beard_looks.json`, `tools/beard_looks.py`, `server_parts/photo_beard.py`).
   - **Read** at fixed places of the head's own face texture, found on the photo from its face points: seven parts a side, each one's lightness, colour and grain against the bare cheek. Rules set on
     labelled photos say if there's any, then some or full at the moustache, chin and jaw; the sides of the mouth, under the lip and the cheeks follow by colour. The hair's colour is the darker half

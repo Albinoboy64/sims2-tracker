@@ -16,6 +16,7 @@ Everything up to 9.07 (30 Dec 2026) went out with it.
 - Photo Sims: "Glasses in the photo's colour…" makes their pair in the frame's own colour, which they then wear in Studio. New colours of glasses and jewellery you've made are in the menus too.
 - New photo Sim: a man's facial hair is painted on your Sim as in the photo, in its own shape, thickness and colour, and can be changed under Colours. Fewer clean-shaven men are given stubble they don't have.
 - New photo Sim: earrings in the photo are picked with Glasses and jewellery: studs and hoops, in gold, silver or the nearest stone. Hanging ones are offered, not put on.
+- Photo Sims: "Shape the glasses to the photo" gives their pair the photo's lenses. The outline is drawn on the photo, to drag into place or change with sliders.
 - Photo Sims have a Necklace menu: the game's own chains, chokers, beads and pendants.
 - Studio draws chandelier, fan and shell earrings with their holes, not as solid plates.
 
@@ -972,6 +973,9 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
 - **Made glasses and jewellery on a photo Sim in the game** (P3, 30 Dec 2026, `MADE_ACC_IN_GAME`, off): written and checked, with tests, and waiting for a
   Legacy sitting. To look at: a woman in made thin rims and one in made sunglasses, in the Sim Bin, Create-a-Sim and play, saved and loaded, and older; then
   the made file taken out of Downloads, to see what the game shows. Until then they go in with the game's own colour.
+- **Glasses in the photo's shape in the game** (P8, 30 Dec 2026, `LENS_IN_GAME`, off): written and checked at four ages, with tests, and waiting for a Legacy sitting. To look at: a
+  round pair and a large square pair on a woman and a man, from the front and the side, in the Sim Bin, Create-a-Sim and play; how round they look; whether they keep their shape after a
+  birthday and after a change to the face in Create-a-Sim or plastic surgery. Until then they go in with the game's own shape, and the window says so.
 - **A necklace on a photo Sim in the game** (P7, 30 Dec 2026, `NECKLACE_IN_GAME`, off): written as the game's one premade Sim with a necklace has it, checked, with
   tests, and waiting for a Legacy sitting. To look at: a woman and a girl in chains and a man in a pendant, in the Sim Bin, Create-a-Sim and play, saved and loaded, after a
   birthday, in a high collar and in clothes for something else. Until then it's left off, and the window says so. Only those Create-a-Sim lists are offered: the rest are sold
