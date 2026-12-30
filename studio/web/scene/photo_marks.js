@@ -1156,15 +1156,15 @@
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
           + `<button type="button" class="btn small${photoUnsaved(ph) ? "" : " primary"}" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
       + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div>`
-      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || (ph.spec?.outfit && ph.src) || photoEyeSeen(ph) || ph.browRead?.rgb || photoLipOn(ph) || photoBeardOn(ph))
-        ? `<p class="hint">Their eyes, brows, make-up, hairstyle or clothes can also go in the game in the photo's own colours, to pick in Create-a-Sim.</p><div class="sc-tools">`
+      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || photoEyeSeen(ph) || ph.browRead?.rgb || photoLipOn(ph) || photoBeardOn(ph))
+        ? `<p class="hint">Their eyes, brows, make-up or hairstyle can also go in the game in the photo's own colours, to pick in Create-a-Sim. For their clothes, see In the photo's colours under Clothes.</p><div class="sc-tools">`
           + (photoEyeSeen(ph) ? `<button type="button" class="btn small" id="scPhRecEye" title="A new eye colour from the photo, which they then wear">Eyes in the photo's colour…</button>` : "")
           + (ph.browRead?.rgb ? `<button type="button" class="btn small" id="scPhRecBrow" title="Their brows in the photo's brow colour, which they then wear">Brows in the photo's colour…</button>` : "")
           + (photoLipOn(ph) ? `<button type="button" class="btn small" id="scPhRecLip" title="A new lipstick in the photo's lip colour, which they then wear">Lipstick in the photo's colour…</button>` : "")
           + (photoBeardOn(ph) ? `<button type="button" class="btn small" id="scPhRecBeard" title="Their facial hair in the photo's colour, which they then wear">Facial hair in the photo's colour…</button>` : "")
           + (beardPlain(ph) ? `<p class="hint">Their facial hair keeps the game's own colour: only a goatee, a moustache and the lighter stubble can be made in the photo's.</p>` : "")
           + (ph.spec.style && ph.codes?.hair ? `<button type="button" class="btn small" id="scPhRecHair" title="A new hair colour, worn after you put it in the game">Hair in the photo's colour…</button>` : "")
-          + (ph.spec.outfit && ph.src ? `<button type="button" class="btn small" id="scPhRecCloth" title="Their clothes in the photo's clothes colour">Clothes in the photo's colour…</button>` : "") + `</div>` : "")
+          + `</div>` : "")
       + `</div>`;
   }
   // (Phase 4b, item 9) whether the photo showed the iris well enough to make an eye colour from it: the reading is
@@ -1257,17 +1257,6 @@
         g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "wears" : "wear"} it here. Save to keep it.</p>`;
         redraw(true);
       });
-      return true;
-    }
-    if (e.target.closest("#scPhRecCloth")) {   // (the clothes' colour where the photo shows them: the top, else the legs)
-      g.busy = true; g.msg = progHtml(null, "Reading the clothes' colour in the photo"); redraw();
-      let me = null;
-      try { me = await photoLook(ph); } catch (er) { g.msg = `<p class="hint sc-err" role="alert">${esc(couldnt("read the clothes' colour", er))}</p>`; }
-      g.busy = false;
-      const c = me && (me.top || me.low);
-      if (!c) { if (me) g.msg = `<p class="hint sc-err" role="alert">Couldn't read the clothes' colour: they weren't clear in the photo. Choose a colour in More, Make for the game, instead.</p>`; redraw(); return true; }
-      g.msg = ""; redraw();
-      maker({kind: "clothes", key: ph.spec.outfit, colour: "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""), label: `${ph.spec.name}'s clothes`});
       return true;
     }
     const yes = e.target.closest("#scPhGameYes");   // (8.37, item 27: Undo is in Tracker's changes)

@@ -574,13 +574,21 @@ def _material(d):
         raise RecolourError("one of its materials is a kind the tracker doesn't recolour") from None
 
 
-def garments_in(src, the_plan):
+def waists_in(src, the_plan, maps):
+    """(P1) {texture index: where the top meets the bottom, 0 to 1 down it} of a full outfit's pictures."""
+    if props_of(the_plan["parts"][0][1]).get("outfit", 8) != 8:
+        return {}
+    got = {k: (src.texture(the_plan["textures"][k], 256), m[0]) for k, m in maps.items()}
+    return {k: garments.waist_of(*pic, hs, lab) for k, (pic, hs) in got.items() if pic}
+
+
+def garments_in(src, the_plan, maps=None):
     """(E16) {texture index: [the areas a full outfit's picture divides into, each with its own colour as "own" and where it's worn]}."""
     out, piece = {}, props_of(the_plan["parts"][0][1]).get("outfit", 8)
-    for k, m in uv_maps(src, the_plan).items():
+    for k, m in (uv_maps(src, the_plan) if maps is None else maps).items():
         got = src.texture(the_plan["textures"][k], 256)
         if got and (areas := garments.areas_of(*got, m[0], lab, piece)):
-            out[k] = [{**{f: a[f] for f in ("lab", "from", "to")}, "own": "#%02x%02x%02x" % rgb(a["lab"]), "where": garments.where(a, piece)} for a in areas]
+            out[k] = [{**{f: a[f] for f in ("lab", "from", "to", "share", "above")}, "own": "#%02x%02x%02x" % rgb(a["lab"]), "where": garments.where(a, piece)} for a in areas]
     return out
 
 

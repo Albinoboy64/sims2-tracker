@@ -95,6 +95,15 @@ Create parts) fill the window.
   game's own 256 come worked out (`web/hair_looks.json`, made by `tools/hair_looks.py`; again if the model or the drawing changes: `test_studio` wants its model to be the one fetched).
   A Downloads style takes about 3 s the first time, the twelve likeliest by outline a search, and is kept in `<data>/studio/hairlooks.json` under its file's size and time.
   A photo Sim already made keeps the hairstyle it has.
+- **Clothes by shape, then in the photo's colours** (P1, 30 Dec 2026, waiting for a release; `scene/clothes_match.js`, `scene/clothes_colour.js`, `server_parts/clothes_looks.py`).
+  - **By shape** (Match the shape, whatever its colour; off unless ticked, remembered): the picture model compares the photo's body, legs and whole figure, in grey on a plain square, with a drawing of each
+    outfit worn (a top with a plain bottom, a bottom with a plain top). How much of each arm and leg is covered counts too (`SHAPE_COVER`). The colours of one shape are one choice, the nearest to the
+    photo's shown. The game's own 552 adult shapes come worked out (`web/clothes_looks.json`, made by `tools/clothes_looks.py`; again if the model or the drawing changes); others are worked out as they're met, 40 a
+    search, and kept in `<data>/studio/clotheslooks.json`. Without the model, or the hips in the photo, it goes by colour as before and says so. Measured in the ledger.
+  - **In the photo's colours:** `whatWorn` samples the clothes along the body, arms, legs and feet, however the person stands; `clothColours` groups them; each garment (E16's parts) takes the main colour of its
+    part of the body, the next garment there the next colour. A full outfit is divided at its own waist (`garments.waist_of`, sent with the plan) where the photo's top and bottom differ. It's shown on their Sim
+    with Make for the game's own preview, made by its own route, then worn. One colour a garment: no patterns or prints.
+  - The clothes exam takes `shape: true` (`StudioBench.outfitsExam`); read `styleFirst`, as a shape is one choice.
   Styles that come in the Sim's hair colour are put first, each style has one place, and the game's own goes before a Downloads one that scores the same (2203); the other
   colours a style has in Downloads are in the menu under it. A Downloads colour that's only nearest to theirs doesn't count as theirs (2249), and choosing a hair colour puts every style in the list in it.
 - **A photo Sim's hair goes into the game in the colour shown** (2201, 2202, 2214, 2218; after 9.01). The very part chosen goes in, with its own custom hair colour on the Sim, where the game's brown went

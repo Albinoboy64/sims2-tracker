@@ -58,6 +58,16 @@ class Garments(unittest.TestCase):
         self.assertEqual(of((60, 40, 45), (70, 48, 53))[0], [])
         self.assertEqual(garments.where({"worn": (0.34, 0.7), "above": 0.17}), "Top and bottom")
 
+    def test_an_outfits_waist(self):
+        """(P1) Where its top meets its bottom, past a belt and pockets; a belt's height when it's all one colour."""
+        n, side = 64, paint.MAP
+        hs = [(y + 0.5) / side for y in range(side) for _ in range(side)]
+        def of(colour):
+            return garments.waist_of(n, n, b"".join((bytes(colour(y / n)) + b"\xff") * n for y in range(n)), hs, recolour.lab)
+        self.assertEqual(of(lambda v: WHITE), garments.BELT)
+        self.assertAlmostEqual(of(lambda v: RED if v < 0.4 else BLUE), 0.4, delta=0.02)
+        self.assertAlmostEqual(of(lambda v: (150, 156, 162) if v < 0.3 else (20, 22, 26) if v < 0.32 or 0.42 < v < 0.44 else (90, 94, 100)), 0.3, delta=0.02)
+
     def test_a_top_or_a_bottom_on_its_own(self):
         """(1582) A swimming top's hem was called its feet, and a T-shirt's front a bottom half."""
         for piece, worn, want in ((4, (0.95, 0.97), "Lower part"), (4, (0.17, 0.39), "Upper part"), (4, (0.60, 0.84), "Lower part"), (4, (0.29, 0.69), "All over"),

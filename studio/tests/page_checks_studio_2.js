@@ -1042,6 +1042,22 @@
       ok(ship.looks["Adult|f|afhairlong_brown"] || Object.keys(ship.looks).some(k => k.startsWith("Adult|f|")), "a woman's among them");
       S.photoHairNeeds = {model: false, on: true, model_mb: 107}; ok(/Get the model/.test(S.hairModelHtml()), "without the model, how to get it"); S.photoHairNeeds = {model: true, on: true}; eq(S.hairModelHtml(), "", "with it, nothing"); S.photoHairNeeds = null;
     });
+    await check("(P1) clothes in the photo's colours: each garment takes the photo's colour where it's worn, a trim stays, and nothing is read where nothing shows", async () => {
+      const S = StudioScene, some = (c, n = 40) => Array.from({length: n}, (_, i) => c.map(v => v + i % 3)), near = (h, c) => Math.max(...[1, 3, 5].map((k, i) => Math.abs(parseInt(h.slice(k, k + 2), 16) - c[i]))) < 8;
+      const red = [180, 40, 40], blue = [40, 50, 120], brown = [90, 60, 40], white = [240, 240, 240], cloth = {top: [...some(red), ...some(white, 14)], low: some(blue), feet: some(brown, 20)};
+      eq(S.clothColours(cloth, "top").map(c => Math.round(c.share * 10)), [7, 3], "a red shirt with some white in it");
+      const got = S.tintsFor([{own: "#808080", where: "Top half"}, {own: "#404040", where: "Bottom half"}, {own: "#222222", where: "Feet"}, {own: "#30a030", where: "Top half"}, {own: "#e0e0e0", where: "Bottom half"}, {own: "#30a030", where: "Bottom half"}], 8, cloth);
+      ok(near(got[0], red) && near(got[1], blue) && near(got[2], brown), "top, bottom and shoes: " + got);
+      ok(near(got[3], white), "the shirt's second colour"); eq(got[4], null, "a pale trim stays as the game has it"); ok(near(got[5], blue), "a strong one with nothing like it in the photo takes the main colour");
+      eq(S.tintsFor([{own: "#808080", where: "All over"}], 16, {top: some(red), low: [], feet: []}), [null], "a bottom the photo doesn't show");
+      const one = {own: "#808080", label: "body"}, two = S.tintHalves([one], cloth)[0].areas;
+      const jeans = S.tintHalves([{own: "#62656b", waist: 0.29, areas: [{lab: [36, 0.4, -3.5], from: 0.35, to: 1, own: "#53555a", where: "Bottom half"}, {lab: [60.3, 0, -3.9], from: 0.04, to: 0.4, own: "#8e9298", where: "Top half"}]}], cloth)[0].areas;
+      eq(jeans.map(a => [a.from, a.to, a.lab]), [[0.29, 1, [48.2, 0.2, -3.7]], [0.04, 0.29, [48.2, 0.2, -3.7]]], "jeans with light hips, told from the top by height");
+      eq(two.map(a => [a.where, a.from, a.to]), [["Top half", 0, 0.32], ["Bottom half", 0.32, 1]], "an outfit in one cloth, divided at the waist");
+      eq(S.tintHalves([one], {top: some(red), low: some(red), feet: []}), [one], "a dress stays whole");
+      eq(S.shapesOf([["1", "afbodydress_red", "", {top: [200, 0, 0], low: [200, 0, 0]}, 8], ["2", "afbodydress_blue", "", {top: [0, 0, 200], low: [0, 0, 200]}, 8], ["3", "afbodydress_red", "x.package", {top: [0, 0, 200], low: null}, 8]], {top: [10, 10, 190], low: null}, 0).map(([x, all]) => [x[0], all.length]), [["2", 2], ["3", 1]],
+        "one of each shape, the colour nearest the photo's, a Downloads one by itself");
+    });
     await check("Studio: an MP4's pictures come out of mp4box byte for byte", async () => {
       await StudioScene.kit.veLoad();
       const M = StudioMp4, K = K8();

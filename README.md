@@ -1222,6 +1222,9 @@ too** adds LeeFish, the Internet Archive and, for clothes, Around the Sims 2; th
 open in your browser.
 Once the photo is read, Studio looks for the closest hairstyle by itself and puts it on, and the closest clothes too (a top with the bottom that suits it best, or a full outfit) when the
 photo shows them from the shoulders to the hips (up to half a minute the first time). Anything you choose meanwhile is kept.
+Tick **Match the shape, whatever its colour** to have the clothes chosen by their shape alone (it needs the picture-matching model),
+then press **In the photo's colours…** to see the top, bottom and shoes each in the photo's colour on your Sim. Change or untick
+any, then **Put in the game…** makes them, with Undo, and your Sim wears them. Patterns and prints aren't copied.
 **Choose a top, bottom or outfit…** lists every top, bottom and full outfit you have, so a top and a
 bottom can be chosen apart; **Worn for** changes from everyday clothes to formal wear, pyjamas, swimwear or outerwear, which
 in the game they put on for that (with outerwear the game may give them other hair). The game's own bottoms are all for every

@@ -25,9 +25,9 @@ PAGE = r"""(async () => {
 """
 
 
-def pack(views):
+def pack(views, most_views=VIEWS):
     out = bytearray()
-    for v in views[:VIEWS]:
+    for v in views[:most_views]:
         most = max(map(abs, v)) or 1
         out += bytes(int(x / most * 127 + (0.5 if x >= 0 else -0.5)) & 255 for x in v)
     return base64.b64encode(bytes(out)).decode()

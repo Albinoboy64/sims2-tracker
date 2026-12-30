@@ -963,14 +963,15 @@ def make_plan(h, sc, body):
     except (recolour.RecolourError, furniture.FurnitureError) as e:
         return {"error": "Couldn't start from that: %s." % e}
     props = [recolour.props_of(items) for _, items, _ in pl["parts"]]
-    parts = recolour.garments_in(src, pl) if kind == "clothes" else {}   # (E16)
+    maps = recolour.uv_maps(src, pl) if kind == "clothes" else {}
+    parts, waists = recolour.garments_in(src, pl, maps), recolour.waists_in(src, pl, maps) if maps else {}   # (E16, P1)
     ages = 0
     for p in props:
         ages |= p.get("age", 0) if isinstance(p.get("age"), int) else 0
     return {"kind": kind, "what": recolour.OUTFITS[props[0]["outfit"]], "sex": "m" if props[0].get("gender") == 2 else "f",
             "ages": [a for a, bit in (("Toddler", 1), ("Child", 2), ("Teen", 4), ("Adult", 8 | 64), ("Elder", 16)) if ages & bit],
             "textures": [{"label": lab, "tids": _tids(planner, t), "size": _size_of(src, t), "own": recolour.own_colour(src, t),
-                          **({"areas": parts[n]} if n in parts else {})} for n, (t, lab) in enumerate(zip(pl["textures"], pl["labels"]))],
+                          **({"areas": parts[n]} if n in parts else {}), **({"waist": waists[n]} if n in waists else {})} for n, (t, lab) in enumerate(zip(pl["textures"], pl["labels"]))],
             "parts": len(pl["parts"]), "tested": True, **({"unread": True} if pl["unread"] else {})}
 
 

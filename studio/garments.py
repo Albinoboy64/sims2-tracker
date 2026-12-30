@@ -16,6 +16,7 @@ LEAST = 0.035       # an area smaller than this share of what shows joins the ne
 AWAY = 90.0         # what being outside an area's heights costs, in colour distance for the outfit's whole height
 SAMPLE = 6000
 WAIST = (0.30, 0.45)   # what's above the first is a whole outfit's top, below the second its bottom
+MEET, CHANGE, BELT = (0.12, 0.22, 0.47, 0.62), 6.0, 0.32   # (waist_of: the heights read, and those it can be between)
 APART = 12.0        # (1575) a colour whose top and bottom are this far apart is two garments (a dark top, dark jeans: 17; a dress's: 0 to 6)
 BOTH = 0.12         # and this much of the picture, or more, is each
 
@@ -118,6 +119,23 @@ def _span(g):
     """The heights nearly all of an area lies between."""
     hs = sorted(p[1] for p in g)
     return hs[int(0.02 * len(hs))], hs[min(len(hs) - 1, int(0.98 * len(hs)))]
+
+
+def waist_of(width, height, rgba, hs, lab):
+    """(P1) How far down a full outfit its top meets its bottom, 0 to 1, for giving each a colour of its own: where the body and the hips are
+    furthest apart in colour, each taken as a whole (a belt or a pocket isn't the waist), or a belt's height when they're all one."""
+    ps = sorted((p for p in _points(width, height, rgba, hs, int(math.sqrt(len(hs))), lab) if MEET[0] < p[1] < MEET[3]), key=lambda p: p[1])
+    total, up, best, i = [sum(p[0][j] for p in ps) for j in range(3)], [0.0] * 3, (0.0, BELT), 0
+    for step in range(int(MEET[1] * 64), int(MEET[2] * 64) + 1):
+        while i < len(ps) and ps[i][1] < step / 64:
+            up = [u + v for u, v in zip(up, ps[i][0])]
+            i += 1
+        if min(i, len(ps) - i) < 30:
+            continue
+        d = _far([u / i for u in up], [(t - u) / (len(ps) - i) for t, u in zip(total, up)])
+        if d >= CHANGE and i * (len(ps) - i) * d * d > best[0]:
+            best = (i * (len(ps) - i) * d * d, round(step / 64, 3))
+    return best[1]
 
 
 def _middle(g):

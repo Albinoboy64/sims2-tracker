@@ -660,7 +660,14 @@ class Page(unittest.TestCase):
             for n in range(3):
                 ss.hair_looks_keep(self.h, {"looks": {k.replace("long", "n%d" % n): look}})
             self.assertEqual([x.split("|")[2] for x in ss.hair_looks(self.h)["looks"]], ["cc_n1_brown", "cc_n2_brown"])
-        for route, all_ in (("/api/studio/photo/hairlooks.json", ss.GET_ROUTES), ("/api/studio/photo/hairlooks", ss.POST_ROUTES)):
+        # (P1) clothes the same way, three views each, in a file of their own
+        three = base64.b64encode(bytes(ss.CLOTHES_LOOKS[1])).decode()
+        self.assertEqual(ss.hair_looks_keep(self.h, {"looks": {k: three}}, *ss.CLOTHES_LOOKS), {"kept": 1})
+        self.assertEqual((ss.hair_looks(self.h, *ss.CLOTHES_LOOKS)["looks"], k in ss.hair_looks(self.h)["looks"]), ({k: three}, False))
+        with self.assertRaises(ss.Bad):
+            ss.hair_looks_keep(self.h, {"looks": {k: look}}, *ss.CLOTHES_LOOKS)
+        for route, all_ in (("/api/studio/photo/clotheslooks.json", ss.GET_ROUTES), ("/api/studio/photo/clotheslook/pic.json", ss.GET_ROUTES), ("/api/studio/photo/clotheslooks", ss.POST_ROUTES),
+                            ("/api/studio/photo/hairlooks.json", ss.GET_ROUTES), ("/api/studio/photo/hairlooks", ss.POST_ROUTES)):
             self.assertIn(route, all_)
 
     def test_find_and_model(self):

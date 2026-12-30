@@ -3769,6 +3769,10 @@ class StudioRoutes(TempCase):
                     self.assertEqual(body["model"], studio.MODEL["sha256"][:16])
                     self.assertTrue(all(re.fullmatch(r"(Adult|Teen|Child|Elder)\|[fm]\|[a-z0-9_]+", k) and len(base64.b64decode(v)) == studio.HAIR_LOOK_BYTES for k, v in body["looks"].items()))
                     self.assertEqual(len({k.rsplit("|", 1)[0] for k in body["looks"]}), 8)   # (every age and both sexes)
+                elif name == "clothes_looks.json":   # (P1: the game's own everyday clothes, the top half, the legs and all of each)
+                    self.assertEqual((body["model"], set(body["photo"]), set(body["photo"]["size"])), (studio.MODEL["sha256"][:16], {"up", "low", "whole", "size"}, {"up", "low", "whole"}))
+                    self.assertTrue(all(re.fullmatch(r"(Adult|Teen|Child|Elder)\|[fm]\|[a-z0-9]+", k) and len(base64.b64decode(v)) == studio.CLOTHES_LOOKS[1] for k, v in body["looks"].items()))
+                    self.assertEqual(len({k.rsplit("|", 1)[0] for k in body["looks"]}), 8)   # (every age and both sexes)
                 elif name == "hair_words.json":   # (29 Dec 2026: the phrases a photo's hair is judged by, by the same model)
                     self.assertEqual(body["model"], studio.MODEL["sha256"][:16])
                     self.assertTrue(all(len(v) == 768 for v in body["words"].values()))
@@ -6023,6 +6027,38 @@ class StudioRoutes(TempCase):
         self.assertEqual([len(p[2]) for p in bottom], [2, 2], "legs under a skirt stay, so its length shows")
         self.assertEqual((top[0][3][2], bottom[1][3][2]), (bytes([200, 40, 40, 255]), bytes(studio.CLOTHES_FIGURE) + b"\xff"))
 
+    def test_clothes_drawn_to_compare_their_shape(self):
+        """(P1) a top is drawn with a plain bottom and a bottom with a plain top, a full outfit by itself; a bad request is refused."""
+        import face3d
+        route = "/api/studio/photo/clotheslook/pic.json?hood=x&age=Adult&sex=f&key="
+        for bad in (route + "..%2Fx", route.replace("sex=f", "sex=x") + "0000000a:00000001", route.replace("Adult", "Baby") + "0000000a:00000001"):
+            self.assertEqual(self.req("GET", bad)[0], 400)
+        mesh = face3d.mesh_json([(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)], [(0, 0.9), (1, 0.9), (1, 0.1), (0, 0.1)], [(0, 1, 2), (0, 2, 3)])
+        k = "0000000a:0000000%d"
+        outfits = {k % 1: ["aftoptank_red", 0, 8, 1, 7, 4], k % 2: ["afbottomslacks_red", 0, 8, 1, 7, 16], k % 3: ["afbodydress_red", 0, 8, 1, 7, 8], k % 4: ["aftopzebra_red", 0, 8, 1, 7, 4],
+                   k % 5: ["afbottomskirt_red", 0, 8, 1, 7, 16], k % 6: ["cc_afbottomslacks", 1, 8, 1, 7, 16]}
+        asked = []
+
+        class Planner:
+            install = mock.Mock(idx={"outfits": outfits})
+            tex = mock.Mock(_load=lambda name, want: (1, 1, bytes([200, 40, 40, 255])))
+
+            def _body_mesh(self, v, key, cut):
+                asked.append(v[0])
+                return [(mesh, "cloth", True)]
+        planner = Planner()
+        with mock.patch.object(studio, "_make_ready", lambda h, sc, hood, doing: (planner, None, None)), mock.patch.object(studio, "_is_cc", lambda p, pkg: pkg == 1), \
+                mock.patch.object(studio, "studio_bottoms", lambda *a: [x for x, v in outfits.items() if v[5] == 16]), \
+                mock.patch.object(studio, "studio_outfits", lambda *a: [x for x, v in outfits.items() if v[5] != 16]):
+            for n, want in ((4, ["aftopzebra_red", "afbottomslacks_red"]), (5, ["afbottomskirt_red", "aftoptank_red"]), (3, ["afbodydress_red"])):
+                with self.subTest(n=n):
+                    self.assertTrue(self.req("GET", route + k % n)[1]["png"].startswith("data:image/png;base64,"))
+                    self.assertEqual(asked, want)
+                    asked.clear()
+            self.assertEqual(self.req("GET", route + k % 9)[1], {"png": ""}, "one the game hasn't got")
+            with mock.patch.object(planner, "_body_mesh", side_effect=ValueError("odd"), create=True):
+                self.assertEqual(self.req("GET", route + k % 3)[1], {"png": ""}, "an odd one isn't compared; the rest are")
+
     def test_lot_maker_things_routes(self):
         """(Phase 6 stage 4) things from the game's own bin lots: listed for the size's template (one a kind, only
         what fits its version), copied in by Check, Put refused while THINGS_IN_GAME is off even with rooms on, and
@@ -7333,11 +7369,11 @@ class SceneUxPage(unittest.TestCase):
         items = [["a:1", "aftop_blue", "", 4, 7], ["a:2", "afbody_red", "", 8, 7]]
         with mock.patch.object(studio, "studio_outfits", return_value=["a:1", "a:2"]), mock.patch.object(studio, "wardrobe", return_value=items), \
                 mock.patch.object(studio, "outfit_look", return_value=None):
-            got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(), model=mock.Mock()), 3, "f")["items"]
+            got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(idx={"outfits": {}}), model=mock.Mock()), 3, "f")["items"]
         self.assertEqual([(x[0], x[4]) for x in got], [("a:1", 4), ("a:2", 8)], "which are tops is sent")
         with mock.patch.object(studio, "studio_bottoms", return_value=["a:3"]), mock.patch.object(studio, "wardrobe", side_effect=lambda p, a, s, kind, d=None: [["a:3", "afbottom_jeans", "", 16, 7]] if kind == "bottom" else items), \
                 mock.patch.object(studio, "outfit_look", return_value={"top": None, "low": [20, 30, 90], "cover": [-1, -1, 1, 1]}):
-            got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(), model=mock.Mock()), 3, "f", bottoms=True)["items"]
+            got = studio.outfit_looks(types.SimpleNamespace(install=mock.Mock(idx={"outfits": {}}), model=mock.Mock()), 3, "f", bottoms=True)["items"]
         self.assertEqual([(x[0], x[4], x[3]["low"]) for x in got], [("a:3", 16, [20, 30, 90])], "(637) the bottoms, by the same reading")
 
     def test_the_feet_and_floor_fixes_are_apart(self):

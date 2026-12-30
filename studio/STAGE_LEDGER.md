@@ -3756,6 +3756,22 @@ children under 10, 52 of bearded men. The rule now stands on 2,076 with a face f
 - Two runs at once in a page change each other's settings, so a run needs a fresh page. The readings, labels and scripts are in
   `downloads/fairface-colours/scripts/refit-28dec`.
 
+## Clothes by shape (P1, 30 Dec 2026, after 9.06)
+
+197 photos of adults under open licences, from the Fashionpedia validation set, whose own labels say the kind of clothes, sleeve and length. The 191 that show the whole legs were matched with the
+women's outfits, and the 72 of them in trousers or shorts with the men's too. Half (by the photo's number) set the two weights and the other half only judged them. Percent right for the closest one
+found: kind (dress, trousers, shorts, skirt), sleeves, length, all three together, and all three right somewhere in the first five.
+
+| | Kind | Sleeves | Length | All three | In first five |
+|---|---|---|---|---|---|
+| Women's outfits, by colour and cover (as now), judged half | 48 | 72 | 44 | 20 | 48 |
+| **Women's outfits, by shape, judged half** | 67 | 75 | 74 | **45** | 71 |
+| Men's outfits, by colour and cover, judged half | 74 | 71 | 97 | 49 | 80 |
+| **Men's outfits, by shape, judged half** | 83 | 77 | 89 | **71** | 86 |
+
+On the tuning half all three were right for 51% (24% before) and 62% (35%). The weights hardly matter: arms and legs covered at 0.2 to 0.6 and the whole figure at 0.2 to 0.5 give 43 to 46% and 69 to 71% on
+the judged half. No photos of children, teens or elders, and no Downloads clothes, were tried.
+
 ## Five ideas measured, one kept (27 Dec 2026, after 8.88)
 
 - **The closest bottom (637): kept.** 24 of the game's own Sims drawn in their clothes, their outfit looked for: in the first five 11 times before, 13 with the bottom

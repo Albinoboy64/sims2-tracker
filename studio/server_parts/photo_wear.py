@@ -823,7 +823,7 @@ def outfit_look(planner, okey, head):
 
 
 def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None, bottoms=False):
-    """(0.50) {"total", "items": [[key, name, file, look (outfit_look's, or None), 4 a top or 8 a full outfit], ...]} for the everyday outfits a
+    """(0.50) {"total", "items": [[key, name, file, look (outfit_look's, or None), 4 a top or 8 a full outfit, hair_stamp's], ...]} for the everyday outfits a
     Sim of this age and sex can wear (wardrobe's, as a photo Sim's own clothes are their everyday ones), count of them
     from start; each worked out once per reading of the install. The lock is let go between outfits, so Sims waiting
     to be drawn don't wait for the whole batch. bottoms (637): the everyday bottoms worn with a top instead (16)."""
@@ -847,7 +847,8 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None
                     log.info("Studio: the look of outfit %s couldn't be read: %s", key, e)
                     look = None
             cache[(key, age, sex)] = look
-        out.append([key, name, file, cache[(key, age, sex)], part])
+        v = planner.install.idx["outfits"].get(key)
+        out.append([key, name, file, cache[(key, age, sex)], part, hair_stamp(planner, v[1]) if v else ""])
     return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
 
 
