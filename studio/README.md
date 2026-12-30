@@ -46,6 +46,9 @@ Create parts) fill the window.
     - on hair that shows an ear the room showed through a slit beside it. The game draws a surface from its outside only, and the scalp leaves out triangles by an ear's root, so `tucked` is now
       38 mm wide; and behind the ears, which a Sim's features carry outwards, it goes on 9 mm deep under the face. Drawing both sides, as `hair_math.draw` does, never shows such a hole;
     - triangles of the skin that no painted lock reached were plain patches, or notches in a hairline: `Finish.patched` paints them as the hair above or below them.
+  - **The photo's way round** (30 Dec 2026, after both sittings, which missed it): made hair came out as a mirror image, a side parting on the wrong side. The game's x runs to the left seen
+    from in front (`r_hand` is at +x), and the maker, its drawings included, had it running to the right as a photo's does. `hair_head.head` now hands the head on the way round a
+    photo shows it (`hair_head.seen`), everything is made on that, and `hair_make` turns the finished hair back. Not yet seen in the game.
   - `tests/hair_checks.py` holds these and the last two to made-up shapes, run in the hair maker's own Python (`S2T_HAIR_MAKER`; skipped without it).
   A shape is kept with its hair, so Make it again with another kind takes about a minute without the card. Put it back goes by `made/photohair/<sha>.json` (the styles copied
   from). The download's files are listed in `hair_kit.json` (`tools/hair_kit.py`; made with `tools/hair_model_export.py`), each kept only if its size and SHA-256 match.

@@ -20,7 +20,7 @@ import hair_head  # noqa: E402
 import hair_math as hm  # noqa: E402
 import hair_mend  # noqa: E402
 
-HEAD, NECK, SPINE, LEFT, RIGHT = 7, 6, 5, 9, 24       # the Sims' bones, numbered the same at every age
+HEAD, NECK, SPINE, RIGHT, LEFT = 7, 6, 5, 9, 24       # the Sims' bones (each shoulder the Sim's own), numbered the same at every age
 # how the game's own long hair is shared between them, by how high it is on a grown Sim (read from its 119 women's styles): head, neck, spine, shoulder
 SHARES = [(1.35, 0, 0, 1, 0), (1.40, 0, 0, .94, .06), (1.45, .05, 0, .82, .12), (1.50, .05, .04, .68, .23), (1.55, .10, .15, .54, .21), (1.60, .23, .30, .38, .09),
           (1.65, .49, .36, .13, .02), (1.70, .87, .11, .02, 0), (1.75, .97, .03, 0, 0), (1.80, 1, 0, 0, 0)]
@@ -32,7 +32,7 @@ def say(share, what):
 
 
 def bones(v):
-    """[(bones), (shares)] a point, three at most: hair that hangs on the shoulders moves with them, as the game's does."""
+    """[(bones), (shares)] a point of the game's space, three at most: hair that hangs on the shoulders moves with them, as the game's does."""
     t = np.array(SHARES)
     w = np.stack([np.interp(v[:, 2], t[:, 0], t[:, k]) for k in range(1, 5)], 1)
     side = np.clip(np.abs(v[:, 0])/.06, 0, 1)                                  # (in the middle of the back it's the spine's alone)
@@ -41,7 +41,7 @@ def bones(v):
     w[np.arange(len(w)), w.argmin(1)] = 0
     w[w < .02] = 0
     w /= w.sum(1, keepdims=True)
-    which = np.stack([np.full(len(v), HEAD), np.full(len(v), NECK), np.full(len(v), SPINE), np.where(v[:, 0] > 0, LEFT, RIGHT)], 1)
+    which = np.stack([np.full(len(v), HEAD), np.full(len(v), NECK), np.full(len(v), SPINE), np.where(v[:, 0] > 0, RIGHT, LEFT)], 1)
     order = np.argsort(-w, 1, kind="stable")[:, :3]
     w, which = np.take_along_axis(w, order, 1), np.take_along_axis(which, order, 1)
     return [[[int(b), round(float(x), 4)] for b, x in zip(bs, xs) if x > 0] for bs, xs in zip(which, w)]
@@ -169,14 +169,16 @@ def make(folder, models, processor=False, made_shape=None):
         used, back = np.unique(p["F"], return_inverse=True)                    # (only the points this layer uses)
         q = dict(p, V=p["V"][used], N=p["N"][used], UV=p["UV"][used], F=back.reshape(-1, 3))
         held.append(q)
-        groups.append({"name": p["name"], "tex": k, "solid": bool(p["solid"]), "uv": np.round(q["UV"], 5).tolist(), "f": q["F"].ravel().tolist(), "bones": bones(q["V"])})
+        groups.append({"name": p["name"], "tex": k, "solid": bool(p["solid"]), "uv": np.round(q["UV"], 5).tolist(), "f": q["F"][:, ::-1].ravel().tolist(),
+                       "bones": bones(hair_head.seen(q["V"]))})                # (back in the game's space, as the places below are)
     ages = {}
     for age in job["ages"]:
         new = game["heads"].get(age)
         if new is None:
             continue
-        go = None if np.array_equal(np.asarray(new["v"], float), v) else hair_head.Carried(v, own["uv"], new["v"], new["uv"])
-        ages[age] = [{"v": np.round(go(q["V"]) if go else q["V"], 5).tolist(), "n": np.round(go.turned(q["V"], q["N"]) if go else q["N"], 4).tolist()} for q in held]
+        go = None if np.array_equal(np.asarray(new["v"], float), v) else hair_head.Carried(head["V"], own["uv"], hair_head.seen(new["v"]), new["uv"])
+        ages[age] = [{"v": np.round(hair_head.seen(go(q["V"]) if go else q["V"]), 5).tolist(),
+                      "n": np.round(hair_head.seen(go.turned(q["V"], q["N"]) if go else q["N"]), 4).tolist()} for q in held]
     out = []
     for k, tex in enumerate(pictures):
         name = "picture%d.rgba" % k

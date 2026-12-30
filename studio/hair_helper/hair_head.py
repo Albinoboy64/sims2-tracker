@@ -11,7 +11,7 @@ from scipy.spatial import cKDTree
 
 import hair_math as hm
 
-VERSION = 1                       # (raise it when anything here changes what is kept)
+VERSION = 2                       # (raise it when anything here changes what is kept)
 MIDDLE = np.array([0, -.015, 1.765])
 ROUND, UP = 72, 36                # the skull is kept as how far out it is each way
 # where the eyes, nose and corners of the mouth are in the head's own picture (across, down), found once on both heads by the face finder
@@ -100,6 +100,12 @@ def field(v, f, skin, bones, grid):
     return d.astype(np.float32), near.clip(0, .05).astype(np.float32)
 
 
+def seen(p):
+    """Places or directions in the game's space as a picture of the Sim's front has them, or back again: the game's x runs to the left seen from there (it's the
+    Sim's own right), a picture's to the right. A triangle's corners go the other way round with it (`f[:, ::-1]`)."""
+    return np.asarray(p, float)*[-1, 1, 1]
+
+
 def marks(v, f, uv, sex):
     """The five points of the face on a head, from where they are in its picture."""
     out, t = [], uv[f]
@@ -117,10 +123,14 @@ def marks(v, f, uv, sex):
 
 
 def head(sex, v, f, n, uv, hairs, keep=None):
-    """A grown Sim's head as the other steps want it. sex: 1 a woman's, 2 a man's. keep: a file its slow part is kept in between runs."""
+    """A grown Sim's head as the other steps want it, from the game's own (v, f, n, uv, and `hairs` its hairstyles' solid parts). It's handed on the way round a
+    photo shows it (`seen`), and everything made on it is that way round until hair_make puts it back. sex: 1 a woman's, 2 a man's. keep: a file its slow part is
+    kept in between runs."""
     grid = hm.grid()
     v, n, uv = [np.asarray(x, float) for x in (v, n, uv)]
     f = np.asarray(f, np.int64)
+    points = seen(marks(v, f, uv, sex))[[1, 0, 2, 4, 3]]                       # (the eye and mouth corner on the picture's left come first)
+    v, n, f, hairs = seen(v), seen(n), f[:, ::-1], [(seen(a), b[:, ::-1]) for a, b in hairs]
     skin = np.einsum("tkj,tjc->tkc", np.random.default_rng(0).dirichlet([1, 1, 1], (len(f), 40)), v[f]).reshape(-1, 3)
     mine = np.array([VERSION, hm.STEP, *hm.LOW, *hm.SIZE, len(v), len(hairs), float(np.abs(v).sum())])
     d = gap = None
@@ -137,7 +147,7 @@ def head(sex, v, f, n, uv, hairs, keep=None):
             part = "%s.%d.npz" % (keep, os.getpid())
             np.savez_compressed(part, mine=mine, field=d, gap=gap.astype(np.float16))
             os.replace(part, keep)
-    return dict(sex=sex, V=v, F=f, N=n, marks=marks(v, f, uv, sex), field=d, gap=gap, slope=np.gradient(nd.gaussian_filter(d, 2)), grid=grid, skin=skin, near=cKDTree(skin),
+    return dict(sex=sex, V=v, F=f, N=n, marks=points, field=d, gap=gap, slope=np.gradient(nd.gaussian_filter(d, 2)), grid=grid, skin=skin, near=cKDTree(skin),
                 top=float(grid[..., 2][d < 0].max()))
 
 

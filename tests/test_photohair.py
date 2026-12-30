@@ -219,11 +219,11 @@ class OneHair(helpers.TempCase):
 class ItsSums(unittest.TestCase):
     @unittest.skipUnless(os.path.isfile(os.path.join(MAKER, "py", "python.exe")), "set S2T_HAIR_MAKER to the hair maker's folder")
     def test_no_loose_hair_and_what_the_photo_doesnt_show(self):
-        """tests/hair_checks.py in the hair maker's own Python: loose pieces cleared, hair cut off by the photo gone on with, the hidden side filled in,
+        """tests/hair_checks.py in the hair maker's own Python: the photo's way round, loose pieces cleared, hair cut off by the photo gone on with, the hidden side filled in,
         no layer through the next, nothing left plain, ears covered and the nape closed."""
         r = subprocess.run([os.path.join(MAKER, "py", "python.exe"), "-B", os.path.join(ROOT, "tests", "hair_checks.py"), os.path.join(ROOT, "studio", "hair_helper"), os.path.join(MAKER, "lib")],
                            capture_output=True, text=True, timeout=120)
-        self.assertEqual((r.returncode, r.stdout.count("ok ")), (0, 10), r.stderr[-2000:])
+        self.assertEqual((r.returncode, r.stdout.count("ok ")), (0, 11), r.stderr[-2000:])
 
 
 def made(change=None):

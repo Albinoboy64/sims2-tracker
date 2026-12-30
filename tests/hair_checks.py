@@ -176,7 +176,71 @@ if __name__ == "__main__":
             assert sorted(sides) == want and got.sum() < body.sum(), (low, up, sides)
         assert hair_fit.show_ears(body, head, dict(ears=[0., 1.]), [0, 0, 0, 1000., 256, 256])[1] == []
 
-    for check in (loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
+    def the_photos_way_round():
+        """Hair on the right of a photo is on the right of the Sim as they're seen from in front: the game's x runs the other way there (their own right is +x), so
+        it's at x under 0, on their left shoulder. The whole of hair_make but the parts that need a photo or the big download."""
+        import json
+        import tempfile
+
+        import cv2
+        import hair_finish
+        import hair_fit
+        import hair_head
+        import hair_make
+        flat = lambda x0, x1, down: dict(v=[[x0, .1 - abs(x0), 1.6 - down], [x1, .1 - abs(x1), 1.6 - down], [x1, .09 - abs(x1), 1.9], [x0, .09 - abs(x0), 1.9]],
+                                         uv=[[0, 1 - down], [1 - down, 1 - down], [1 - down, 0], [0, 0]], f=[[0, 2, 1], [0, 3, 2]])
+        one, two = flat(-.08, -.001, 0), flat(.001, .08, .05)                  # (the half of the face at +x, the Sim's right, hangs lower)
+        face = dict(v=one["v"] + two["v"], uv=one["uv"] + two["uv"], n=[[0, 1, 0]]*8, f=one["f"] + [[k + 4 for k in t] for t in two["f"]])
+        young = dict(face, v=[[x*.8, y*.8, z*.8] for x, y, z in face["v"]])
+        real = hair_head.field, hair_fit.fit, hair_finish.Finish, hair_mend.reach, hair_make.marks_of, hair_make.view, cv2.FaceDetectorYN.create
+        heads = []
+
+        class Lock:
+            def __init__(self, fit, head, *a):
+                heads.append(head)
+
+            def make(self):
+                return [part("hairalpha5", False, .05, .09, 1.40, 1.45)]       # (a lock low on the photo's right)
+
+            def nearest(self, parts):
+                return 0.
+        with tempfile.TemporaryDirectory() as folder:
+            job = os.path.join(folder, "job")
+            os.mkdir(job)
+            for name, side in (("photo.png", 3), ("hair.png", 1), ("what.png", 1)):
+                cv2.imwrite(os.path.join(job, name), np.full((64, 64, side), 255, np.uint8))
+            for name, what in (("game.json", {"heads": {"af": face, "cu": young}, "hair": {"af": [face], "am": []}}),
+                               ("job.json", {"sex": 1, "kind": "wavy", "up": False, "marks": [[0, 0]]*5, "ages": ["af", "cu"]})):
+                with open(os.path.join(job, name), "w", encoding="utf-8") as f:
+                    json.dump(what, f)
+            try:
+                hair_head.field = lambda v, f, skin, bones, grid: (np.full(grid.shape[:3], -1, np.float32), np.zeros(grid.shape[:3], np.float32))
+                hair_fit.fit = lambda *a: dict(off=1., cam=None)
+                hair_finish.Finish, hair_mend.reach = Lock, lambda *a: (9., 9.)
+                hair_make.marks_of, hair_make.view = lambda *a: None, lambda *a: np.zeros((8, 8, 3), np.uint8)
+                cv2.FaceDetectorYN.create = lambda *a: None
+                hair_make.say = lambda *a: None
+                hair_make.make(job, folder, made_shape=(np.zeros((3, 3)), np.zeros((1, 3), int)))
+            finally:
+                hair_head.field, hair_fit.fit, hair_finish.Finish, hair_mend.reach, hair_make.marks_of, hair_make.view, cv2.FaceDetectorYN.create = real
+            with open(os.path.join(job, "hair.json"), encoding="utf-8") as f:
+                made = json.load(f)
+        low = heads[0]["V"][heads[0]["V"][:, 2].argmin()]
+        assert low[0] < 0, low                                                 # (their right is on the photo's left)
+        eyes = heads[0]["marks"]
+        assert eyes[0][0] < eyes[1][0] and eyes[3][0] < eyes[4][0], eyes       # (in the order a photo's are)
+        group = made["groups"][0]
+        for age in ("af", "cu"):
+            v, n = np.array(made["ages"][age][0]["v"]), np.array(made["ages"][age][0]["n"])
+            assert (v[:, 0] < 0).all(), (age, v)
+            t = np.array(group["f"]).reshape(-1, 3)
+            assert np.sign(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])[:, 1]).tolist() == [facing]*2 and (n[:, 1] > .9).all(), (age, v, n)
+        assert {b for x in group["bones"] for b, _ in x} <= {5, 6, 7, 24} and any(b == 24 for x in group["bones"] for b, _ in x), group["bones"]
+
+    q = sheet(0, 1, 0, 1)
+    facing = float(np.sign(np.cross(q["V"][1] - q["V"][0], q["V"][2] - q["V"][0])[1]))   # (turned over and its corners taken the other way round, it faces the way it did)
+
+    for check in (the_photos_way_round, loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
                   the_heads_edge_is_closed, nowhere_left_plain, nothing_comes_through_the_skin, ears_that_stand_out, both_ears_of_short_hair):
         check()
         print("ok", check.__name__, flush=True)
