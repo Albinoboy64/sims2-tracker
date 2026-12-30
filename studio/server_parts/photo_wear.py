@@ -530,7 +530,7 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None, hea
                     cache.clear(); cache["idx"] = planner.install.idx
                 cache[(key, box, bool(head), age, sex, turn, mid)] = got
             out.append([key, name, file, got, colour, hair_stamp(planner, planner.install.idx["gzps"][key][1]), own, int(_hair_cant(planner, key, age, sex))])   # (Phase 2: its colour by hairtone; 637: its file's size and time)
-    return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
+    return {"total": len(items), "items": out, "labels": wear_labels((x[1] for x in out), {x[1]: x[2] for x in out})}
 
 
 # (0.67, D3) A hairstyle made to a photo (Make for the game's Hairstyles): the hair outside the head's own outline (seen front on)
@@ -850,7 +850,7 @@ def outfit_looks(planner, age, sex, start=0, count=25, downloads=None, only=None
             cache[(key, age, sex)] = look
         v = planner.install.idx["outfits"].get(key)
         out.append([key, name, file, cache[(key, age, sex)], part, hair_stamp(planner, v[1]) if v else ""])
-    return {"total": len(items), "items": out, "labels": wear_labels(x[1] for x in out)}
+    return {"total": len(items), "items": out, "labels": wear_labels((x[1] for x in out), {x[1]: x[2] for x in out})}
 
 
 def hat_hair(planner, key):

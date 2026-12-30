@@ -5,7 +5,7 @@
 # file has gone from Downloads, or their age has another mesh, they wear the game's own colour.
 
 def made_accessories(planner):
-    """{family: {"name", "menu", "look": the game's (accessories.json), "item": its name there, "at": ["3f", ...], "mats": {mesh group: material},
+    """{family: {"family", "name", "menu", "look": the game's (accessories.json), "item": its name there, "at": ["3f", ...], "mats": {mesh group: material},
     "tex": {mesh group: texture}}} of the colours in Sims 2 Tracker made that keep the game's own mesh. Read once for each reading of the index."""
     import ccscan
     import dbpf
@@ -45,7 +45,7 @@ def made_accessories(planner):
                     for look, x in looks.items():
                         at = sorted(k for k, v in x["at"].items() if set(v) & set(names))
                         if at and mats and family not in out:
-                            out[family] = {"name": made_item_name(path) or "Custom", "menu": menu, "look": look, "items": names, "at": at, "mats": mats, "tex": tex}
+                            out[family] = {"family": family, "name": made_item_name(path) or "Custom", "menu": menu, "look": look, "items": names, "at": at, "mats": mats, "tex": tex}
         except (OSError, ValueError, KeyError, IndexError, StopIteration, struct.error, cc_check.Bad, recolour.RecolourError) as e:
             log.info("Studio: %s isn't offered to photo Sims: %s", os.path.basename(path), e)
     cache["_made_acc"] = (idx, out)

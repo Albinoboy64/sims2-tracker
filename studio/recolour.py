@@ -538,7 +538,7 @@ def make(src, key, target, label, small=False, clash=None, tone=None):
         tw, th, px = got
         if tw & (tw - 1) or th & (th - 1) or max(tw, th) > cc_check.MAX_TEXTURE:
             raise RecolourError("its texture is a size the tracker doesn't make")
-        new = painted(tw, th, px, recipes[k], maps.get(k))
+        new = _skin_kept(tw, th, px, painted(tw, th, px, recipes[k], maps.get(k)), kind)
         levels = mip_levels(tw, th, new)
         if small:
             fmt, levels = paint.dxt_levels(tw, th, levels)
@@ -557,6 +557,19 @@ def painted(width, height, rgba, recipe, the_map=None):
     if recipe["style"] == "even" and not recipe["layer"]:
         return recolour_pixels(width, height, rgba, recipe["colour"])[0]
     return paint.paint(width, height, rgba, recipe, the_map or paint.rows_map(), recolour_pixels)
+
+
+def _skin_kept(width, height, rgba, new, kind):
+    """(2335) Painted clothes with their tights and the shadows on the skin as the game has them: the game's picture of tights stops at the knee
+    on some outfits, so another colour left a line across both legs."""
+    skin = garments.on_skin(width, height, rgba, lab) if kind != "hair" else None
+    if not skin:
+        return new
+    out, k = bytearray(new), skin.find(1)
+    while k >= 0:
+        out[4 * k:4 * k + 3] = rgba[4 * k:4 * k + 3]
+        k = skin.find(1, k + 1)
+    return bytes(out)
 
 
 def shown_tone(parts, tone):
@@ -607,7 +620,7 @@ def previews(src, key, target, size=256):
         if not got:
             continue
         tw, th, px = got
-        out.append((k, (tw, th, px if recipe == "keep" else painted(tw, th, px, recipe, maps.get(k)))))
+        out.append((k, (tw, th, px if recipe == "keep" else _skin_kept(tw, th, px, painted(tw, th, px, recipe, maps.get(k)), OUTFITS[props_of(the_plan["parts"][0][1])["outfit"]]))))
     return out
 
 

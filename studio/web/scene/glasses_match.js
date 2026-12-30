@@ -72,7 +72,7 @@
       sp.macc = {...(sp.macc || {}), glasses: got.family};
       CUSTOM.clear();
       g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "wears" : "wear"} them. Save to keep them.</p>`;
-      redraw();
+      redraw(true);   // (2336: and their Sim drawn again)
     });
   }
   // what the photo's glasses are like: {kind, near: {shape: likeness, by sex for sunglasses}, frame}, or null without the model

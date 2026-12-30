@@ -116,8 +116,9 @@ Create parts) fill the window.
     of what's found (the paler where it's paler than the skin), moved to the light the Sim's skin is in. A face turned right away isn't read.
   - **Kept** with the Sim as `fhair` (each part's thickness, and the colour), beside the nearest of the game's (`beard`), which is worn where theirs can't be.
   - **Painted** hair by hair by the server on men and elders, in the place of the game's, always the same for the same facial hair; nothing of the game's artwork in it. Its stubble is as strong as the
-    game's (mean cover 0.10 to 0.39 for its four; ours 0.10 at 0.22, 0.23 at 0.45, 0.44 at 0.6). Grey on an elder unless they were one in the photo.
-  - **In the game:** a copy of the game's goatee for their hair colour with this picture in it (`_fhair_into_game`), made and taken out again with them. `FHAIR_IN_GAME` is off until a Legacy sitting.
+    game's (mean cover 0.10 to 0.39 for its four; ours 0.10 at 0.22, 0.23 at 0.45, 0.44 at 0.6). Grey on an elder unless they were one in the photo, and then too when what's read
+    is dark (2340, `beardGreyed`). The cheeks' hair stops at the jaw line where the jaw is bare (2338).
+  - **In the game:** a copy of the game's goatee for their hair colour with this picture in it (`_fhair_into_game`), made and taken out again with them; if it can't be made they wear the game's nearest, and the player is told. `FHAIR_IN_GAME` is off until a Legacy sitting.
 - **Clothes by shape, then in the photo's colours** (P1, 30 Dec 2026, waiting for a release; `scene/clothes_match.js`, `scene/clothes_colour.js`, `server_parts/clothes_looks.py`).
   - **By shape** (Match the shape, whatever its colour; off unless ticked, remembered): the picture model compares the photo's body, legs and whole figure, in grey on a plain square, with a drawing of each
     outfit worn (a top with a plain bottom, a bottom with a plain top). How much of each arm and leg is covered counts too (`SHAPE_COVER`). The colours of one shape are one choice, the nearest to the
@@ -126,6 +127,8 @@ Create parts) fill the window.
   - **In the photo's colours:** `whatWorn` samples the clothes along the body, arms, legs and feet, however the person stands; `clothColours` groups them; each garment (E16's parts) takes the main colour of its
     part of the body, the next garment there the next colour. A full outfit is divided at its own waist (`garments.waist_of`, sent with the plan) where the photo's top and bottom differ. It's shown on their Sim
     with Make for the game's own preview, made by its own route, then worn. One colour a garment: no patterns or prints.
+    Tights and the shadows painted on the skin, the wide see-through parts with little colour, stay as the game has them in every clothes recolour (2335, `garments.on_skin`), and a bottom
+    all of one colour is divided from its boots where their colours differ at the join (2339, `garments._at_boots`).
   - The clothes exam takes `shape: true` (`StudioBench.outfitsExam`); read `styleFirst`, as a shape is one choice.
   Styles that come in the Sim's hair colour are put first, each style has one place, and the game's own goes before a Downloads one that scores the same (2203); the other
   colours a style has in Downloads are in the menu under it. A Downloads colour that's only nearest to theirs doesn't count as theirs (2249), and choosing a hair colour puts every style in the list in it.

@@ -7,7 +7,7 @@ The page script draws one colour of each shape in grey on the plain figure, as w
 of it), and gives {"looks": {"Age|sex|shape": [768 numbers, ...]}}: window.__done, once it's there. Run it on a scratch tracker with all the packs, no
 Downloads and the model on it, and again whenever the model (studio/server_parts/into_the_game.py's MODEL) or how clothes are drawn changes.
 "photo", what photos of people share in each view ({"up", "low", "whole": numbers}), is the mean of StudioScene.shapeOfPhoto over photos that may
-be used for setting a rule (the tuning half of Fashionpedia's openly licensed ones; STAGE_LEDGER); without it the file's own is kept."""
+be used for setting a rule (the 64 of Fashionpedia's tuning half under CC BY or BY-SA, none of the non-commercial ones; STAGE_LEDGER); without it the file's own is kept."""
 import json
 import math
 import os

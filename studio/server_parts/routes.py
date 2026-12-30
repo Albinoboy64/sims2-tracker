@@ -181,7 +181,7 @@ def handle_get(h, path, qs):
             with planner.__dict__.setdefault("_work", threading.Lock()):   # (that game folder's custom content, as sim_face reads it)
                 planner.install.ready(downloads)
                 items = wardrobe(planner, age, sex, kind, downloads)
-            return h._send(200, {"items": items, "labels": wear_labels(x[1] for x in items)})
+            return h._send(200, {"items": items, "labels": wear_labels((x[1] for x in items), {x[1]: x[2] for x in items})})
         if path == "/api/studio/wardrobe/pic.json":   # (819: a picture of a top, bottom or outfit in that list)
             return h._send(200, clothes_pic(h, _scenes(h), qs))
         if path == "/api/studio/photo/sliders.json":   # (Create-a-Sim's sliders the fit uses, by name)
@@ -532,7 +532,7 @@ def handle_get(h, path, qs):
             with planner.__dict__.setdefault("_work", threading.Lock()):
                 planner.install.ready(discovery.downloads_of(game))
                 items = hair_colours(planner, age, sex, key, discovery.downloads_of(game))
-                return h._send(200, {"items": items, "labels": wear_labels(x[1] for x in items)})
+                return h._send(200, {"items": items, "labels": wear_labels((x[1] for x in items), {x[1]: x[2] for x in items})})
         if path == "/api/studio/photo/outfits.json":   # (0.50: outfits' looks, for the closest to a photo)
             planner = h._get_planner()
             if not h._planner_ready(planner):

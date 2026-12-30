@@ -72,11 +72,12 @@
   // didn't load, or the face is turned too far). "some" and "full" were set at the moustache, the chin and the jaw; the sides of the mouth, under
   // the lip and the cheeks follow by how near their colour is to the hair found, between it and the bare cheek's.
   const FH_TURN = [0.05, 0.95], FH_LIKE = {c: 0.45, l: 0.6, k: 0.35, u: 0.6};
-  async function beardRead(cv, L) {
+  async function beardRead(cv, L, ph = {}) {
     const T = await beardLooks();
+    ph.fhTurned = false;
     if (!T?.rules || !cv || !L) return null;
     const got = beardFeatures(cv, L, T), says = w => w.reduce((t, v, i) => t + v * (i < got.x.length ? got.x[i] : 1), 0), sig = v => 1 / (1 + Math.exp(-v));
-    if (got.nose < FH_TURN[0] || got.nose > FH_TURN[1]) return null;
+    if (got.nose < FH_TURN[0] || got.nose > FH_TURN[1]) { ph.fhTurned = true; return null; }
     const sure = says(T.rules.any), parts = {}, two = v => Math.round(100 * v) / 100;   // (what it would be is worked out either way, for a player who says there's some)
     const some = ["m", "h", "j"].map(k => [k, says(T.rules[k + 1]), says(T.rules[k + 2])]), top = Math.max(...some.map(x => x[1]));
     for (const [k, a, b] of some) if (a > 0 || a === top) parts[k] = two(0.22 + 0.78 * sig(1.5 * b));
@@ -107,12 +108,19 @@
     const a = Math.max(0, Math.min(24, l[1])), b = Math.max(0, Math.min(38, l[2]));
     return fromLab([Math.max(4, Math.min(88, l[0])), Math.max(a, 0.4 * b), Math.max(b, 0.8 * a)]);
   }
+  // (2340) an elder's: a dark or coloured one greyed as the game greys their hair (photo_beard.py's _fhair_worn); one that's pale and grey already stays
+  function beardGreyed(hex) {
+    const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), most = Math.max(...c), lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    if (lum >= 110 && most - Math.min(...c) < 45) return hex;
+    const grey = Math.min(190, 96 + 0.45 * lum);
+    return "#" + c.map(v => Math.round(0.15 * v * grey / Math.max(1, most) + 0.85 * grey).toString(16).padStart(2, "0")).join("");
+  }
   const beardAges = ph => ph.spec?.sex === "m" && ["Adult", "Elder"].includes(photoFitAge(ph));
   // reads the photo once (kept while the photo and the face in it are the same)
   async function beardOf(ph) {
     const src = ph.leadSrc || ph.src, L = ph.leadL || ph.L;
     if (!src || !L) return null;
-    if (ph.fhOf !== L) { ph.fhOf = L; ph.fhRead = ph.fhKept = null; ph.fhRead = await beardRead(src, L).catch(e => { console.warn("facial hair:", e); return null; }); }
+    if (ph.fhOf !== L) { ph.fhOf = L; ph.fhRead = ph.fhKept = null; ph.fhRead = await beardRead(src, L, ph).catch(e => { console.warn("facial hair:", e); return null; }); }
     return ph.fhRead;
   }
   // puts the photo's facial hair on them: false when there's none to put (asked: the player chose it, whether or not it was seen)
@@ -120,7 +128,8 @@
     const rd = ph.fhRead, parts = asked ? rd?.maybe : rd?.parts;
     if (ph.fhKept) { [sp.fhair, sp.beard] = ph.fhKept; ph.fhKept = null; return true; }
     if (!parts || !Object.keys(parts).length) return false;
-    sp.fhair = {rgb: beardRgb(rd, simSkinRgb(sp, customNow(sp.sex, ph.age || "Adult"))), ...parts};
+    const rgb = beardRgb(rd, simSkinRgb(sp, customNow(sp.sex, ph.age || "Adult")));
+    sp.fhair = {rgb: ph.age === "Elder" ? beardGreyed(rgb) : rgb, ...parts};
     sp.beard = gameBeard(parts);
     return true;
   }
@@ -130,6 +139,7 @@
   const FH_THICK = [[0.3, "Light"], [0.55, "Stubble"], [0.8, "Short"], [1, "Full"]];
   function beardHtml(ph, sp) {
     const f = sp.fhair;
+    if (!f && !sp.beard && !sp.cmk?.beard && ph.fhTurned && beardAges(ph)) return `<p class="hint">Their face is turned too far in the photo to read facial hair. Pick any they have here.</p>`;
     if (!f || !beardAges(ph)) return "";
     const most = Math.max(...Object.keys(FH_WORDS).map(k => f[k] || 0)), now = FH_THICK.reduce((b, x) => Math.abs(x[0] - most) < Math.abs(b[0] - most) ? x : b)[0];
     return `<div class="sc-fhair" role="group" aria-label="Facial hair as in the photo"><div class="sc-tools">`

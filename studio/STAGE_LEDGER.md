@@ -3758,7 +3758,7 @@ children under 10, 52 of bearded men. The rule now stands on 2,076 with a face f
 
 ## Clothes by shape (P1, 30 Dec 2026, after 9.06)
 
-197 photos of adults under open licences, from the Fashionpedia validation set, whose own labels say the kind of clothes, sleeve and length. The 191 that show the whole legs were matched with the
+197 photos of adults from the Fashionpedia validation set (Creative Commons, some of them non-commercial), whose own labels say the kind of clothes, sleeve and length. The 191 that show the whole legs were matched with the
 women's outfits, and the 72 of them in trousers or shorts with the men's too. Half (by the photo's number) set the two weights and the other half only judged them. Percent right for the closest one
 found: kind (dress, trousers, shorts, skirt), sleeves, length, all three together, and all three right somewhere in the first five.
 
@@ -3768,6 +3768,9 @@ found: kind (dress, trousers, shorts, skirt), sleeves, length, all three togethe
 | **Women's outfits, by shape, judged half** | 67 | 75 | 74 | **45** | 71 |
 | Men's outfits, by colour and cover, judged half | 74 | 71 | 97 | 49 | 80 |
 | **Men's outfits, by shape, judged half** | 83 | 77 | 89 | **71** | 86 |
+
+What ships from them (2343): one average, in `clothes_looks.json`, made from the tuning half's 64 photos under CC BY or BY-SA only. The non-commercial ones were used to measure
+and to choose the two weights, and nothing of theirs ships; the figures above are with the shipped average.
 
 On the tuning half all three were right for 51% (24% before) and 62% (35%). The weights hardly matter: arms and legs covered at 0.2 to 0.6 and the whole figure at 0.2 to 0.5 give 43 to 46% and 69 to 71% on
 the judged half. No photos of children, teens or elders, and no Downloads clothes, were tried.

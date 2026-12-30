@@ -773,12 +773,16 @@ def photo_sim_into_game(h, sc, body):
                 blush = set(photo_makeup().get("blush") or {}) | own_blush
                 rest = [x for x in out[2:] if x not in blush]
                 return out[:2] + [got[0]] + rest
+    no_fhair = False
     if FHAIR_IN_GAME and MAKEUP_IN_GAME and spec.get("fhair") and spec.get("beard") and not spec.get("hairg"):   # (P2: facial hair in the photo's own outline, in the
         # place of the game's nearest; not with hair in a colour of its own: the game takes off facial hair made for another hair colour)
         from studio import makeup
         try:
             own, new = _fhair_into_game(planner, install, made, spec, stage)
-        except (makeup.MakeupError, dbpf_write.Refused) as e:
+        except makeup.MakeupError as e:   # (2340's check: the game's nearest, named above, rather than nobody at all)
+            log.info("Studio: a photo Sim's own facial hair couldn't be made: %s", e)
+            own, new, no_fhair = None, None, True
+        except dbpf_write.Refused as e:
             return failed("Couldn't put them in the game: their facial hair couldn't be made: %s." % e)
         made_now += [new] if new else []
         if own:
@@ -843,7 +847,7 @@ def photo_sim_into_game(h, sc, body):
                              ("bottom", asked.get("bottom") and got.get("bottom") and got["bottom"].lower() != asked["bottom"].lower()),   # (943)
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
                              *(("acc_" + menu, menu in bare) for menu in ("glasses", "earrings", "nose")),   # (914, 1021: each by name)
-                             ("body", whole.get("body"))) if gone]
+                             ("fhair", no_fhair), ("body", whole.get("body"))) if gone]
     # (details: the files of their face details and facial hair, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": "off" if worn_for else got["kept_clothes"],
             "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),
