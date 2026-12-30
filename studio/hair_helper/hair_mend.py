@@ -151,15 +151,36 @@ def even(path, m):
     return out
 
 
+def places(p):
+    """Where on the hair each used point of a part's picture lies: (rows, columns, places)."""
+    t = p["tex"].shape[0]
+    _, which, where = hm.raster(np.c_[p["UV"]*t, np.zeros(len(p["UV"]))], p["F"], t, t)
+    y, x = np.nonzero(which[0] >= 0)
+    c, b = p["F"][which[0][y, x]], where[0][y, x]
+    return y, x, (p["V"][c]*np.c_[1 - b.sum(1), b][..., None]).sum(1)
+
+
+def off_ears(parts, head, bare, reach=.009):
+    """The strands kept off an ear that shows: an end that lay across one, or hooked round it, looked like a speck or a stray hair. bare: the sides (-1, 1) it's bare on."""
+    v, new = head["V"], {}
+    ear = v[(np.abs(v[:, 0]) > .0725) & (v[:, 2] < 1.765) & np.isin(np.sign(v[:, 0]), list(bare))]
+    if not len(ear):
+        return parts
+    tree, top = cKDTree(ear), ear[:, 2].max() - .004
+    for p in parts:
+        if strand(p):
+            y, x, q = places(p)
+            on = np.isfinite(tree.query(q, distance_upper_bound=reach)[0]) & (q[:, 2] < top)
+            tex = new.setdefault(id(p["tex"]), p["tex"].copy())
+            tex[y[on], x[on], 3] = 0
+    return [dict(p, tex=new.get(id(p["tex"]), p["tex"])) for p in parts]
+
+
 def joined(parts, cell=.0025, solid=90):
     """The parts with nothing loose on them: what doesn't touch the rest of the hair (seen as places on it, 2.5 mm apart) is made see-through."""
     got, seen = [], {}
     for k, p in enumerate(parts):
-        t = p["tex"].shape[0]
-        _, which, where = hm.raster(np.c_[p["UV"]*t, np.zeros(len(p["UV"]))], p["F"], t, t)
-        y, x = np.nonzero(which[0] >= 0)
-        c, b = p["F"][which[0][y, x]], where[0][y, x]
-        q = (p["V"][c]*np.c_[1 - b.sum(1), b][..., None]).sum(1)
+        y, x, q = places(p)
         got.append((k, y, x, q, p["tex"][y, x, 3] >= (0 if p["solid"] else solid)))
     low = np.min([q.min(0) for _, _, _, q, _ in got], 0) - 2*cell
     size = ((np.max([q.max(0) for _, _, _, q, _ in got], 0) - low)/cell).astype(int) + 3
@@ -183,18 +204,69 @@ def joined(parts, cell=.0025, solid=90):
     return [dict(p, tex=seen.get(id(p["tex"]), p["tex"])) for p in parts]
 
 
-def swept(parts, head, size=420, sides=12, times=5):
+def framed(v, size):
+    """How large and how high to draw all of it."""
+    low, high = v[:, 2].min(), v[:, 2].max()
+    k = size/max(.36, high - low + .03)
+    return k, size/2 + k*((high + low)/2 - hm.MIDDLE[2])
+
+
+def strand(p):
+    """Whether a part is one of the strands' layers, not the hair's own skin or what's under it."""
+    return not p["solid"] and p["name"] != "hairalpha3"
+
+
+def lined(parts, head, size=420, sides=24, least=.35):
+    """The parts with an inside where one is needed. The game shows a triangle only from its outside, so a look in behind the hair, by the forehead or under its ends, went right through
+    to the room. Every strand gets one, as it bends away at the hair's edge; of the rest, each triangle that would fill such a place."""
+    v = np.concatenate([p["V"] for p in parts])
+    k, middle = framed(v, size)
+    wanted = [np.zeros(len(p["F"]), int) for p in parts]
+    for pitch in (.05, .3, -.25):
+        for yaw in np.arange(sides)*2*np.pi/sides + pitch:
+            cam = [yaw, pitch, 0, k, size/2, middle]
+            there = np.zeros(size*size, bool)
+            there[hm.outline(hm.project(head["V"], cam), head["F"], size, size)[0]] = True
+            out, inside = np.zeros(size*size), []
+            for p, w in zip(parts, wanted):
+                q = hm.project(p["V"], cam)
+                spot, t, b, _ = hm.outline(q, p["F"], size, size)
+                uv = (p["UV"][p["F"][t]]*np.c_[1 - b.sum(1), b][..., None]).sum(1)
+                y, x = [np.clip((uv[:, c]*p["tex"].shape[0]).astype(int), 0, p["tex"].shape[0] - 1) for c in (1, 0)]
+                a = np.ones(len(t)) if p["solid"] else p["tex"][y, x, 3]/255
+                own = hm.facing(q, p["F"])[t]
+                np.maximum.at(out, spot[own], a[own])
+                back = ~own & (a >= least)
+                inside.append((w, spot[back], t[back]))
+            bare = ~there & (out < least)
+            for w, spot, t in inside:
+                w += np.bincount(t[bare[spot]], minlength=len(w))
+    return [dict(p, F=np.concatenate([p["F"], p["F"][(w > 1) | strand(p)][:, ::-1]])) for p, w in zip(parts, wanted)]
+
+
+def spikes(full, skin, k, slim=.006, out=.004):
+    """Thin strands that reach out of an outline: what of it is narrower than slim and gets further than out from the rest (m). k: picture points a metre."""
+    e = lambda m: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*int(round(m*k/2)) + 1,)*2)
+    broad = cv2.morphologyEx(full.astype(np.uint8), cv2.MORPH_OPEN, e(slim)) | skin.astype(np.uint8)
+    away = cv2.distanceTransform(1 - broad, cv2.DIST_L2, 5)
+    thin = full & (away > .0012*k)
+    n, lb = cv2.connectedComponents(thin.astype(np.uint8), connectivity=8)
+    far = np.zeros(n)
+    np.maximum.at(far, lb[thin], away[thin])
+    return thin & (far > out*k)[lb]
+
+
+def swept(parts, head, size=420, sides=12, times=5, short=False):
     """The parts looked at from all round, nothing else in the way: any piece of hair that stands apart from the rest in the outline is made see-through where
-    it was seen. (Two places can touch and still show a gap from the side.) So is a small patch by itself on the bare face or neck, as the top of a beard leaves."""
+    it was seen. (Two places can touch and still show a gap from the side.) So is a small patch by itself on the bare face or neck, as the top of a beard leaves.
+    short: a short cut, whose thin strands don't reach out of the rest either (long hair's ends do)."""
     v = np.concatenate([p["V"] for p in parts])
     uv, own = np.concatenate([p["UV"] for p in parts]), np.concatenate([np.full(len(p["F"]), k) for k, p in enumerate(parts)])
     f = np.concatenate([p["F"] + n for p, n in zip(parts, np.cumsum([0] + [len(p["V"]) for p in parts]))])
-    low, high = v[:, 2].min(), v[:, 2].max()
-    k = size/max(.36, high - low + .03)
+    k, middle = framed(v, size)
     new = {id(p["tex"]): p["tex"] if p["solid"] else p["tex"].copy() for p in parts}
     pics = [new[id(p["tex"])] for p in parts]
-    views, middle = [], size/2 + k*((high + low)/2 - hm.MIDDLE[2])
-    angles = [(y, 0) for y in np.arange(sides//2)*2*np.pi/sides] + [(y, .3) for y in np.arange(sides)*2*np.pi/sides + .3]   # (level, the other side's outline is the same)
+    views, angles = [], [(y, 0) for y in np.arange(sides//2)*2*np.pi/sides] + [(y, .3) for y in np.arange(sides)*2*np.pi/sides + .3]   # (level, the other side's outline is the same)
     for angle in angles + [(y, 0) for y in (-1.6, -.8, 0, .8, 1.6)]:
         face, cam = None, [*angle, 0, k, size/2, middle]
         spot, t, b, near = hm.outline(hm.project(v, cam), f, size, size)
@@ -205,10 +277,13 @@ def swept(parts, head, size=420, sides=12, times=5):
             face = np.full(size*size, -9.)
             np.maximum.at(face, spot, near[seen])
             face = ((skin > -9) & (face - skin < .03)).reshape(size, size)
-        views.append((spot, own[t], (uv[f[t]]*np.c_[1 - b.sum(1), b][..., None]).sum(1), face))
+        elif short:
+            there = np.zeros(size*size, bool)
+            there[hm.outline(hm.project(head["V"], cam), head["F"], size, size)[0]] = True
+        views.append((spot, own[t], (uv[f[t]]*np.c_[1 - b.sum(1), b][..., None]).sum(1), face, there.reshape(size, size) if short and face is None else None))
     for _ in range(times):
         found = 0
-        for spot, who, at, face in views:
+        for spot, who, at, face, there in views:
             a, places = np.zeros(len(who), np.float32), []
             for j, (p, tex) in enumerate(zip(parts, pics)):
                 m = np.nonzero(who == j)[0]
@@ -216,28 +291,35 @@ def swept(parts, head, size=420, sides=12, times=5):
                 a[m] = 1 if p["solid"] else tex[y, x, 3]/255
                 places.append((m, y, x))
             shows = (1 - np.exp(np.bincount(spot, np.log(np.maximum(1 - a, 1e-6)), size*size))).reshape(size, size)
-            apart = np.zeros((size, size), bool)
+            apart, thin = np.zeros((size, size), bool), None
+            if there is not None:                                              # (a flat lock seen edge on is thin too, but the hair's own skin is in it)
+                skins = np.zeros(size*size)
+                for p, (m, _, _) in zip(parts, places):
+                    if not strand(p):
+                        np.maximum.at(skins, spot[m], a[m])
+                thin = spikes((shows > .35) | there, there, k) & (skins.reshape(size, size) < .35)
             for least in (.10, .35) if face is None else (.3,):                # (joined only by strands too faint to see isn't joined)
                 n, lb, st, _ = cv2.connectedComponentsWithStats((shows > least).astype(np.uint8), connectivity=8)
                 if n < 3:
                     continue
                 off = (lb > 0) & (lb != 1 + st[1:, cv2.CC_STAT_AREA].argmax())
                 if face is not None:
-                    there = np.bincount(lb.ravel(), minlength=n)
-                    off &= ((np.bincount(lb[face], minlength=n) > .8*there) & (there < .0008*k*k))[lb]
+                    many = np.bincount(lb.ravel(), minlength=n)
+                    off &= ((np.bincount(lb[face], minlength=n) > .8*many) & (many < .0008*k*k))[lb]
                 apart |= off
-            if not apart.any():
-                continue
-            hit = apart.ravel()[spot]
-            found += int(apart.sum())
-            for p, tex, (m, y, x) in zip(parts, pics, places):
-                if not p["solid"] and hit[m].any():
-                    mark = np.zeros(tex.shape[:2], np.uint8)
-                    mark[y[hit[m]], x[hit[m]]] = 1
-                    tex[cv2.dilate(mark, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0, 3] = 0
+            for where, only, wide in ((apart, False, 5), (thin, True, 11)):
+                if where is None or not where.any():
+                    continue
+                hit = where.ravel()[spot]
+                found += int(where.sum())
+                for p, tex, (m, y, x) in zip(parts, pics, places):
+                    if (strand(p) if only else not p["solid"]) and hit[m].any():
+                        mark = np.zeros(tex.shape[:2], np.uint8)
+                        mark[y[hit[m]], x[hit[m]]] = 1
+                        tex[cv2.dilate(mark, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (wide, wide))) > 0, 3] = 0
         if not found:
             break
-    for t in {id(t): t for p, t in zip(parts, pics) if p["name"] != "hairalpha3" and not p["solid"]}.values():   # (what the clearing left of a strip)
+    for t in {id(t): t for p, t in zip(parts, pics) if strand(p)}.values():   # (what the clearing left of a strip)
         for least in (12, 70, 128):                                            # (held on only by dots too faint to see, a bead at a strand's end looks loose)
             n, lb, st, _ = cv2.connectedComponentsWithStats((t[..., 3] > least).astype(np.uint8), connectivity=8)
             small = (st[:, cv2.CC_STAT_AREA] < 160)[lb] & (lb > 0)

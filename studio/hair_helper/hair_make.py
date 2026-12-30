@@ -189,7 +189,7 @@ def make(folder, models, processor=False, made_shape=None):
         tex.tofile(os.path.join(folder, name))
         out.append({"file": name, "w": tex.shape[1], "h": tex.shape[0]})
     mine = ages.get(code) or [{"v": hair_head.seen(q["V"]), "n": hair_head.seen(q["N"])} for q in held]
-    drawn = [dict(q, V=np.asarray(p["v"], float), N=np.asarray(p["n"], float)) for q, p in zip(held, mine)]
+    drawn = [dict(q, F=q["F"][:, ::-1], V=np.asarray(p["v"], float), N=np.asarray(p["n"], float)) for q, p in zip(held, mine)]
     cv2.imencode(".png", view(drawn, dict(V=v, N=np.asarray(own["n"], float), F=f))[..., ::-1])[1].tofile(os.path.join(folder, "view.png"))
     with open(os.path.join(folder, "hair.json"), "w", encoding="utf-8") as f:
         json.dump({"v": 1, "groups": groups, "ages": ages, "pictures": out, "off": round(fit["off"], 1), "nearest": round(near*1000, 2), "lowest": round(min(float(q["V"][:, 2].min()) for q in held), 3),

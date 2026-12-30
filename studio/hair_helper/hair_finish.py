@@ -204,7 +204,8 @@ class Finish:
             close &= cKDTree(ear).query(grid.reshape(-1, 3), distance_upper_bound=.05)[0].reshape(hm.SIZE) > .012
         hairy = np.maximum(hairy, nd.gaussian_filter(close.astype(np.float32), 1.2))
         body = body | (field < .0065) & (hairy > .5) & (z > 1.745) | (field < .0065) & (gap > .004) & (z > 1.70)
-        body, hairy, self.eared = hair_mend.over_ears(body, hairy, head, fit["ears"])
+        self.ears = fit["ears"]
+        body, hairy, self.eared = hair_mend.over_ears(body, hairy, head, self.ears)
         # the crown
         c = hm.project(np.array([[0, -.03, top]]), self.cam)[0]
         w = photo["hair"].shape[1]
@@ -384,7 +385,7 @@ class Finish:
         v = np.stack([path - b*w_ + nn*w_*tw, path, path + b*w_ - nn*w_*tw], 2).reshape(-1, 3)
         ix = np.arange(n*m*3).reshape(n, m, 3)
         f = np.concatenate([np.stack(q, -1).reshape(-1, 3) for c in (0, 1) for q in (
-            (ix[:, :-1, c], ix[:, 1:, c], ix[:, :-1, c + 1]), (ix[:, :-1, c + 1], ix[:, 1:, c], ix[:, 1:, c + 1]))])
+            (ix[:, :-1, c], ix[:, :-1, c + 1], ix[:, 1:, c]), (ix[:, :-1, c + 1], ix[:, 1:, c + 1], ix[:, 1:, c]))])   # (seen from outside: the game shows no other side)
         at = np.repeat(hm.at(self.out, path.reshape(-1, 3)), 3)                # (bent round the hair, its sides tucked into it so none stands off, but where it hangs free)
         lies = np.clip(1 - (at - .005)/.004, 0, 1)[:, None]
         v = v*(1 - lies) + lies*self.settle(v, np.where(np.arange(len(v)) % 3 == 1, np.minimum(at, .005), -.003))
@@ -605,7 +606,7 @@ class Finish:
             if m.sum() > 50:
                 gain += float(np.clip(self.seen[0] - np.median(hm.lab(im[:h][m]), 0)[0], -14, 14))*.9
         self.gain = gain
-        return hair_mend.swept(hair_mend.joined(parts(gain)), head)
+        return hair_mend.lined(hair_mend.swept(hair_mend.joined(hair_mend.off_ears(parts(gain), head, self.ears)), head, short=self.short), head)
 
     def nearest(self, parts):
         """How near the head any of it comes, in metres (less than 0: inside it)."""

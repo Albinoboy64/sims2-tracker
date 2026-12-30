@@ -30,7 +30,7 @@ Create parts) fill the window.
      something of the game's steps to the next (`free_name`: one hair in sixteen was refused for it, and another lost an age). It's checked by the made
      hairstyles' own rules, unchanged, and `tests/test_gamebytes.py` builds one from the real game's files. An age the game has nothing to copy for is left out.
   - **The game's style** (measured on more than 80 of the game's hairstyles; none of its pictures are copied): broad painted locks 2 to 3 mm across, light down the middle, warm in the
-    shade, a lit band over the crown and a pointed, ragged hem (`hair_strands.locks`, `Finish.painted`). About 2,800 to 3,300 triangles; the game's have 140 to 2,500.
+    shade, a lit band over the crown and a pointed, ragged hem (`hair_strands.locks`, `Finish.painted`). About 4,100 to 5,300 triangles, the insides counted; the game's have 140 to 2,500.
   - **No loose hair:** strips are tucked into the hair, `hair_mend.joined` clears what isn't joined to the rest in each picture, and `hair_mend.swept` looks at the finished hair from
     round about, level and from above, and clears what stands apart. On sixteen heads the worst view of any showed under 0.2 square cm loose; the game's own styles show 0 to 0.9.
   - **What the photo doesn't show:** hair cut off by the photo's edge is carried on below it (`reach`); a lost side or back is filled in from the rest, to one even hem, with no hole
@@ -42,13 +42,21 @@ Create parts) fill the window.
       shapes' (the ears-out slider at its end still shows), and clears an ear the photo shows; with short or tied-up hair, if one shows both do (`hair_fit.show_ears`);
     - rough patches on the back of long hair were the cap coming through the skin, the two being simplified apart (`sunk`, `lifted`);
     - the inside of the head showed at the nape, where the scalp cut the corners of the head's own open edge (`tucked` starts at that very edge).
-  - **From its second Legacy sitting** (29 Dec 2026, late): all four mends held, at every age looked at, the boy's teen included. Mended after it, not yet seen in the game:
+  - **From its second Legacy sitting** (29 Dec 2026, late): all four mends held, at every age looked at, the boy's teen included. Mended after it, and seen right in the third:
     - on hair that shows an ear the room showed through a slit beside it. The game draws a surface from its outside only, and the scalp leaves out triangles by an ear's root, so `tucked` is now
-      38 mm wide; and behind the ears, which a Sim's features carry outwards, it goes on 9 mm deep under the face. Drawing both sides, as `hair_math.draw` does, never shows such a hole;
+      38 mm wide; and behind the ears, which a Sim's features carry outwards, it goes on 9 mm deep under the face. Drawing both sides never shows such a hole;
     - triangles of the skin that no painted lock reached were plain patches, or notches in a hairline: `Finish.patched` paints them as the hair above or below them.
   - **The photo's way round** (30 Dec 2026, after both sittings, which missed it): made hair came out as a mirror image, a side parting on the wrong side. The game's x runs to the left seen
     from in front (`r_hand` is at +x), and the maker, its drawings included, had it running to the right as a photo's does. `hair_head.head` now hands the head on the way round a
-    photo shows it (`hair_head.seen`), everything is made on that, and `hair_make` turns the finished hair back. Not yet seen in the game.
+    photo shows it (`hair_head.seen`), everything is made on that, and `hair_make` turns the finished hair back. Seen right in the third sitting.
+  - **From its third Legacy sitting** (30 Dec 2026): the way round, the slits by the ears and the plain patches were right at every age looked at. It found the strands had been inside out from the
+    start: their triangles faced inwards, so the game showed only the smooth skin from outside, and strands only where you look in behind the hair. Every drawing and measure here showed both
+    sides, so none of them could tell. Mended after it, not yet seen in the game:
+    - the strips face outwards, and `hair_math.draw` leaves out what faces away, as the game does (`facing`);
+    - a look in behind the hair, by a temple or under its ends, went through to the room (400 to 2,200 square mm in a view of long hair). `hair_mend.lined` gives every strip an inside, and
+      the skin one wherever it's needed; at most 31 now, on the heads and ages measured;
+    - strands that can be seen have to lie right: they're kept off an ear that shows (`off_ears`), and a thin one that reaches out of a short cut is cleared (`spikes`), though not a flat
+      lock of the hair's own skin.
   - **From the main chat's check of it** (30 Dec 2026): the page loads Scene's scripts itself before it looks for a face (`Studio.sceneScripts`; 2323: opened without Scene, no photo could
     be read). Left while a hair is being made, it asks nothing and shows that hair again on coming back, or once the page is opened afresh, done or not (`unseen` in `hairkit.status`, until
     `view.json` has given its picture; 2324), or says why it couldn't be made (2328). The photo and its two cut-outs go once a hair is done, and what the tracker closed on half way goes when it next looks (2325). The page's

@@ -104,6 +104,12 @@ def raster(p, f, w, h, layers=1):
     return near, which, where
 
 
+def facing(p, f):
+    """Which triangles are seen from their own outside. The game draws no others: hair seen from the inside isn't there. p: x, y and nearness."""
+    a, b, c = p[f[:, 0]], p[f[:, 1]], p[f[:, 2]]
+    return (b[:, 0] - a[:, 0])*(c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0])*(b[:, 1] - a[:, 1]) > 0
+
+
 def outline(p, f, w, h):
     """Every triangle's pixels, one behind another and in no order: (pixel, triangle, where in it, how near). All that an outline needs, and many times as fast
     as raster's layers. p: x, y and nearness."""
@@ -174,7 +180,7 @@ def blurred(x, w, s):
 
 
 def draw(parts, cam, size, skin=SKIN, bg=235., layers=8, ss=2):
-    """The parts as they'd look, and how much of each pixel is hair. parts: [{V, N, F, UV, tex, solid, head}]."""
+    """The parts as they'd look in the game, and how much of each pixel is hair. parts: [{V, N, F, UV, tex, solid, head}]."""
     n = size*ss
     c2 = np.array(cam, float)
     c2[3:] *= ss
@@ -184,8 +190,10 @@ def draw(parts, cam, size, skin=SKIN, bg=235., layers=8, ss=2):
         own.append(np.full(len(q["F"]), k))
         o += len(q["V"])
     v, uv0, nn0 = [np.concatenate([q[k] for q in parts]) for k in ("V", "UV", "N")]
-    f0, own = np.concatenate(faces), np.concatenate(own)
-    _, which, where = raster(project(v, c2), f0, n, n, layers)
+    f0, own, p = np.concatenate(faces), np.concatenate(own), project(v, c2)
+    seen = facing(p, f0) | np.array([bool(q.get("head")) for q in parts])[own]
+    f0, own = f0[seen], own[seen]
+    _, which, where = raster(p, f0, n, n, layers)
     r = turned(*c2[:3])
     img, cov = np.full((n, n, 3), bg, np.float32), np.zeros((n, n), np.float32)
     for l in range(layers - 1, -1, -1):

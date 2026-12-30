@@ -251,10 +251,57 @@ if __name__ == "__main__":
         assert back.any() and np.nonzero(back)[1].min() > 60, "on the right from behind"
         assert not (blue[:, 0].any() or blue[:, -1].any() or front[:, -1].any() or back[:, 0].any()), "cut off at the side"
 
+    def seen_from_outside_only():
+        """The game draws a triangle from its outside only. So do the drawings here, the strips are made the right way out, and what's needed gets an inside too."""
+        from hair_finish import Finish
+        import hair_finish
+        cam = [0, 0, 0, 400., 40, 40 + 400*(1.7 - hm.MIDDLE[2])]
+        skin = dict(sheet(-.05, .05, 1.65, 1.75), tex=np.full((4, 4, 4), [0, 0, 255, 255], np.uint8), solid=True, name="hair")
+        out = hm.facing(hm.project(skin["V"], cam), skin["F"])[0]
+        one, two = skin, dict(skin, F=skin["F"][:, ::-1])
+        if not out:
+            one, two = two, one                                                # (one faces the front, the other the back)
+        blue = lambda p, c=cam: bool((hm.draw([p], c, 80)[0].astype(int) @ [-1, 0, 1] > 60).any())
+        assert blue(one) and not blue(two)
+        assert not blue(one, [np.pi, *cam[1:]]) and blue(two, [np.pi, *cam[1:]])
+        both = hair_mend.lined([one], nobody)[0]                               # (nothing else in the way, so its back shows the room)
+        assert blue(both) and blue(both, [np.pi, *cam[1:]]) and len(both["F"]) == 4
+        behind = dict(one, V=(one["V"] - [0, 0, 1.7])*3 + [0, -.001, 1.7], F=one["F"][:, ::-1])
+        assert len(hair_mend.lined([one, behind], nobody)[0]["F"]) == 2        # (its back is covered)
+        lock = object.__new__(Finish)
+        path = np.stack([np.zeros(5), np.full(5, .1), np.linspace(1.8, 1.7, 5)], 1)[None]
+        lock.k, lock.rng, lock.kind, lock.amp, lock.lit, lock.head = dict(w=.02), np.random.default_rng(1), "straight", 9., 0., None
+        lock.out = np.zeros(hm.SIZE, np.float32)
+        lock.lines = lambda: (path, np.array([.1]), np.array([0]))
+        lock.outward = lambda p: np.broadcast_to([0., 1, 0], p.shape)
+        lock.settle = lambda q, c: q
+        lock.strands = lambda w, h, *a: (np.tile(np.linspace(-1, 1, w), (h, 1)), np.ones((h, w)))
+        lock.colour = lambda p: np.tile([40., 5, 5], (len(p), 1))
+        real, hair_finish.clear = hair_finish.clear, lambda v, *a: v
+        try:
+            mesh, layers, _ = lock.strips()
+        finally:
+            hair_finish.clear = real
+        assert len(layers[0]) == 16 and (hm.facing(hm.project(mesh["V"], cam), layers[0])).all(), "strips inside out"
+
+    def thin_strands_of_a_short_cut():
+        """One that reaches out of a short cut is cleared, but not from long hair, nor a flat lock of the hair's own skin."""
+        body, wisp = part("hair", True, -.08, .08, 1.60, 1.85), part("hairalpha5", False, .07, .11, 1.70, 1.703)
+        assert shown(hair_mend.swept([body, wisp], nobody, short=True)[1]) < .5
+        assert shown(hair_mend.swept([body, wisp], nobody)[1]) > .8
+        lock = dict(wisp, name="hairalpha3")
+        assert shown(hair_mend.swept([body, lock], nobody, short=True)[1]) > .8
+
+    def strands_off_a_bare_ear():
+        ear = dict(V=np.array([[.08, 0, z] for z in np.linspace(1.70, 1.76, 13)]), F=np.array([[0, 1, 2]]))
+        p = part("hairalpha5", False, .074, .086, 1.71, 1.74)
+        assert shown(hair_mend.off_ears([p], ear, [1])[0]) < .1 and shown(hair_mend.off_ears([p], ear, [-1])[0]) > .9
+        assert shown(hair_mend.off_ears([dict(p, name="hairalpha3")], ear, [1])[0]) > .9
+
     q = sheet(0, 1, 0, 1)
     facing = float(np.sign(np.cross(q["V"][1] - q["V"][0], q["V"][2] - q["V"][0])[1]))   # (turned over and its corners taken the other way round, it faces the way it did)
 
-    for check in (the_photos_way_round, the_picture_is_the_games, loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
+    for check in (seen_from_outside_only, thin_strands_of_a_short_cut, strands_off_a_bare_ear, the_photos_way_round, the_picture_is_the_games, loose_pieces, touching_but_apart_from_the_side, an_outline_is_the_layers, hair_the_photo_cuts_off, the_side_that_cant_be_seen,
                   the_heads_edge_is_closed, nowhere_left_plain, nothing_comes_through_the_skin, ears_that_stand_out, both_ears_of_short_hair):
         check()
         print("ok", check.__name__, flush=True)
