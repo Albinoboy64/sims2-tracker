@@ -1156,11 +1156,12 @@
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
           + `<button type="button" class="btn small${photoUnsaved(ph) ? "" : " primary"}" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
       + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div>`
-      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || photoEyeSeen(ph) || ph.browRead?.rgb || photoLipOn(ph) || photoBeardOn(ph))
+      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || photoEyeSeen(ph) || ph.browRead?.rgb || photoLipOn(ph) || photoBeardOn(ph) || MK_MADE.some(k => photoMkOn(ph, k)))
         ? `<p class="hint">Their eyes, brows, make-up or hairstyle can also go in the game in the photo's own colours, to pick in Create-a-Sim. For their clothes, see In the photo's colours under Clothes.</p><div class="sc-tools">`
           + (photoEyeSeen(ph) ? `<button type="button" class="btn small" id="scPhRecEye" title="A new eye colour from the photo, which they then wear">Eyes in the photo's colour…</button>` : "")
           + (ph.browRead?.rgb ? `<button type="button" class="btn small" id="scPhRecBrow" title="Their brows in the photo's brow colour, which they then wear">Brows in the photo's colour…</button>` : "")
           + (photoLipOn(ph) ? `<button type="button" class="btn small" id="scPhRecLip" title="A new lipstick in the photo's lip colour, which they then wear">Lipstick in the photo's colour…</button>` : "")
+          + MK_MADE.filter(k => photoMkOn(ph, k)).map(k => `<button type="button" class="btn small" id="scPhRec-${k}" title="Their ${k} made again in the photo's colour, which they then wear">${MK_KINDS_SAID[k]} in the photo's colour…</button>`).join("")
           + (photoBeardOn(ph) ? `<button type="button" class="btn small" id="scPhRecBeard" title="Their facial hair in the photo's colour, which they then wear">Facial hair in the photo's colour…</button>` : "")
           + (beardPlain(ph) ? `<p class="hint">Their facial hair keeps the game's own colour: only a goatee, a moustache and the lighter stubble can be made in the photo's.</p>` : "")
           + (ph.spec.style && ph.codes?.hair ? `<button type="button" class="btn small" id="scPhRecHair" title="A new hair colour, worn after you put it in the game">Hair in the photo's colour…</button>` : "")
@@ -1200,17 +1201,17 @@
     }
     // (664) their lipstick or facial hair in the photo's colour, started from the game's item they wear and worn once
     // it's made, as their brows are
-    for (const [id, kind, words] of [["#scPhRecLip", "lipstick", ["lipstick", "it"]], ["#scPhRecBeard", "beard", ["facial hair", "it"]]]) if (e.target.closest(id)) {
-      const sp = ph.spec, want = kind === "lipstick" ? /^uuface_lip/ : new RegExp("^" + sp.beard.replace("-", "_") + "_");
+    for (const [id, kind, words] of [["#scPhRecLip", "lipstick", ["lipstick", "it"]], ["#scPhRecBeard", "beard", ["facial hair", "it"]], ...MK_MADE.map(k => ["#scPhRec-" + k, k, [k, "it"]])]) if (e.target.closest(id)) {
+      const sp = ph.spec, eyes = MK_MADE.includes(kind), want = eyes ? /./ : kind === "lipstick" ? /^uuface_lip/ : new RegExp("^" + sp.beard.replace("-", "_") + "_");
       g.busy = true; redraw();
       let it = null, colour = null;
       try {
-        const [got, cu] = await Promise.all([api(`/api/studio/make/items.json?hood=${encodeURIComponent(S.scene?.hood || current || "")}&kind=makeup&find=${kind === "lipstick" ? "uuface_lip" : encodeURIComponent(sp.beard.replace("-", "_"))}`),
+        const [got, cu] = await Promise.all([api(`/api/studio/make/items.json?hood=${encodeURIComponent(S.scene?.hood || current || "")}&kind=makeup&find=${eyes ? "" : kind === "lipstick" ? "uuface_lip" : encodeURIComponent(sp.beard.replace("-", "_"))}`),
           customLoad(sp.sex, photoFitAge(ph)), makeupTable()]);
-        const its = (got.items || []).filter(x => want.test(x.name)), plain = s => String(s || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
-        it = kind === "lipstick" ? its.find(x => plain(x.name) === plain(sp.makeup?.lipstick)) || its.find(x => x.name === "uuface_lip_classicred") || its[0] : its.find(x => x.name.endsWith("_" + sp.hair)) || its[0];
-        const m = makeupColours(ph.src, ph.L);
-        colour = kind === "lipstick" ? lipColour(m, cu) : beardColour(m, sp.beard);
+        const its = (got.items || []).filter(x => want.test(x.name) && (!eyes || x.what === kind)), plain = s => String(s || "").replace(/[^a-z0-9]/gi, "").toLowerCase().replace("onlynewmakeup", "").replace("eyss", "eyes");   // (a texture's name against its item's)
+        it = eyes ? its.find(x => plain(x.name) === plain(sp.makeup?.[kind])) || its.find(x => MK_PLAIN[kind].test(x.name)) || its[0] : kind === "lipstick" ? its.find(x => plain(x.name) === plain(sp.makeup?.lipstick)) || its.find(x => x.name === "uuface_lip_classicred") || its[0] : its.find(x => x.name.endsWith("_" + sp.hair)) || its[0];
+        const m = eyes ? null : makeupColours(ph.src, ph.L);
+        colour = eyes ? eyeAndCheekColours(ph.src, ph.L)[kind] : kind === "lipstick" ? lipColour(m, cu) : beardColour(m, sp.beard);
       } catch (er) { g.msg = `<p class="hint sc-err" role="alert">${esc(couldnt(`start the ${words[0]}`, er))}</p>`; }
       g.busy = false;
       if (!it || !colour) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the ${words[0]}: ${it ? "its colour couldn't be read in the photo." : "the game's own wasn't found. Check Settings → Game folders &amp; packs."}</p>`; redraw(); return true; }
@@ -1218,7 +1219,7 @@
       maker({kind: "makeup", key: it.key, colour, label: `${sp.name}'s ${words[0]}`}, got => {
         if (!got?.family || ph.spec !== sp) return;
         const c = {...(sp.cmk || {})}; delete c.beard; delete c.stubble;
-        sp.cmk = kind === "lipstick" ? {...(sp.cmk || {}), lipstick: got.family} : {...c, [/stubble/.test(it.name) ? "stubble" : "beard"]: got.family};
+        sp.cmk = eyes ? {...(sp.cmk || {}), [kind]: got.family} : kind === "lipstick" ? {...(sp.cmk || {}), lipstick: got.family} : {...c, [/stubble/.test(it.name) ? "stubble" : "beard"]: got.family};
         CUSTOM.clear();
         g.msg = `<p class="hint">${esc(sp.name || "They")} now ${sp.name ? "wears" : "wear"} it. Save to keep it.</p>`;
         redraw();

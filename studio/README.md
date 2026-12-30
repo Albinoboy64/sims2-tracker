@@ -95,6 +95,11 @@ Create parts) fill the window.
   game's own 256 come worked out (`web/hair_looks.json`, made by `tools/hair_looks.py`; again if the model or the drawing changes: `test_studio` wants its model to be the one fetched).
   A Downloads style takes about 3 s the first time, the twelve likeliest by outline a search, and is kept in `<data>/studio/hairlooks.json` under its file's size and time.
   A photo Sim already made keeps the hairstyle it has.
+- **Eyeshadow, eyeliner and blush in the photo's colour** (P4, 30 Dec 2026, waiting for a release; `scene/makeup_colour.js`). A button each under In the game, only for a kind the player has already picked: a
+  bare face reads as a colour too, so nothing is suggested. The lids, less the lashes, give the quarter furthest from the forehead's colour; the lash line its darkest quarter; the cheeks their reddest part,
+  and nothing where they're no redder than the forehead (`MK_REDDER`: the window says it couldn't be read). The change from bare skin is made stronger by how see-through the kind is (`MK_SHOWS`). It starts
+  Make for the game from the very item they wear, whose name in the game's list is its picture's less "onlynewmakeup" (lipstick's too: those started from Classic red before). Looked at on the 23 make-up
+  portraits with a face found: blue, green, teal, red, orange and black lids came out as they look; one purple shadow on a turned face came out near black.
 - **Clothes by shape, then in the photo's colours** (P1, 30 Dec 2026, waiting for a release; `scene/clothes_match.js`, `scene/clothes_colour.js`, `server_parts/clothes_looks.py`).
   - **By shape** (Match the shape, whatever its colour; off unless ticked, remembered): the picture model compares the photo's body, legs and whole figure, in grey on a plain square, with a drawing of each
     outfit worn (a top with a plain bottom, a bottom with a plain top). How much of each arm and leg is covered counts too (`SHAPE_COVER`). The colours of one shape are one choice, the nearest to the
@@ -1352,7 +1357,7 @@ Create parts) fill the window.
     dark lipstick got a close match, and none of 37 bare faces or 6 with nude lips got one.
   - Facial hair is suggested from the colour round the mouth and jaw: none of 13 clean-shaven men got any, and 32 of
     50 with facial hair got some (full beards often as full stubble). Both face judges rate the Sims more alike.
-  - Eyeshadow and blush stay as menus only: the photo's light hides them too often to suggest them safely.
+  - Eyeshadow and blush stay as menus only: the photo's light hides them too often to suggest them safely. (P4: once picked, they can be made in the photo's colour.)
 - **0.69b** (photo Sims' colours; 9 Dec): **skin and eye colours read area by area.**
   - Skin is read from nine areas of the face the segmenter marks as skin, each without its shadows and shine; eyes
     from the coloured ring of each iris inside the eyelids, without the pupil or reflections; the light is evened by

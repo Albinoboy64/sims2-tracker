@@ -12,6 +12,7 @@ Everything up to 9.06 (30 Dec 2026) went out with it.
 - Make for the game: hair from a photo no longer leaves a small tuft lying across the cheek in front of the ear, as it did on a few styles. Hair already made stays as it is.
 - New photo Sim: tick "Match the shape, whatever its colour" and the closest clothes are chosen by their shape (sleeves, length, dress or trousers). It uses the picture-matching model Find online has.
 - New photo Sim: "In the photo's colours…" under Clothes shows them on your Sim with the top, bottom and shoes each in the photo's colour. Change any of them, then put them in the game; your Sim wears them.
+- Photo Sims: once you've picked an eyeshadow, eyeliner or blush, its button under In the game makes it again in the photo's colour, as Lipstick in the photo's colour does.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 

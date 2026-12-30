@@ -1249,7 +1249,8 @@ hair from Downloads, in a colour of its own as well (an elder's is always grey).
 jewellery go in with them, the jewellery with everyday clothes and any other kind you chose for them, no others. Some glasses don't go with every outfit, as in the
 game. Anything not made for their age is left off, as is blush under face details, and the window says so. Brows start
 as Combed, and can be changed under Brows; **Brows in the photo's colour** makes
-their brows in the photo's own brow colour, and **Lipstick** and **Facial hair in the photo's colour** do the same for those. Under **Extras**, a mole, freckles, a
+their brows in the photo's own brow colour, and **Lipstick**, **Eyeshadow**, **Eyeliner**, **Blush** and **Facial hair in the photo's colour** do the same for
+those, once your Sim wears some. Under **Extras**, a mole, freckles, a
 scar or a birthmark can be added by choosing it and clicking it in the photo (or with
 **Place on their face**, on the 3D face), **Shadow under the eyes** darkens the skin under each eye, and
 **Age lines** draws the game's own age lines (light, medium or strong) on adults

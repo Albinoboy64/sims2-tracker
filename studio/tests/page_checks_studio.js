@@ -1634,6 +1634,24 @@
       const redAt = L => SS.suggestLipstick({skin: [L, 0, 0], lips: red.seen["2"].map((v, i) => v + lips.bare.line[i][0] + lips.bare.line[i][1] * L)}, "f", "Adult");
       eq([!!redAt(Ls), !!redAt(88), redAt(92), redAt(100)], [true, true, null, null], "no lipstick from a photo that's far too bright");
       eq([SS.beardColour({hairAt: {upper: [0.2, 0.1, 0], chin: [0.4, 0.3, 0.2], jaw: null}}, "uuface-goatee"), SS.beardColour({hairAt: {}}, "uuface-stubble1")], ["#4d331a", null], "facial hair's colour where that kind grows");
+      // (P4) eyeshadow, eyeliner and blush read off a painted face; bare cheeks give no blush
+      const Q = Array.from({length: 478}, () => ({x: 0.5, y: 0.5})), put = (ks, at) => ks.forEach((k, i) => { const [x, y] = at(i / Math.max(1, ks.length - 1)); Q[k] = {x, y}; });
+      put([10, 152], t => [0.5, 0.1 + 0.8 * t]); put([151, 197], t => [0.5, 0.2 + 0.3 * t]); put([108, 337], t => [0.4 + 0.2 * t, 0.21]);
+      for (const [lid, brow, cheek, m] of [[[33, 246, 161, 160, 159, 158, 157, 173, 133], [46, 53, 52, 65, 55], [50, 101, 118, 117, 123, 147, 187, 205], 0], [[263, 466, 388, 387, 386, 385, 384, 398, 362], [276, 283, 282, 295, 285], [280, 330, 347, 346, 352, 376, 411, 425], 1]]) {
+        const sx = x => m ? 1 - x : x;
+        put(lid, t => [sx(0.26 + 0.16 * t), 0.42]); put(brow, t => [sx(0.26 + 0.16 * t), 0.3]); put(cheek, t => [sx(0.3 + 0.05 * Math.cos(5.5 * t)), 0.62 + 0.05 * Math.sin(5.5 * t)]);
+      }
+      const madeUp = (lids, cheeks, line = "#1a1412") => {
+        const c = Object.assign(document.createElement("canvas"), {width: 500, height: 500}), g = c.getContext("2d"), fill = (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(500 * x, 500 * y, 500 * w, 500 * h); };
+        fill("#d8a98c", 0, 0, 1, 1); for (const x of [0.25, 0.57]) { fill(lids, x, 0.3, 0.18, 0.11); fill(line, x, 0.41, 0.18, 0.02); } for (const x of [0.24, 0.64]) fill(cheeks, x, 0.56, 0.12, 0.12);
+        return SS.eyeAndCheekColours(c, Q);
+      };
+      const rgb3 = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), azure = madeUp("#4f7fb8", "#d8a98c"), sooty = madeUp("#262324", "#d88078"), top = c => Math.max(...rgb3(c));
+      ok(rgb3(azure.eyeshadow)[2] > rgb3(azure.eyeshadow)[0] + 60, "blue lids, a blue paint: " + azure.eyeshadow);
+      eq(azure.blush, null, "bare cheeks: no blush to read");
+      ok(top(sooty.eyeshadow) < 50 && Math.max(...rgb3(sooty.eyeshadow)) - Math.min(...rgb3(sooty.eyeshadow)) < 12, "black lids stay black, not blue: " + sooty.eyeshadow);
+      ok(rgb3(sooty.blush)[0] > rgb3(sooty.blush)[1] + 60, "red cheeks, a red paint: " + sooty.blush);
+      ok(top(sooty.eyeliner) < 50, "a dark line: " + sooty.eyeliner);
       // laid on the head: one patch under each eye, between the rings, with the colour and strength asked for
       const P = L.map(p => [p.x * 512, p.y * 512, 0]), map = {L: P, vert: Int32Array.from(P, (_, k) => k), uv: Float32Array.from(P.flatMap(p => [p[0] / 512, p[1] / 512]))};
       const ue = SS.underEyeMarks(map, [120, 80, 70], 0.55, "under the eyes");
