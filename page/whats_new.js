@@ -2,6 +2,8 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.06", ["Make for the game: hair from a photo. The tracker makes a new hairstyle from the hair in your photo, in its own colour, for every age. It needs a download of about 4 GB, once, and works best with a graphics card."],
+    []],
   ["9.05", ["Make for the game: a photo on furniture from sizes reads the right way round on every side and sits in the middle of the piece. It was back to front on the front and one side, and split down the middle. Pieces already made stay as they are.",
             "Copying a video: See the next one stops exactly where the new shot starts, and you're only asked about moments in the part you've chosen."],
     []],

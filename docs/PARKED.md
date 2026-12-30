@@ -7,9 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here before the line below went out in 8.91 to 9.05 (30 Dec 2026).
-
-- Make for the game: hair from a photo. The tracker makes a new hairstyle from the hair in your photo, in its own colour, for every age. It needs a download of about 4 GB, once, and works best with a graphics card.
+Everything waiting here went out in 8.91 to 9.06 (30 Dec 2026).
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
