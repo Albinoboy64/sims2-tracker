@@ -35,6 +35,7 @@
       if (got.job.state === "done") { z.job = null; await show(got.job.job); return; }
       if (got.job.state === "error") { z.job = null; z.msg = K.errP(`Couldn't make the hair: ${got.job.error}.`); }
       if (got.job.state === "stopped") { z.job = null; z.msg = ""; }
+      if (!z.job && !z.src && !z.made) K.M.dirty = false;   // (2329: one from before a reload, failed or stopped: nothing's left here to lose)
     }
     K.draw();
     clearTimeout(timer);
