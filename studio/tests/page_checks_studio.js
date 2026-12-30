@@ -1652,6 +1652,21 @@
       ok(top(sooty.eyeshadow) < 50 && Math.max(...rgb3(sooty.eyeshadow)) - Math.min(...rgb3(sooty.eyeshadow)) < 12, "black lids stay black, not blue: " + sooty.eyeshadow);
       ok(rgb3(sooty.blush)[0] > rgb3(sooty.blush)[1] + 60, "red cheeks, a red paint: " + sooty.blush);
       ok(top(sooty.eyeliner) < 50, "a dark line: " + sooty.eyeliner);
+      // (P3) glasses: the frame's colour off a painted face, and the nearest of the game's at each age and sex
+      const specs = rim => {
+        const c = Object.assign(document.createElement("canvas"), {width: 500, height: 500}), g = c.getContext("2d"); g.fillStyle = "#d8a98c"; g.fillRect(0, 0, 500, 500);
+        if (rim) { g.strokeStyle = rim; g.lineWidth = 5; for (const x of [170, 330]) { g.beginPath(); g.arc(x, 215, 52, 0, 7); g.stroke(); } g.beginPath(); g.moveTo(222, 205); g.lineTo(278, 205); g.moveTo(118, 210); g.lineTo(60, 210); g.moveTo(382, 210); g.lineTo(440, 210); g.stroke(); }
+        return SS.frameColour(c, Q);
+      };
+      Q[133] = {x: 0.42, y: 0.42}; Q[362] = {x: 0.58, y: 0.42};
+      const teal = specs("#1f6f6a"), soot = specs("#1c1a1a");
+      ok(teal && teal[1] < -8, "a teal frame reads as teal: " + teal); ok(soot && soot[0] < 25 && Math.hypot(soot[1], soot[2]) < 8, "a black one as black: " + soot); eq(specs(null), null, "no rims, no colour");
+      await SS.accTable();
+      const near = (shape, frame, at, kind = "glasses") => SS.glassesNearest({kind, frame, near: kind === "sun" ? {["f|" + shape]: 1, ["m|" + shape]: 1} : {noframe: 0, thickrims: 0, thinframe: 0, thinrims: 0, [shape]: 1}}, at);
+      eq([near("thinrims", null, "3m"), near("noframe", [20, 0, 0], "3f"), near("noframe", [35, 15, 20], "3f"), near("thickrims", null, "1f")],
+         ["eyeglassesthinrims", "eyeglassesnoframe_black", "eyeglassesnoframe_tortoiseshell", "eyeglassesthickrims"], "the shape, in the colour nearest the photo's");
+      ok(/^sunglassesdesigner_frame_pink/.test(near("designer", [60, 45, -5], "3f", "sun")), "sunglasses too");
+      ok(!!SS.glassesNearest({kind: "glasses"}, "3f"), "a plain pair without the model");
       // laid on the head: one patch under each eye, between the rings, with the colour and strength asked for
       const P = L.map(p => [p.x * 512, p.y * 512, 0]), map = {L: P, vert: Int32Array.from(P, (_, k) => k), uv: Float32Array.from(P.flatMap(p => [p[0] / 512, p[1] / 512]))};
       const ue = SS.underEyeMarks(map, [120, 80, 70], 0.55, "under the eyes");

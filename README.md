@@ -1250,7 +1250,8 @@ jewellery go in with them, the jewellery with everyday clothes and any other kin
 game. Anything not made for their age is left off, as is blush under face details, and the window says so. Brows start
 as Combed, and can be changed under Brows; **Brows in the photo's colour** makes
 their brows in the photo's own brow colour, and **Lipstick**, **Eyeshadow**, **Eyeliner**, **Blush** and **Facial hair in the photo's colour** do the same for
-those, once your Sim wears some. Under **Extras**, a mole, freckles, a
+those, once your Sim wears some. Ticking **Glasses and jewellery** when the photo shows glasses picks the game's pair nearest theirs (rimless, thick, thin or
+round; sunglasses by their shape), and **Glasses in the photo's colour** makes that pair in the frame's own colour. Under **Extras**, a mole, freckles, a
 scar or a birthmark can be added by choosing it and clicking it in the photo (or with
 **Place on their face**, on the 3D face), **Shadow under the eyes** darkens the skin under each eye, and
 **Age lines** draws the game's own age lines (light, medium or strong) on adults
@@ -1608,8 +1609,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Sim who has another, so those are left off and Studio says so. If you take an item's
   file out of Downloads, the Sim goes back to the game's own colours.
 
-- **Custom glasses and jewellery on photo Sims:** only the game's own are offered
-  for now.
+- **Custom glasses and jewellery on photo Sims:** the game's own are offered, and new
+  colours of them you made in Make for the game; others from Downloads aren't yet. A
+  photo Sim wears a colour you made in Studio, but goes into the game in the game's own
+  colour until that has been tried there (the window says so). The game's thin frames, and
+  its thin rims for men and teens, can't be made in another colour.
 
 - **The Live link's folder** (Documents\EA Games\<game>\TS2Tracker) is trusted for
   history: a program that writes made-up lines there could add made-up reloads, Sim

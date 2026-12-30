@@ -220,10 +220,11 @@ def _read(found, t, key):
     return face3d.read_res(*loc)
 
 
-def item(install, name, stage, s01, found=None):
+def item(install, name, stage, s01, found=None, made=None):
     """One of the game's items (accessories.json's name) for a life stage and sex: {"key", "family", "category",
     "jewellery", "node", "mesh" (bytes), "parts": [(mesh group, material)]}. Cannot if the game has none for them.
-    found: _game()'s, where several are asked for (finding the game's packages again takes a quarter of a second)."""
+    found: _game()'s, where several are asked for (finding the game's packages again takes a quarter of a second). made (P3, 30 Dec 2026): the same
+    in a colour made in Make for the game ({"family", "items": [names it's for], "mats": {mesh group: material}}), worn by its own materials and family."""
     from studio import cc_check
     found = found or _game(install)
     fits = [x for x in found["items"].get(name.lower(), []) if (x[1].get("age") or 0) & STAGE_AGES[stage] and (x[1].get("gender") or 0) & (1 if s01 else 2)]
@@ -248,8 +249,9 @@ def item(install, name, stage, s01, found=None):
             over[q["override%dsubset" % n].lower()] = m
     except (cc_check.Bad, struct.error, IndexError, KeyError, ValueError) as e:
         raise e if isinstance(e, Cannot) else Cannot("its records aren't laid out as the tracker expects") from None
-    parts = [(g, over.get(g.lower(), m)) for g, m in own.items()]
-    return {"key": key, "family": str(q["family"]).lower(), "category": q["category"], "jewellery": q.get("outfit") == JEWELLERY,
+    made = made if made and name.lower() in made["items"] else None
+    parts = [(g, (made or {"mats": {}})["mats"].get(g.lower()) or over.get(g.lower(), m)) for g, m in own.items()]
+    return {"key": key, "family": made["family"] if made else str(q["family"]).lower(), "made": sorted(set(made["mats"].values()) & {m for _, m in parts}) if made else [], "category": q["category"], "jewellery": q.get("outfit") == JEWELLERY,
             "node": node, "mesh": mesh, "parts": parts}
 
 
@@ -285,10 +287,10 @@ def chosen(acc, table, stage, s01, menus):
     return out, left
 
 
-def pieces(planner, install, wanted, stage, s01, offsets, fit):
+def pieces(planner, install, wanted, stage, s01, offsets, fit, made=None):
     """([(item(), its points on the Sim's face)], [the menus that couldn't be fitted]) for savedsim.make. wanted: chosen()'s; offsets: {texture place: offset}
     of the Sim's near face from the plain head (savedsim.face_shapes); fit(name, points, rest, now): the points moved
-    (photo_likeness.acc_on_face)."""
+    (photo_likeness.acc_on_face); made: {menu: item()'s made}."""
     from studio import savedsim
     head = planner.model.mesh(savedsim._head_name(stage, s01))
     if not head:
@@ -301,7 +303,7 @@ def pieces(planner, install, wanted, stage, s01, offsets, fit):
         try:
             these = []
             for name in names:
-                got = item(install, name, stage, s01, found)
+                got = item(install, name, stage, s01, found, (made or {}).get(menu))
                 was = points(got["mesh"])
                 put = fit(name, was, rest, now)
                 if any(math.dist(a, b) > MAX_MOVE for a, b in zip(put, was)):
@@ -335,14 +337,14 @@ def bare_model(d):
 def note(got):
     """What check() needs of one of the game's items (item()'s answer, read from the game's files)."""
     return {"key": tuple(got["key"]), "family": got["family"], "category": got["category"], "jewellery": bool(got["jewellery"]),
-            "node": bare_model(got["node"]), "mesh": _bare_mesh(got["mesh"]), "points": points(got["mesh"]),
+            "made": [m.lower() for m in got.get("made") or ()], "node": bare_model(got["node"]), "mesh": _bare_mesh(got["mesh"]), "points": points(got["mesh"]),
             "parts": [(g, m.lower()) for g, m in got["parts"]]}
 
 
-def notes_for(install, table, raw):
+def notes_for(install, table, raw, made=()):
     """(1001) note()s of the game's items a saved Sim's file may be wearing, read again from the game's files: every look in the
     photo window's table at the life stages the file has pieces for. [] for a Sim who wears none. What the Sim's own list of parts names
-    comes first: a girl's earrings are a boy's too, point for point, and check() takes the first that's the same."""
+    comes first: a girl's earrings are a boy's too, point for point, and check() takes the first that's the same. made: the made ones they may be in."""
     from studio import savedsim
     has, out, seen, found = {(e[0], e[2], e[3]) for e in dbpf.Package("saved Sim", raw).entries}, [], set(), None
     for stage in STAGE_AGES:
@@ -355,7 +357,8 @@ def notes_for(install, table, raw):
                     continue
                 seen.add((name, at))
                 try:
-                    out.append(note(item(install, name, stage, 1 if at[1] == "f" else 0, found)))
+                    for own in [None] + [m for m in made if name.lower() in m["items"]]:
+                        out.append(note(item(install, name, stage, 1 if at[1] == "f" else 0, found, own)))
                 except Cannot:
                     continue   # (gone from the game: a Sim wearing it is refused, as they should be)
     pkg = dbpf.Package("saved Sim", raw)

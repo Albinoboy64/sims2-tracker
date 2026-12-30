@@ -428,6 +428,7 @@ def photo_custom_items(planner, sex="f", age=3):
         if rgb and game["hair"]:
             out["hair"].append({"id": guid, "name": names["hair"].get(guid, "Custom")[:60], "hair": _rgb_near(rgb, game["hair"]), "rgb": rgb})
     _told_apart(out["hair"])
+    out["acc"] = [{"id": f, "name": x["name"], "menu": x["menu"], "look": x["look"]} for f, x in sorted(made_accessories(planner).items()) if "%d%s" % (age, sex) in x["at"]]   # (P3)
     cache[key] = out
     return out
 

@@ -1070,7 +1070,7 @@
     ph.game = {...(ph.game || {}), hairOf: style};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}${style ? "&style=" + encodeURIComponent(style) + "&sex=" + ph.spec.sex : ""}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairOwn: got.hair_own || null, hairGrey: !!got.hair_grey};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairOwn: got.hair_own || null, hairGrey: !!got.hair_grey, madeAcc: !!got.made_acc};
   }
   // what Save sends
   const photoSent = ph => {
@@ -1083,7 +1083,7 @@
   // (8.38) unsaved: what Save would send isn't what was last saved (or opened). It used to be compared with the tracker's
   // own copy, which is tidied as it's saved, so a Sim just saved could still count as changed; and a change of body, skin
   // or marks didn't count at all. Not the photos and what was read from them: those change by themselves.
-  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "bottom", "body", "agel", "makeup", "acc", "skin", "eyeg", "hairg", "cmk", "marks"];
+  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "bottom", "body", "agel", "makeup", "acc", "macc", "skin", "eyeg", "hairg", "cmk", "marks"];
   const photoKey = ph => {
     const tidy = v => Array.isArray(v) ? v.map(tidy) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, tidy(v[k])]).filter(([, x]) => x != null && x !== "" && x !== 0)) : v;
     const sent = photoSent(ph);
@@ -1145,6 +1145,7 @@
         : g.hairOwn && !g.hairOwn.includes(age) ? `Their new ${g.hair === "shape" ? "shape of hair" : "hair colour"} isn't made for ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord}, so they go in with the hairstyle it was made from.`   // (2216)
         : g.hair === "shape" ? "Their new shape of hair goes in with them."   // (28 Dec 2026: MADE_SHAPES_IN_GAME)
         : "Their new hair colour goes in with them. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
+      + (ph.accOn && Object.keys(ph.spec?.macc || {}).length && !g.madeAcc ? `<p class="hint">The new colour of their ${Object.keys(ph.spec.macc).map(k => ACC_WORDS[k]).join(" and ")} hasn't had its test in the game yet, so they go in with the game's own colour.</p>` : "")   // (P3: MADE_ACC_IN_GAME)
       + (ph.accOn ? accGameSay(ph.spec, age, wornFor(ph) && !keptOff(ph, age) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
@@ -1156,13 +1157,15 @@
         : `<div class="sc-tools">${field("Age in the game", `<select id="scPhGameAge">${PHOTO_AGES.map(a => `<option${a === age ? " selected" : ""}>${a}</option>`).join("")}</select>`)}`
           + `<button type="button" class="btn small${photoUnsaved(ph) ? "" : " primary"}" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
       + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div>`
-      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || photoEyeSeen(ph) || ph.browRead?.rgb || photoLipOn(ph) || photoBeardOn(ph) || MK_MADE.some(k => photoMkOn(ph, k)))
-        ? `<p class="hint">Their eyes, brows, make-up or hairstyle can also go in the game in the photo's own colours, to pick in Create-a-Sim. For their clothes, see In the photo's colours under Clothes.</p><div class="sc-tools">`
+      + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || photoEyeSeen(ph) || ph.browRead?.rgb || photoLipOn(ph) || photoBeardOn(ph) || MK_MADE.some(k => photoMkOn(ph, k)) || photoFrameOn(ph))
+        ? `<p class="hint">Their eyes, brows, make-up, glasses or hairstyle can also go in the game in the photo's own colours, to pick in Create-a-Sim. For their clothes, see In the photo's colours under Clothes.</p><div class="sc-tools">`
           + (photoEyeSeen(ph) ? `<button type="button" class="btn small" id="scPhRecEye" title="A new eye colour from the photo, which they then wear">Eyes in the photo's colour…</button>` : "")
           + (ph.browRead?.rgb ? `<button type="button" class="btn small" id="scPhRecBrow" title="Their brows in the photo's brow colour, which they then wear">Brows in the photo's colour…</button>` : "")
           + (photoLipOn(ph) ? `<button type="button" class="btn small" id="scPhRecLip" title="A new lipstick in the photo's lip colour, which they then wear">Lipstick in the photo's colour…</button>` : "")
           + MK_MADE.filter(k => photoMkOn(ph, k)).map(k => `<button type="button" class="btn small" id="scPhRec-${k}" title="Their ${k} made again in the photo's colour, which they then wear">${MK_KINDS_SAID[k]} in the photo's colour…</button>`).join("")
+          + (photoFrameOn(ph) ? `<button type="button" class="btn small" id="scPhRecGlasses" title="Their frames in the photo's colour, which they then wear">Glasses in the photo's colour…</button>` : "")
           + (photoBeardOn(ph) ? `<button type="button" class="btn small" id="scPhRecBeard" title="Their facial hair in the photo's colour, which they then wear">Facial hair in the photo's colour…</button>` : "")
+          + (framePlain(ph) ? `<p class="hint">Those glasses keep the game's own colour: thin frames, and thin rims for men and teens, can't be made in another.</p>` : "")
           + (beardPlain(ph) ? `<p class="hint">Their facial hair keeps the game's own colour: only a goatee, a moustache and the lighter stubble can be made in the photo's.</p>` : "")
           + (ph.spec.style && ph.codes?.hair ? `<button type="button" class="btn small" id="scPhRecHair" title="A new hair colour, worn after you put it in the game">Hair in the photo's colour…</button>` : "")
           + `</div>` : "")
@@ -1226,6 +1229,7 @@
       });
       return true;
     }
+    if (e.target.closest("#scPhRecGlasses")) { await glassesInPhotoColour(ph, g, redraw); return true; }   // (P3)
     if (e.target.closest("#scPhRecBrow")) {   // (Phase 4b, item 8: their brows in the photo's brow colour, which they then wear)
       const sp = ph.spec, rgb = ph.browRead.rgb;
       g.busy = true; redraw();

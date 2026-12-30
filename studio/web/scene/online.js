@@ -424,12 +424,13 @@
       // (0.70c) Glasses and jewellery: a tick box, off unless this Sim has some, then a menu each
       const accHtml = sp => {
         ph.accOn ??= !!Object.keys(sp.acc || {}).length;
-        const at = `${{Child: 1, Teen: 2, Elder: 4}[ph.age] || 3}${sp.sex}`;
+        const at = `${{Child: 1, Teen: 2, Elder: 4}[ph.age] || 3}${sp.sex}`, made = customNow(sp.sex, ph.age || "Adult")?.acc || [];   // (P3)
         return `<label class="sc-check"><input type="checkbox" id="scPhAcc"${ph.accOn ? " checked" : ""}> Glasses and jewellery</label>`
           + (!ph.accOn && ph.glasses ? `<p class="hint">The photo shows ${ph.glasses === "sun" ? "sunglasses" : "glasses"}: tick Glasses and jewellery to add them.</p>` : "")
           + (PHOTO_ONLINE && ph.L && ph.glasses ? `<div class="sc-tools"><button type="button" class="btn small" data-ph-online="glasses" title="Mod The Sims' newest glasses, closest to the photo first">Find glasses online…</button></div>` : "")
           + (ph.accOn ? `<div class="sc-mvrow">` + ACC_MENUS.map(([k, t]) => field(t, `<select id="scPhAcc-${k}"><option value="">None</option>`
-             + Object.entries(ACC[k] || {}).filter(([key, x]) => x.at[at] || sp.acc?.[k] === key).map(([key, x]) => `<option value="${esc(key)}"${sp.acc?.[k] === key ? " selected" : ""}>${esc(x.name)}</option>`).join("") + `</select>`)).join("") + `</div>` : "");
+             + Object.entries(ACC[k] || {}).filter(([key, x]) => x.at[at] || sp.acc?.[k] === key).map(([key, x]) => `<option value="${esc(key)}"${sp.acc?.[k] === key && !made.some(x => x.id === sp.macc?.[k]) ? " selected" : ""}>${esc(x.name)}</option>`).join("")
+             + made.filter(x => x.menu === k).map(x => `<option value="c:${x.id}:${esc(x.look)}"${sp.macc?.[k] === x.id ? " selected" : ""}>${esc(x.name)} (custom)</option>`).join("") + `</select>`)).join("") + `</div>` : "");
       };
       const settings = () => {
         const sp = ph.spec, opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
@@ -1085,8 +1086,13 @@
           if (!ACC) await accTable();
           const gl = await glassesFrom(ph.src, ph.L).catch(er => { console.warn("glasses:", er); return null; });   // (0.70c: offered once ticked)
           if (n !== ph.run) return;
-          ph.glasses = gl;
-          if (ph.accOn && ph.glasses) ph.spec.acc = {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]};
+          ph.glasses = gl; ph.glassesLike = null;
+          if (gl) {   // (P3: which of the game's they're nearest)
+            const like = await glassesLike(ph.src, ph.L, gl).catch(er => { console.warn("the glasses' look:", er); return null; });
+            if (n !== ph.run) return;
+            ph.glassesLike = like;
+          }
+          if (ph.accOn && ph.glasses) ph.spec.acc = {glasses: glassesFor(ph)};
           if (PH.marksOn ?? PHOTO_MARKS) {   // (Phase 2, 2.5: skin marks, each listed with a tick box)
             const mk = await photoMarks(ph).catch(er => { console.warn("skin marks:", er); return []; });
             if (n !== ph.run) return;
@@ -1275,7 +1281,7 @@
         [/^scPhOutfit$/, "outfit"], [/^scPhStyle$/, "style"]];
       const choiceOf = id => CHOICE.find(([re]) => re.test(id))?.[1] || "";
       const SAME_LOOK = new Set(["brow", "beard", "makeup", "outfit", "style"]);
-      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard"], acc: ["acc"],
+      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard"], acc: ["acc", "macc"],
                     makeup: ["makeup"], marks: ["marks"], agel: ["agel"], body: ["body"], outfit: ["outfit", "oname", "bottom", "bname"], style: ["style", "sname"]};
       const CMK = {brow: ["brows"], beard: ["beard", "stubble"]};
       function keepLook(g, prev, sp) {
@@ -1532,8 +1538,8 @@
           } catch (err) { ph.sims = was; t.checked = was; prog.textContent = couldnt("change the face", errWhy(err) || "Studio's tables didn't load"); }
           settings(); show();
         }
-        if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = ph.glasses ? {glasses: (PH.glassesLook || GLASSES_LOOK)[ph.glasses]} : {}; else delete sp.acc; settings(); show(); }
-        if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}; if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; show(); }
+        if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = ph.glasses ? {glasses: glassesFor(ph)} : {}; else { delete sp.acc; delete sp.macc; } settings(); show(); }
+        if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}, c = {...(sp.macc || {})}, [own, fam, look] = t.value.startsWith("c:") ? t.value.split(":") : []; delete c[k]; if (own) { m[k] = look; c[k] = fam; } else if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; if (Object.keys(c).length) sp.macc = c; else delete sp.macc; show(); }
         if (t.id.startsWith("scPhMk-")) { const k = t.id.slice(7), m = {...(sp.makeup || {})}; delete m[k]; if (t.value && !cid) m[k] = t.value; sp.makeup = m; setCmk(k, cid); show(); }
         if (t.id.startsWith("scPhMark-")) { const m = sp.marks?.[+t.id.slice(9)]; if (m) { if (t.checked) delete m.off; else m.off = true; show(); } }
         if (t.id === "scPhUeOn" || t.id === "scPhUeL") {   // (16 Dec 2026: the shadow under the eyes)

@@ -95,6 +95,16 @@ Create parts) fill the window.
   game's own 256 come worked out (`web/hair_looks.json`, made by `tools/hair_looks.py`; again if the model or the drawing changes: `test_studio` wants its model to be the one fetched).
   A Downloads style takes about 3 s the first time, the twelve likeliest by outline a search, and is kept in `<data>/studio/hairlooks.json` under its file's size and time.
   A photo Sim already made keeps the hairstyle it has.
+- **The photo's glasses** (P3, 30 Dec 2026, waiting for a release; `scene/glasses_match.js`, `web/glasses_looks.json`, `tools/glasses_looks.py`, `server_parts/made_glasses.py`).
+  - **The nearest pair:** a strip round the eyes, levelled and in grey, goes through the picture-matching model (when it's on the PC; the plain pair otherwise, as before).
+    A rule set on photos under open licences tells rimless, thick, thin and round frames apart; sunglasses are set against drawings of the game's own. Of one shape's
+    colours, the nearest to the frame's. Never aviators.
+  - **The frame's colour:** the thinnest thing crossed by short lines over the bridge, below each eye and out from the corners, with over half of the skin's hue taken off,
+    since a thin rim picks it up. Reflections still fool it now and then; the maker opens on the colour, to change.
+  - **Glasses in the photo's colour…** starts Make for the game from the very pair they wear. The Sim keeps the game's look (`acc`) and beside it the made one's
+    family (`macc`), known by the game's model it kept. With the file gone, or at an age it isn't for, they wear the game's colour.
+  - **In the game:** `worn.item`'s `made` puts the made material and family on a saved Sim; `cc_check` wants that material in a file in Sims 2 Tracker made.
+    `MADE_ACC_IN_GAME` is off until a Legacy sitting, and the window says so.
 - **Eyeshadow, eyeliner and blush in the photo's colour** (P4, 30 Dec 2026, waiting for a release; `scene/makeup_colour.js`). A button each under In the game, only for a kind the player has already picked: a
   bare face reads as a colour too, so nothing is suggested. The lids, less the lashes, give the quarter furthest from the forehead's colour; the lash line its darkest quarter; the cheeks their reddest part,
   and nothing where they're no redder than the forehead (`MK_REDDER`: the window says it couldn't be read). The change from bare skin is made stronger by how see-through the kind is (`MK_SHOWS`). It starts
@@ -1346,7 +1356,7 @@ Create parts) fill the window.
   - Tick Glasses and jewellery in the photo dialog to pick them; it's off unless the Sim already has some.
   - Each is the game's own piece, fitted to the Sim's face as the game fits it, in the scene and the dialog only
     (Faces and Babies show photo Sims without them).
-  - When the photo shows glasses, the dialog says so and ticking the box adds a plain pair: 55 of 56 test photos
+  - When the photo shows glasses, the dialog says so and ticking the box adds a plain pair (P3: the nearest): 55 of 56 test photos
     with glasses were found, and none of 112 without.
   - Make-up chosen in the dialog is now kept when the Sim is saved.
 - **0.70** (photo Sims' make-up and facial hair; 9 Dec): **the game's make-up, and lipstick and facial hair picked

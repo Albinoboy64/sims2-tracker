@@ -552,7 +552,7 @@ class EyesFromPhoto(unittest.TestCase):
         self.assertIn("M.onMadeKey = opts.start?.key || null;", self.maker)
         self.assertIn("if (M.onMade && M.item?.key === M.onMadeKey)", self.maker)
         self.assertNotIn("if (M.preset && M.onMade)", self.maker)
-        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|eyeshadow|eyeliner|blush|facial hair)$/", self.maker)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|eyeshadow|eyeliner|blush|glasses|facial hair)$/", self.maker)
 
     def test_words(self):
         m = re.search(r'id="scPhRecEye" title="([^"]+)">([^<]+)<', self.js)
@@ -588,10 +588,21 @@ class BrowsFromPhoto(unittest.TestCase):
         self.assertIn('id="scPhRecBrow"', js)
         self.assertIn("uuface_brow${sp.brow}_${sp.hair}", js)
         self.assertIn("sp.cmk = {...(sp.cmk || {}), brows: got.family};", js)
-        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|eyeshadow|eyeliner|blush|facial hair)$/", self.maker)
+        self.assertIn("'s (hairstyle|everyday clothes|eyes|brows|skin|lipstick|eyeshadow|eyeliner|blush|glasses|facial hair)$/", self.maker)
         m = re.search(r'id="scPhRecBrow" title="([^"]+)">([^<]+)<', js)
         self.assertLessEqual(len(m.group(1).split()), 12)
         self.assertEqual(m.group(2), "Brows in the photo's colour…")
+
+    def test_glasses_the_same_way(self):
+        """(P3, 30 Dec 2026) their frames in the photo's colour, from the very pair they wear, and only a pair Make for the game can colour."""
+        js = self.js
+        m = re.search(r'id="scPhRecGlasses" title="([^"]+)">([^<]+)<', js)
+        self.assertLessEqual(len(m.group(1).split()), 12)
+        self.assertEqual(m.group(2), "Glasses in the photo's colour…")
+        self.assertIn("sp.macc = {...(sp.macc || {}), glasses: got.family};", js)
+        self.assertIn("...(Object.keys(sp.macc || {}).length ? {macc: sp.macc} : {})", js, "kept with them when they're saved")
+        self.assertIn("const photoFrameOn = ph => frameSeen(ph) && !framePlain(ph);", js)
+        self.assertIn("they go in with the game's own colour.", js, "said until its sitting")
 
     def test_lipstick_and_facial_hair_the_same_way(self):
         """(664) from the game's item they wear, in the photo's colour, worn once made."""

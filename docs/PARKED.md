@@ -13,6 +13,8 @@ Everything up to 9.06 (30 Dec 2026) went out with it.
 - New photo Sim: tick "Match the shape, whatever its colour" and the closest clothes are chosen by their shape (sleeves, length, dress or trousers). It uses the picture-matching model Find online has.
 - New photo Sim: "In the photo's colours…" under Clothes shows them on your Sim with the top, bottom and shoes each in the photo's colour. Change any of them, then put them in the game; your Sim wears them.
 - Photo Sims: once you've picked an eyeshadow, eyeliner or blush, its button under In the game makes it again in the photo's colour, as Lipstick in the photo's colour does.
+- New photo Sim: when the photo shows glasses, ticking Glasses and jewellery now picks the game's pair nearest theirs (rimless, thick, thin or round, and sunglasses by shape), not the same plain pair for everyone.
+- Photo Sims: "Glasses in the photo's colour…" makes their pair in the frame's own colour, which they then wear in Studio. New colours of glasses and jewellery you've made are in the menus too.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
@@ -956,7 +958,12 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
 - **Custom glasses and jewellery from Downloads:** the glasses and jewellery menus come from a table made once from
   the game's own items (`tools/make_accessory_table.py`: each item's mesh, mask and materials). A Downloads item has
   no row there, and finding its parts means reading its own records, which can't be tried without real custom
-  content on this PC.
+  content on this PC. (P3, 30 Dec 2026: colours made in Make for the game are offered, as they keep the game's mesh.)
+- **Made glasses and jewellery on a photo Sim in the game** (P3, 30 Dec 2026, `MADE_ACC_IN_GAME`, off): written and checked, with tests, and waiting for a
+  Legacy sitting. To look at: a woman in made thin rims and one in made sunglasses, in the Sim Bin, Create-a-Sim and play, saved and loaded, and older; then
+  the made file taken out of Downloads, to see what the game shows. Until then they go in with the game's own colour.
+- **Frames that can't be made in the photo's colour** (P3): the game's thin frames have no catalogue entry of their own, and its thin rims for men and teens
+  are a plain colour with no picture. Both would need new rules in the checker. Aviators are never suggested: too few openly licensed photos to set a rule by.
 - **A better hairstyle pick (phase 2, 2.4):** tried and not adopted. Weighting the fringe, the sides or the crown,
   and forgiving a small shift at the outline's edges, moved the game-portrait hair exam by one to four right-first
   answers in 66 on the tuning half, against the 10 points asked for (numbers in STAGE_LEDGER). What's missed is mostly

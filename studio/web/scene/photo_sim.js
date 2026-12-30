@@ -111,7 +111,7 @@
     return Object.keys(l).length > 1 ? {look: l} : {};
   };
   const photoCodesOf = (ph, sp) => { const c = ph.codes || sp.codes, o = {}; for (const k of ["skin", "eye", "hair"]) if (/^#[0-9a-f]{6}$/.test(c?.[k] || "")) o[k] = c[k]; return Object.keys(o).length ? {codes: o} : {}; };
-  const photoCustomOf = sp => ({...(sp.skin ? {skin: sp.skin} : {}), ...(sp.eyeg ? {eyeg: sp.eyeg} : {}), ...(sp.hairg ? {hairg: sp.hairg} : {}), ...(Object.keys(sp.cmk || {}).length ? {cmk: sp.cmk} : {})});
+  const photoCustomOf = sp => ({...(sp.skin ? {skin: sp.skin} : {}), ...(sp.eyeg ? {eyeg: sp.eyeg} : {}), ...(sp.hairg ? {hairg: sp.hairg} : {}), ...(Object.keys(sp.cmk || {}).length ? {cmk: sp.cmk} : {}), ...(Object.keys(sp.macc || {}).length ? {macc: sp.macc} : {})});
   const customTable = (sex, age = "Adult") => {
     const k = `${S.scene?.hood || ""}|${sex}|${age}`;
     if (!CUSTOM.has(k)) CUSTOM.set(k, api(`/api/studio/photo/custom.json?hood=${encodeURIComponent(S.scene?.hood || "")}&sex=${sex}&age=${encodeURIComponent(age)}`)

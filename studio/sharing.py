@@ -219,6 +219,8 @@ def _add_photo_sims(plan, sc, ids, said=True):
                 plan.needs.append({"what": {"skin": "custom skin", "eyeg": "custom eye colour", "hairg": "custom hair colour"}[k], "name": spec[k]})
         for k, g in (spec.get("cmk") or {}).items():
             plan.needs.append({"what": "custom " + k, "name": g})
+        for k, g in (spec.get("macc") or {}).items():   # (P3: without it, a friend's Sim wears the game's own colour of them)
+            plan.needs.append({"what": "custom " + {"earrings": "earrings", "nose": "nose jewellery"}.get(k, "glasses"), "name": g})
         for k in ("style", "outfit", "bottom"):   # (917: hair and clothes made in Studio, or in Body Shop, by their key)
             if MADE_PART.fullmatch(spec.get(k) or ""):
                 plan.needs.append({"what": {"style": "custom hairstyle"}.get(k, "custom " + k), "name": spec[k].lower()})

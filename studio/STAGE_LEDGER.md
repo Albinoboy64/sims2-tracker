@@ -3792,3 +3792,15 @@ the judged half. No photos of children, teens or elders, and no Downloads clothe
 |---|---|---|
 | By colour, as released | 13 | 27 |
 | By shape | 23 | 33 |
+
+**The nearest glasses** (P3, 30 Dec 2026). The rule was set on 166 people from FairFace and Wikimedia Commons (free licences), each labelled by eye with the game's
+frame that suits them: rimless 46, thick 23, thin 44, round 53. Held out by person, 85% right (rimless 76, thick 91, thin 75, round 96). Then 34 labelled portraits it never saw:
+
+| | A frame that suits them |
+|---|---|
+| The plain pair for everyone, as released | 18 of 34 |
+| The nearest | 27 of 34 |
+
+Sunglasses, by the game's own drawings: 47 photos looked at, sensible in most, not scored. The frame's colour: looked at on 163 photos in the app. Black, blue, teal, red and
+tortoiseshell frames read right nearly everywhere; about one in fifteen thin or shiny frames took a reflection's colour. In the test copy a pair of red round glasses was made
+from a photo and worn, saved and opened again. Not tried: children's photos, the game itself.

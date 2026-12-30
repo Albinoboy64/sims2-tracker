@@ -441,7 +441,7 @@ def photo_sims_in_game(h, sc, hood_key, style="", sex=""):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out,
+    return {"sims": out, "made_acc": MADE_ACC_IN_GAME,
             **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {}),
                 **({"hair_own": mine} if kind and (mine := _hair_ages(h, made, style, own=True)) else {}),
                 **({"hair_grey": True} if kind and _hair_grey(h, made, style, sex) else {})} if style else {})}
@@ -481,6 +481,8 @@ DOWNLOADS_HAIR_IN_GAME = True   # day: moved in, saved and loaded, and the made 
 # premade Sims' are (studio/worn.py). Seen on the Legacy copy, 25 Dec 2026: the Sim Bin, Create-a-Sim, moved in, saved and
 # opened again, and older; on by the owner's yes. () leaves them all off.
 ACC_IN_GAME = ("glasses", "earrings", "nose")
+MADE_ACC_IN_GAME = False   # (P3, 30 Dec 2026: the same in a colour made in Make for the game. Off till it's seen right on the Legacy copy: till then they go in
+# wearing the game's own colour of them, and the page says so)
 
 
 WEAR_IN_GAME = True   # (1096, 1134: a photo Sim's clothes that aren't for every day, written under what they're for. Seen on the Legacy copy,
@@ -703,7 +705,7 @@ def photo_sim_into_game(h, sc, body):
         spec = {k: v for k, v in spec.items() if k not in ("bottom", "bname")}
     spec = _details_spec(spec)
     asked, stage = spec, savedsim.AGES[age if age in savedsim.AGES else spec.get("age") if spec.get("age") in savedsim.AGES else "Adult"][1]
-    if cc_check.CUSTOM_LOOKS and spec.get("fmt") == PHOTO_FORMAT or any(re.match(r"(?i)1c050000:", spec.get(k) or "") for k in ("style", "outfit", "bottom")):
+    if cc_check.CUSTOM_LOOKS and spec.get("fmt") == PHOTO_FORMAT or spec.get("macc") or any(re.match(r"(?i)1c050000:", spec.get(k) or "") for k in ("style", "outfit", "bottom")):
         planner.install.ready(made.downloads)   # (something made a moment ago is in the index: as _made_tone; 933: made hair and clothes too)
     worn_for = savedsim.wear_kind((planner.install.idx.get("outfits", {}).get(spec.get("outfit") or "") or [0] * 5)[4]) if spec.get("outfit") and not WEAR_IN_GAME else ""
     if worn_for:   # (1134)
@@ -764,7 +766,8 @@ def photo_sim_into_game(h, sc, body):
                 more["hair_part"] = part
             wanted, bare = worn.chosen(asked.get("acc"), photo_accessories(), stage, 1 if spec["sex"] == "f" else 0, ACC_IN_GAME)
             if wanted:
-                more["acc"] = (wanted, acc_on_face(planner))
+                in_own = made_worn(planner, asked, stage) if MADE_ACC_IN_GAME else {}
+                more["acc"] = (wanted, acc_on_face(planner)) + ((in_own,) if in_own else ())
             base = _style_made_from(made, spec.get("style"))   # (901: till made hair goes in, the style it was made from, not one picked for them)
             if base != (spec.get("style") or ""):
                 spec = dict(spec, style=base)
@@ -785,7 +788,7 @@ def photo_sim_into_game(h, sc, body):
         while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
             stem, n = "%s %d" % (got["file"], n), n + 1
         same = None if made_now or body.get("again") else _there_already(made, sid, got["raw"])
-        uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + ((hair_by,) if part and hair_by != "MADE_HAIR_IN_GAME" else ())
+        uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + (("MADE_ACC_IN_GAME",) if any(x.get("made") for x in got.get("worn") or ()) else ()) + ((hair_by,) if part and hair_by != "MADE_HAIR_IN_GAME" else ())
         try:
             rec = same or made.save(stem, got["raw"], world, "the saved Sim “%s” as %s %s%s" % (spec["name"], "an" if got["age"][0] in "AE" else "a", got["age"].lower(), WEAR_SAID.get(got.get("wear"), "")),
                             place="savedsims", tag=sid, **({"uses": uses} if uses else {}))

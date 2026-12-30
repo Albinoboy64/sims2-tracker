@@ -1838,6 +1838,12 @@ class SceneFiles(TempCase):
         got = self.sc.photo_sim(self.sc.save_photo_sim(good)["id"])
         self.assertEqual(got["acc"], good["acc"])
         self.assertNotIn("acc", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, acc={}))["id"]))
+        fam = "f0214530-46fe-5d3b-a81e-23991fbf68d7"   # (P3: glasses in a colour made in Make for the game, beside the game's look)
+        self.assertEqual(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, macc={"glasses": fam}))["id"])["macc"], {"glasses": fam})
+        self.assertNotIn("macc", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, acc={}, macc={"glasses": fam}))["id"]), "never without the look")
+        for bad in ({"glasses": "nope"}, {"hat": fam}, {"glasses": 3}, {"glasses": fam.upper()}, [fam], fam):
+            with self.assertRaises(studio.Bad, msg=bad):
+                self.sc.save_photo_sim(dict(good, macc=bad))
         self.assertIs(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, sims=True))["id"])["sims"], True)   # (0.71: the Sims-style face)
         self.assertNotIn("sims", self.sc.photo_sim(self.sc.save_photo_sim(dict(good, sims="yes"))["id"]))
         self.assertEqual(self.sc.photo_sim(self.sc.save_photo_sim(dict(good, body="fat"))["id"])["body"], "fat")   # (0.72, B6: the body shape)
@@ -3760,6 +3766,11 @@ class StudioRoutes(TempCase):
                 elif name == "accessories.json":   # (0.70c: the game's glasses and jewellery)
                     self.assertEqual(set(body["looks"]), {"glasses", "earrings", "nose"})
                     self.assertTrue(body["items"])
+                elif name == "glasses_looks.json":   # (P3: the kinds of frame, and the game's sunglasses, by the same model)
+                    self.assertEqual((body["model"], set(body["glasses"]["looks"])), (studio.MODEL["sha256"][:16], {"noframe", "thickrims", "thinframe", "thinrims"}))
+                    shapes = {k.split("_")[0].replace("sunglasses", "") for k in studio.photo_accessories()["looks"]["glasses"] if k.startswith("sun")}
+                    self.assertEqual({k[2:] for k in body["sun"]["looks"]}, shapes, "every shape of the game's sunglasses")
+                    self.assertTrue(all(len(base64.b64decode(v[0])) == 768 for s in ("glasses", "sun") for v in [body[s]["mean"], *body[s]["looks"].values()]))
                 elif name == "online_means.json":   # (Phase 4b, 2c: the averages Find online centres by)
                     self.assertEqual((len(body["photo"]), len(body["preview"])), (768, 768))
                 elif name == "photo_young.json":   # (646: how a child's face differs from a grown-up's)
@@ -7423,7 +7434,7 @@ class SceneUxPage(unittest.TestCase):
                     "File menu's Recolour", "Photo still works", "from Photo first", "Photo and videos show them",
                     "Couldn't follow it:", "confirm(`⚠", "Add… in In the scene."):
             self.assertNotIn(old, self.scene)
-        for new in ("Choose a colour in More, Make for the game, instead.", "Save picture still works.",
+        for new in ("Save picture still works.",
                     "Add a shot first with Save picture or video, Add to a story page.", 'couldnt("follow the download", er)',
                     'couldnt("compare the pictures", er)', ">Install anyway</button>",
                     "Add… at the top.", "the 3D view isn't ready yet. Try again in a moment.", " The newest 200."):

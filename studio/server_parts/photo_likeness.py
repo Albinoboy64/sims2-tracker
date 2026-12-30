@@ -179,11 +179,11 @@ def acc_on_face(planner):
     return fit
 
 
-def acc_extras(planner, acc, sex, stage):
+def acc_extras(planner, acc, sex, stage, made=None):
     """face3d's P["extras"] for a photo Sim's glasses and jewellery ({menu: look}): a function (href, V, age) giving
     each item as a hair piece, fitted to the face V (the plain head href's corners moved), drawn with its own
     textures, or a plain colour where the game's material has none (lenses and most jewellery, see-through where
-    it is). Items the game hasn't got for that life stage are left out."""
+    it is). Items the game hasn't got for that life stage are left out. made: made_worn's, whose frames are drawn in their own colour (P3)."""
     import face3d
     table = photo_accessories()
 
@@ -194,6 +194,8 @@ def acc_extras(planner, acc, sex, stage):
             look = table["looks"][menu].get(acc.get(menu) or "")
             for name in (look or {}).get("at", {}).get(at, []):
                 item = table["items"].get(name)
+                if item and name in (made or {}).get(menu, {}).get("items", ()):
+                    item = {**item, "mats": {g: [made[menu]["tex"].get(g.lower(), m[0])] + list(m[1:]) for g, m in item["mats"].items()}}
                 try:
                     out += _acc_pieces(planner, item, href, V)
                 except Exception as e:  # noqa: BLE001 - one odd item is left out, the face still shows
@@ -281,7 +283,7 @@ def _face_prior():
 
 
 PHOTO_KEYS = ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo",
-              "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "sims", "body",
+              "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "macc", "sims", "body",
               "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "xs", "bottom", "bname")   # (hshape and xs: from measuring before 8.89, passed over)
 
 
@@ -305,6 +307,7 @@ def _photo_spec(v):
             **({"age": v["age"]} if v.get("age") in PHOTO_AGES and v["age"] != "Adult" else {}),   # (0.67, B11: the photo's age, which the scene shows them at first)
             **({"makeup": _photo_makeup(v["makeup"])} if v.get("makeup") else {}),   # (0.70, B7: the game's make-up, by kind)
             **({"acc": _photo_acc(v["acc"])} if v.get("acc") else {}),   # (0.70c, B8: the game's glasses and jewellery, by menu)
+            **({"macc": m} if v.get("macc") and (m := _photo_macc(v["macc"], v.get("acc"))) else {}),   # (P3: in a colour made in Make for the game)
             **({"sims": True} if v.get("sims") is True else {}),   # (0.71, B4: made with the Sims-style face ticked)
             **({"body": v["body"]} if v.get("body") in PHOTO_BODIES else {}),   # (0.72, B6: fit or fat, as the game's Body Flags)
             **({"agel": v["agel"]} if v.get("agel") in PHOTO_AGE_LINES else {}),   # (Phase 4b, item 12: the game's age lines, light to strong)
@@ -783,7 +786,8 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             planner.job = {"pct": 60, "text": "Making the face"}
             P = photo_parent(spec, age, planner)   # (0.64: drawn by the game's own formula, GameFaces, at every age)
             if spec.get("acc"):   # (0.70c: their glasses and jewellery, only here: Faces and Babies show them without)
-                P["extras"] = acc_extras(planner, spec["acc"], spec["sex"], age if age in (1, 2, 3, 4) else 3)
+                at = age if age in (1, 2, 3, 4) else 3
+                P["extras"] = acc_extras(planner, spec["acc"], spec["sex"], at, made_worn(planner, spec, at))
             genes = {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]],
                      "body": PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0}   # (0.72, B6: fit or fat skin and shape, teens to elders)
             face = planner._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig,
