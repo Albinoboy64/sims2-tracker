@@ -799,7 +799,7 @@ class WornTests(unittest.TestCase):
     """(656) Glasses and jewellery on a saved Sim (studio/worn.py): built as the game's own premade Sims have them, and
     nothing else let through by the checker."""
     REAL_GAME = "a saved Sim is built from the Legacy copy's own premades; skipped without it"
-    ALL = {"glasses": "eyeglassesnoframe_black", "earrings": "earringhoopsmall_gold", "nose": "nosepin_gold"}
+    ALL = {"glasses": "eyeglassesnoframe_black", "earrings": "earringhoopsmall_gold", "nose": "nosepin_gold", "necklace": "necklacechain_gold"}
 
     @classmethod
     def setUpClass(cls):
@@ -812,7 +812,7 @@ class WornTests(unittest.TestCase):
     @classmethod
     def look(cls):
         """One look from each menu that comes in adult women's sizes."""
-        return {m: next(k for k, v in looks.items() if v["at"].get("3f")) for m, looks in cls.table["looks"].items()}
+        return {m: next(k for k, v in looks.items() if v["at"].get("3f")) for m, looks in cls.table["looks"].items() if m != "necklace"}
 
     @classmethod
     def make(cls, acc, stage=3, sex="f", bit=8, fit=None, plain=False, made=None):
@@ -824,7 +824,7 @@ class WornTests(unittest.TestCase):
         hair = next(refs[a["le%d_0" % k]] for k in range(a["listcnt"]) if int(a["lk%d" % k]) == ss.K_HAIR)
         planner = FakePlanner("%08x:%08x" % hair[1:3], sex)
         planner.model.mesh = lambda name: None if name.endswith("LOD15") else types.SimpleNamespace(v=[(0.0, 0.0, 1.6)], uv=[(0.5, 0.5)])
-        wanted, left = worn.chosen(acc, cls.table, stage, 1 if sex == "f" else 0, ("glasses", "earrings", "nose"))
+        wanted, left = worn.chosen(acc, cls.table, stage, 1 if sex == "f" else 0, ("glasses", "earrings", "nose", "necklace"))
         assert not left, left
         return ss.make(planner, LEGACY, spec(sex=sex), studio_server._photo_names, ("Child", "Teen", "Adult", "Elder")[stage - 1],
                        **({} if plain else {"acc": (wanted, fit or (lambda name, pts, rest, now: [(x, y + 0.001, z) for x, y, z in pts])) + ((made,) if made else ())}))
@@ -912,6 +912,47 @@ class WornTests(unittest.TestCase):
         self.assertEqual(self.report(got, notes=notes, world=world(file)).problems, [])
         self.assertTrue(self.report(got, notes=worn.notes_for(LEGACY, self.table, got["raw"]), world=world(file)).problems)
         self.assertEqual([x["made"] for x in self.make({"glasses": self.ALL["glasses"]}, made={"glasses": {**own, "items": ["another"]}})["worn"]], [[]], "another frame's colour isn't used")
+
+    def test_a_necklace_is_only_named(self):
+        """(P7, 30 Dec 2026) as the game's one premade Sim with a necklace has it: its key in the jewellery's place and its family in the face
+        material's list, and no records of its own; and nothing but the game's own necklace for their age and sex."""
+        from studio import worn
+        look = {"necklace": self.ALL["necklace"]}
+        got, plain = self.make(look), self.make({}, plain=True)
+        note = got["worn"][0]
+        self.assertEqual((len(got["worn"]), note["necklace"], note["key"][0], got["unworn"]), (1, True, worn.T_XMOL, []))
+        self.assertEqual(self.report(got, world=self.world_of(got)).problems, [])
+        kinds = lambda raw: sorted(e[:4] for e in dbpf.Package("x", raw=raw).entries)   # noqa: E731
+        self.assertEqual([k[0] for k in kinds(got["raw"])], [k[0] for k in kinds(plain["raw"])], "no records of its own")
+        a = self.aged(got)
+        k = next(k for k in range(a["listcnt"]) if a["lk%d" % k] == str(worn.K_JEWEL))
+        pkg = dbpf.Package("x", raw=got["raw"])
+        lists = lambda raw: ss.read_parts(next(pkg.data(e) for pkg in [dbpf.Package("x", raw=raw)] for e in pkg.entries if e[0] == ss.T_IDR and e[2] == 1))[1]   # noqa: E731
+        self.assertEqual((a["ls%d" % k], tuple(lists(got["raw"])[a["le%d_0" % k]])), ("1", note["key"]))
+        self.assertIn(note["family"].encode(), next(pkg.data(e) for e in pkg.entries if e[0] == ss.T_TXMT))
+        # refused: without the note, another item in its place, one for another age or sex, two of them, and a family left out
+        for notes in ([], self.one["worn"], [{**note, "fits": (4, 1)}], [{**note, "fits": (8, 2)}], [{**note, "jewellery": False}]):
+            self.assertTrue(self.report(got, notes=notes, world=self.world_of(got)).problems, notes and notes[0].get("fits"))
+        gone = self.world_of(got)
+        gone._game.discard(cc._k4(*note["key"]))
+        self.assertTrue(self.report(got, world=gone).problems, "one that isn't in the game")
+        fam = note["family"].encode()
+        self.assertTrue(self.report(got, got["raw"].replace(fam, b"0" * 8 + fam[8:]), world=self.world_of(got)).problems)
+        self.assertEqual(self.report(got, notes=worn.notes_for(LEGACY, self.table, got["raw"]), world=self.world_of(got)).problems, [], "Put it back reads it again")
+        # with everything else, on others
+        for stage, sex, bit in ((3, "m", 8), (4, "f", 16), (1, "f", 2)):
+            at = "%d%s" % (stage, sex)
+            acc = {m: next((k for k, v in looks.items() if v["at"].get(at)), None) for m, looks in self.table["looks"].items()}
+            both = self.make({m: v for m, v in acc.items() if v}, stage, sex, bit)
+            self.assertTrue(both["worn"][-1].get("necklace"), at)
+            self.assertEqual(self.report(both, world=self.world_of(both)).problems, [], at)
+            self.assertEqual(self.report(both, notes=worn.notes_for(LEGACY, self.table, both["raw"]), world=self.world_of(both)).problems, [], at)
+        # every one in the table can be read, and is jewellery the game's own list shows
+        found = worn._game(LEGACY)
+        for look in self.table["looks"]["necklace"].values():
+            for at, names in look["at"].items():
+                it = worn.necklace(LEGACY, names[0], int(at[0]), 1 if at[1] == "f" else 0, found)
+                self.assertEqual({g for g, _ in it["parts"]}, set(self.table["items"][names[0]]["mats"]))
 
     def test_changed_pieces_refused(self):
         from studio import worn
@@ -1024,7 +1065,7 @@ class WornTests(unittest.TestCase):
         game's items are found from the file alone, at every age. It was refused as not the game's own."""
         from studio import worn
         for stage, sex, base in ((1, "m", 2), (1, "f", 2), (2, "f", 4), (3, "f", 8), (4, "m", 16)):
-            look = {m: next(k for k, v in looks.items() if v["at"].get("%d%s" % (stage, sex))) for m, looks in self.table["looks"].items() if m != "nose" or stage > 2}
+            look = {m: next(k for k, v in looks.items() if v["at"].get("%d%s" % (stage, sex))) for m, looks in self.table["looks"].items() if m != "necklace" and (m != "nose" or stage > 2)}
             got = self.make(look, stage, sex, base)
             self.assertEqual(len(got["worn"]), 4 if stage > 2 else 3, (stage, "nose pieces are for adults and elders only"))
             world = self.world_of(got)
@@ -1081,7 +1122,8 @@ class WornTests(unittest.TestCase):
         self.assertEqual(worn.chosen(acc, table, 3, 1, ("glasses",)), ([("glasses", ["a"])], ["earrings"]))
         self.assertEqual(worn.chosen(acc, table, 1, 1, ("glasses", "earrings")), ([("earrings", ["l"])], ["glasses"]), "none made for a child")
         self.assertEqual(worn.chosen(None, table, 3, 1, ("glasses",)), ([], []))
-        self.assertEqual(sorted(studio_server.ACC_IN_GAME), sorted(studio_server.photo_accessories()["looks"]), "every menu's, seen in the Legacy copy")
+        self.assertEqual(sorted(studio_server.ACC_IN_GAME + ("necklace",)), sorted(studio_server.photo_accessories()["looks"]), "every menu's, seen in the Legacy copy")
+        self.assertIs(studio_server.NECKLACE_IN_GAME, False, "P7: till its own sitting")
 
 
 @unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")

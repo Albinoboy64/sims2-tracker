@@ -14,6 +14,8 @@ pack's Skins and 3D packages). Writes studio/web/accessories.json:
 Items the game hides from Create-a-Sim (flags bit 1), items skinned over more than the head bone and costume pieces
 (goggles, fangs, masks) are left out.
 
+Necklaces come from make_necklace_table.py, run after this.
+
 Usage: py tools/make_accessory_table.py <accessories_catalogue.json> <followup_masks_flags_morphs.json> [<out.json>]
 """
 import json

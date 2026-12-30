@@ -84,7 +84,7 @@
   // (0.70c, B8) the game's glasses and jewellery (studio/accessories.json: per menu, each look and the game's items
   // for it at each life stage and sex, "3f"); off until the player ticks Glasses and jewellery
   let ACC = null, ACC_P = null;
-  const ACC_MENUS = [["glasses", "Glasses"], ["earrings", "Earrings"], ["nose", "Nose"]];
+  const ACC_MENUS = [["glasses", "Glasses"], ["earrings", "Earrings"], ["nose", "Nose"], ["necklace", "Necklace"]];
   const accTable = () => ACC_P ||= fetch("/studio/accessories.json").then(r => r.ok ? r.json() : null).then(t => (ACC = t?.looks || null), () => { ACC_P = null; return null; });
   // What the photo shows, from the segmenter's "other" class round the eyes and across the nose's bridge (glassesReading):
   // on 168 hand-labelled photos it found 55 of 56 with glasses and none of 112 without; sunglasses cover most of the

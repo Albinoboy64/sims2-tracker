@@ -42,7 +42,7 @@ def _photo_makeup(v):
 
 # ---- (0.70c, B8) glasses and jewellery: the game's own, from studio/web/accessories.json (tools/make_accessory_table.py)
 _ACC = {}
-ACC_MENUS = ("glasses", "earrings", "nose")
+ACC_MENUS = ("glasses", "earrings", "nose", "necklace")
 ACC_INDEX_VERSION = 1
 
 
@@ -212,9 +212,9 @@ def _acc_pieces(planner, item, href, V):
     anchors = _acc_anchors(_acc_mesh(planner, item["mask"])) if item.get("mask") else None
     moved = acc_bind(hm.v, anchors, href.v, V) if len(V) == len(href.v) else [list(p) for p in hm.v]
     mats, first = {}, None
-    for g, (tex, blend, alpha, rgb) in item["mats"].items():
+    for g, (tex, blend, alpha, rgb, *cut) in item["mats"].items():   # (cut: the alpha test of one with holes in it)
         name = tex or "plain:%02x%02x%02x%02x" % (*(max(0, min(255, round(255 * c))) for c in rgb), max(0, min(255, round(255 * alpha))))
-        mats[g.lower()] = (name, bool(blend), 0, False, "")
+        mats[g.lower()] = (name, bool(blend), cut[0] if cut else 0, False, "")
         first = first or name
     mesh = face3d.hair_json(hm, planner.__dict__.get("_turns"), mats, first, reshape=lambda v: moved)
     out = []

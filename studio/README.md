@@ -114,6 +114,11 @@ Create parts) fill the window.
   close up, and goes through the picture-matching model (when it's on the PC; nothing is said otherwise). A small reader on its numbers says if there's an earring, which kind and which metal. The surer
   ear decides. Studs and hoops go on with Glasses and jewellery; hanging ones are offered with a button. A stone's colour is the patch by the lobe that isn't skin and stands by itself (hair runs off the
   cut); a clear one where none is made out. The reader is the research chat's; make a new one if the model or the cuts change.
+- **Necklaces** (P7, 30 Dec 2026, waiting for a release; `tools/make_necklace_table.py`). A fourth menu in `accessories.json`: the eight looks Create-a-Sim lists, by age and sex. They have no mask, so
+  they're drawn as the game made them and move by their own bones (neck and chest). In the game a saved Sim carries no piece of one, only its key at the end of the jewellery's own place and its
+  family in the face material's list (read from EP6's premade V001_User00000, the only one who wears one); `worn.necklaces` writes that and `worn.necklace_worn` allows only a necklace just read
+  from the game, for the Sim's age and sex. `NECKLACE_IN_GAME` is off until a Legacy sitting. The table's materials also have the game's alpha test now (a fifth number): chandelier, fan
+  and shell earrings were drawn as solid plates.
 - **The photo's facial hair** (P2, 30 Dec 2026, waiting for a release; `scene/beard_match.js`, `web/beard_looks.json`, `tools/beard_looks.py`, `server_parts/photo_beard.py`).
   - **Read** at fixed places of the head's own face texture, found on the photo from its face points: seven parts a side, each one's lightness, colour and grain against the bare cheek. Rules set on
     labelled photos say if there's any, then some or full at the moustache, chin and jaw; the sides of the mouth, under the lip and the cheeks follow by colour. The hair's colour is the darker half

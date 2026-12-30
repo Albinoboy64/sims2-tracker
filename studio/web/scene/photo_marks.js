@@ -1071,7 +1071,7 @@
     ph.game = {...(ph.game || {}), hairOf: style};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}${style ? "&style=" + encodeURIComponent(style) + "&sex=" + ph.spec.sex : ""}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairOwn: got.hair_own || null, hairGrey: !!got.hair_grey, madeAcc: !!got.made_acc, fhair: !!got.fhair};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairOwn: got.hair_own || null, hairGrey: !!got.hair_grey, madeAcc: !!got.made_acc, necklace: !!got.necklace, fhair: !!got.fhair};
   }
   // what Save sends
   const photoSent = ph => {
@@ -1094,12 +1094,12 @@
   const madeHair = key => /^1c050000:/i.test(key || "");   // (the group what's made in Studio goes in, and Body Shop's)
   // (1003, 1005) what's to know of a photo Sim's glasses and jewellery before they go in at an age: those not made for it are left off, and
   // jewellery, and the few glasses the game files with it, show with everyday clothes only, and with those chosen for them for another kind of wear (1096: wear, its word)
-  const ACC_WORDS = {glasses: "glasses", earrings: "earrings", nose: "nose piece"};
+  const ACC_WORDS = {glasses: "glasses", earrings: "earrings", nose: "nose piece", necklace: "necklace"}, ACC_ONE = ["nose", "necklace"];
   function accGameSay(sp, age, wear = "") {
     if (!ACC || !sp?.acc) return [];
     const at = `${{Child: 1, Teen: 2, Elder: 4}[age] || 3}${sp.sex}`, look = k => ACC[k]?.[sp.acc[k]], mine = ACC_MENUS.map(([k]) => k).filter(look);
     const no = mine.filter(k => !look(k).at[at]), day = mine.filter(k => look(k).at[at] && (k !== "glasses" || look(k).day?.includes(at)));
-    const words = ks => listOf(ks.map(k => ACC_WORDS[k])), one = ks => ks.length === 1 && ks[0] === "nose";
+    const words = ks => listOf(ks.map(k => ACC_WORDS[k])), one = ks => ks.length === 1 && ACC_ONE.includes(ks[0]);
     return [...(no.length ? [`Their ${words(no)} ${one(no) ? "isn't" : "aren't"} made for ${/^[AE]/.test(age) ? "an" : "a"} ${age.toLowerCase()}, so ${one(no) ? "it's" : "they're"} left off.`] : []),
             ...(day.length ? [`In the game their ${words(day)} ${one(day) ? "shows" : "show"} with everyday clothes${wear ? ` and their ${wear}` : ""} only.`] : [])];
   }
@@ -1115,7 +1115,7 @@
     : wornFor(ph) ? `In the game they wear these as ${wearWord(wornFor(ph))}, and the game's choice every day.${wornFor(ph) === "outerwear" ? " It may give them other hair with a coat." : ""}` : "";
   function accOffSay(off) {   // (1021) into_the_game.py's off: which of them were left off, by name
     const gone = (off || []).filter(k => k.startsWith("acc_")).map(k => ACC_WORDS[k.slice(4)]);
-    return gone.length ? `Their ${listOf(gone)} ${gone.length === 1 && gone[0] === ACC_WORDS.nose ? "was" : "were"} left off.` : "";
+    return gone.length ? `Their ${listOf(gone)} ${gone.length === 1 && ACC_ONE.some(k => gone[0] === ACC_WORDS[k]) ? "was" : "were"} left off.` : "";
   }
   const listOf = xs => xs.length > 1 ? xs.slice(0, -1).join(", ") + " and " + xs.at(-1) : xs[0] || "";
   function photoGameHtml(ph) {
@@ -1148,7 +1148,8 @@
         : "Their new hair colour goes in with them. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
       + (ph.accOn && Object.keys(ph.spec?.macc || {}).length && !g.madeAcc ? `<p class="hint">The new colour of their ${Object.keys(ph.spec.macc).map(k => ACC_WORDS[k]).join(" and ")} hasn't had its test in the game yet, so they go in with the game's own colour.</p>` : "")   // (P3: MADE_ACC_IN_GAME)
       + (ph.spec?.fhair && !g.fhair && ["Adult", "Elder"].includes(age) ? `<p class="hint">Their facial hair in the photo's outline hasn't had its test in the game yet, so they go in with the nearest of the game's: ${esc((BEARDS.find(b => b[0] === ph.spec.beard)?.[1] || "none").toLowerCase())}.</p>` : "")   // (P2: FHAIR_IN_GAME)
-      + (ph.accOn ? accGameSay(ph.spec, age, wornFor(ph) && !keptOff(ph, age) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
+      + (ph.accOn && ph.spec?.acc?.necklace && !g.necklace ? `<p class="hint">Necklaces haven't had their test in the game yet, so theirs is left off.</p>` : "")   // (P7: NECKLACE_IN_GAME)
+      + (ph.accOn ? accGameSay(g.necklace ? ph.spec : {...ph.spec, acc: {...ph.spec?.acc, necklace: ""}}, age, wornFor(ph) && !keptOff(ph, age) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
         + ` To take them out again, use Tracker's changes in the tracker.</p>` : "")

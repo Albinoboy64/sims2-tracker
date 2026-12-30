@@ -2023,6 +2023,7 @@ def _check_saved_sim(raw, world, rep):
     from studio import worn
     # (656) six more records for each piece of glasses or jewellery, checked apart (worn.check); none allowed otherwise
     pieces = (len(entries) - len(SAVED_KINDS)) // len(worn.RECORDS)
+    jewel = pieces + any(x.get("necklace") for x in world.worn)   # (P7: a necklace has no records; worn.necklace_worn checks it)
     if not 0 <= pieces <= worn.MAX_PIECES or sorted(e[0] for e in entries) != sorted(SAVED_KINDS + list(worn.RECORDS) * pieces):
         raise Bad("The package doesn't hold exactly the records a saved Sim has.")
     # (r74, r78) FFFFFFFF as Body Shop's, or the Sim's own records in a group of its own, its description's
@@ -2060,8 +2061,8 @@ def _check_saved_sim(raw, world, rep):
         raise Bad("The Sim's description doesn't say what they wear.")
     both = {str(x | kind << 16): x | 0x10000 for kind in (1, special) if kind for x in (2, worn.K_JEWEL & 0xFFFF)}   # (face and jewellery, everyday and special)
     # (656) one part a place, but the face, which has one more for each piece they wear, and jewellery's own place
-    many = {k: 1 + pieces if both[said.get(f"lk{k}")] == 0x10002 else pieces for k in range(n)
-            if pieces and said.get(f"lk{k}") in both and said.get(f"ls{k}") != "1"}
+    many = {k: 1 + pieces if both[said.get(f"lk{k}")] == 0x10002 else jewel for k in range(n)
+            if jewel and said.get(f"lk{k}") in both and said.get(f"ls{k}") != "1"}
     many = {k: int(said[f"ls{k}"]) if str(said.get(f"ls{k}")) in [str(x) for x in range(2, most + 1)] else 1 for k, most in many.items()}
     listed = {f"{x}{k}" for k in range(n) for x in ("lk", "ls")} | {f"le{k}_{j}" for k in range(n) for j in range(many.get(k, 1))}
     a = _binary_props(aged, "Sim's description", AGED_FIELDS | listed)
@@ -2110,7 +2111,7 @@ def _check_saved_sim(raw, world, rep):
             wear.append(int(lk))
             continue
         if any(type(x) is not int for x in le) or le != list(range(first, first + len(le))) \
-                or int(lk) not in SAVED_PARTS and not (pieces and int(lk) == worn.K_JEWEL) or int(lk) in where_at or ls != str(len(le)):
+                or int(lk) not in SAVED_PARTS and not (jewel and int(lk) == worn.K_JEWEL) or int(lk) in where_at or ls != str(len(le)):
             raise Bad("The Sim's description lists what they wear in a way the game's own don't.")
         where_at[int(lk)] = first
         wear += [int(lk)] * len(le)
@@ -2163,7 +2164,9 @@ def _check_saved_sim(raw, world, rep):
         if not where or where == "game" or os.path.dirname(where.replace("/", "\\")).lower() != MADE_DIR.lower():
             raise Bad("The Sim's glasses or jewellery are in a colour that isn't in a file the tracker made.")
         rep.needs_downloads.append((T["TXMT"], GROUP, key[1], where))
-    if [x["key"] for x in on if x["jewellery"]] != jewels:
+    own_jewels = [x["key"] for x in on if x["jewellery"]]
+    neck = worn.necklace_worn(jewels[len(own_jewels):], a, world)
+    if own_jewels != jewels[:len(own_jewels)]:
         raise Bad("The Sim's description doesn't list the jewellery they wear.")
     # the face meshes, their nodes, the model and the shape
     names = {}
@@ -2205,7 +2208,7 @@ def _check_saved_sim(raw, world, rep):
         layers_n, over_n = int(p.get("numTexturesToComposite", "")), int(p.get("cafNumOverlays", ""))
     except ValueError:
         raise Bad("The saved Sim's face material doesn't say how many layers it has.") from None
-    if not 2 <= layers_n <= 12 or not 1 <= over_n < layers_n + pieces:
+    if not 2 <= layers_n <= 12 or not 1 <= over_n < layers_n + pieces + bool(neck):
         raise Bad("The saved Sim's face material has too many or too few layers.")
     layers = [p.get(f"baseTexture{k}", "") for k in range(layers_n)]
     overlays = [p.get(f"cafOverlay{k}", "") for k in range(over_n)]
@@ -2221,7 +2224,7 @@ def _check_saved_sim(raw, world, rep):
         raise Bad("The saved Sim's face material has a layer the game's own faces don't use.")
     if not all(x.endswith(",") and GUID.fullmatch(x[:-1]) for x in overlays) or overlays != sorted(set(overlays)) or eye + "," not in overlays:
         raise Bad("The saved Sim's face material lists its layers' families in a way the game's own don't.")
-    if any(x["family"] + "," not in overlays for x in on):
+    if any(x["family"] + "," not in overlays for x in on + ([neck] if neck else [])):
         raise Bad("The saved Sim's face material doesn't name the glasses or jewellery they wear.")
     if (p["stdMatBaseTextureName"], p["compositeBaseTextureName"], p["cafSkinTone"], p["cafHairTone"], p["paramAge"], p["paramGender"]) != \
             (layers[0], "_".join(x.replace("-", "_") for x in layers) + "-diffuse", a["skincolor"], a["haircolor"], str(stage), "1" if a["gender"] == 1 else "0") \

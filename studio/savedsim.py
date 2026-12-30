@@ -788,19 +788,21 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
             if got is None:
                 raise Cannot("their skin tone has no %s for this age" % ("face" if pr.get("outfit") == 2 else "bare body"))
             out_wear[n] = (k, (T_GZPS,) + got + (0,))
+    neck, no_neck = worn.necklaces(install, acc[0], stage, s01) if acc else ([], [])   # (P7: no piece of its own, only its key below)
+    faced = [x for x in acc[0] if x[0] != worn.NECKLACE] if acc else []
     try:
-        fitted, unfitted = worn.pieces(planner, install, acc[0], stage, s01, moved[stage | s01 << 8][1], *acc[1:]) if acc and acc[0] else ([], [])
+        fitted, unfitted = worn.pieces(planner, install, faced, stage, s01, moved[stage | s01 << 8][1], *acc[1:]) if faced else ([], [])
     except worn.Cannot as e:
         log.info("Studio: a photo Sim's glasses and jewellery were left off: %s", e)
-        fitted, unfitted = [], [menu for menu, _ in acc[0]]
+        fitted, unfitted = [], [menu for menu, _ in faced]
     listed = [(k, [r]) for k, r in out_wear]
     if fitted:   # (656: their parts beside the face's own, and jewellery once more under its own key, after the clothes)
         at = next(n for n, (k, _) in enumerate(listed) if k == K_FACE)
         listed[at][1].extend((T_GZPS, GROUP, k + 1, 0) for k in range(1, len(fitted) + 1))
-        jewels = [got["key"] for got, _ in fitted if got["jewellery"]]
-        if jewels:
-            at = max(n for n, (k, _) in enumerate(listed) if k in (K_FACE, K_TOP, K_BODY, K_BOTTOM)) + 1
-            listed.insert(at, (worn.K_JEWEL, jewels))
+    jewels = [got["key"] for got, _ in fitted if got["jewellery"]] + [got["key"] for got in neck]
+    if jewels:
+        at = max(n for n, (k, _) in enumerate(listed) if k in (K_FACE, K_TOP, K_BODY, K_BOTTOM)) + 1
+        listed.insert(at, (worn.K_JEWEL, jewels))
     if special:   # (in the keys' order, as the game's are; hair, face and jewellery are the everyday ones, by the same places in the list)
         again = [(k & 0xFFFF | kind << 16, k) for k, _ in listed if k in (K_HAIR, K_FACE, worn.K_JEWEL)] + [(k, [_ref(x)]) for k, x in special]
         listed = sorted(listed + again, key=lambda x: x[0])
@@ -870,7 +872,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
                 raise Cannot("a premade's face record lacks its own age")
             d = move_mesh(d, *moved[key])
         elif t == T_TXMT:
-            d = face_material(d, layers, fams, stage, s01, tone, hair_tone, skin_tone, own_colour, [got["family"] for got, _ in fitted])
+            d = face_material(d, layers, fams, stage, s01, tone, hair_tone, skin_tone, own_colour, [got["family"] for got, _ in fitted] + [got["family"] for got in neck])
         d = d.replace(old_text, b"0xffffffff")   # (names carry the group as text, the same length)
         res.append((t, GROUP, i, i2, d))
     for k, (got, pts) in enumerate(fitted, 1):
@@ -884,5 +886,5 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     return {"raw": raw, "file": file_stem(spec.get("name"), sha), "age": age, "held": held,
             "kept_clothes": bool(clothes is None and not special and spec.get("outfit")) and clothes_kept_off(planner, spec["outfit"], sex, stage, spec.get("bottom")), "bottom": next((x for k, x in clothes or special if k & 0xFFFF == K_BOTTOM & 0xFFFF), None),
             "wear": next((n for n, bit in WEAR_KINDS.items() if bit == kind), ""), "hair": hair, "sha256": sha, "own_hair": bool(own_colour),
-            "worn": [worn.note(got) for got, _ in fitted], "unworn": unfitted,
+            "worn": [worn.note(got) for got, _ in fitted] + [worn.note(got) for got in neck], "unworn": unfitted + no_neck,
             "base": "%08x" % base["group"]}

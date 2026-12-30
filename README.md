@@ -1254,7 +1254,8 @@ those, once your Sim wears some. When a man's photo shows **facial hair**, it's 
 jaw and cheeks each on or off, how thick, and in its colour. Change any of it under Colours, or pick one of the game's own. Ticking **Glasses and jewellery** when the photo shows glasses picks the game's pair nearest theirs (rimless, thick, thin or
 round; sunglasses by their shape), and **Glasses in the photo's colour** makes that pair in the frame's own colour. Earrings seen in the photo
 are picked too: studs and hoops, in gold, silver or the nearest stone. For hanging ones the window offers the game's nearest (there are none for men). They're only
-looked for once Studio has its picture-matching model. Under **Extras**, a mole, freckles, a
+looked for once Studio has its picture-matching model. A **Necklace** menu has the ones Create-a-Sim lists: chains, chokers, beads and pendants. Pick one yourself:
+it isn't read from the photo, and a high collar covers it, as in the game. Under **Extras**, a mole, freckles, a
 scar or a birthmark can be added by choosing it and clicking it in the photo (or with
 **Place on their face**, on the 3D face), **Shadow under the eyes** darkens the skin under each eye, and
 **Age lines** draws the game's own age lines (light, medium or strong) on adults
@@ -1619,7 +1620,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   colours of them you made in Make for the game; others from Downloads aren't yet. A
   photo Sim wears a colour you made in Studio, but goes into the game in the game's own
   colour until that has been tried there (the window says so). The game's thin frames, and
-  its thin rims for men and teens, can't be made in another colour.
+  its thin rims for men and teens, can't be made in another colour. A necklace is left off in the
+  game until it's been tried there.
 
 - **The Live link's folder** (Documents\EA Games\<game>\TS2Tracker) is trusted for
   history: a program that writes made-up lines there could add made-up reloads, Sim

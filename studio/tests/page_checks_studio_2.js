@@ -379,7 +379,8 @@
       eq([kt.wornForSay({...ph, body: {...ph.body, kept_for: "a:2", cats: 7}}, "Teen"), kt.wornForSay({...ph, body: {...ph.body, cats: 7}}, "Adult")], ["", ""], "nothing said of clothes that go in as they are");
       eq([say({glasses: day}, "f", "Adult"), say({glasses: day}, "m", "Adult"), say({}, "f", "Adult")], [["In the game their glasses show with everyday clothes only."], [], []], "the designer sunglasses, a woman's only");
       eq(say({glasses: has("glasses", "3f", "4f") || "gone"}, "f", "Elder").length, has("glasses", "3f", "4f") ? 1 : 0, "glasses not made for an elder");
-      eq([["acc_nose"], ["blush", "acc_glasses", "acc_nose"], ["style"], undefined].map(kt.accOffSay), ["Their nose piece was left off.", "Their glasses and nose piece were left off.", "", ""], "each by its own name afterwards");
+      eq(say({necklace: "necklacechoker_pearl"}, "m", "Adult"), ["Their necklace isn't made for an adult, so it's left off."], "P7: a choker on a man");
+      eq([["acc_nose"], ["blush", "acc_glasses", "acc_nose"], ["acc_necklace"], ["style"], undefined].map(kt.accOffSay), ["Their nose piece was left off.", "Their glasses and nose piece were left off.", "Their necklace was left off.", "", ""], "each by its own name afterwards");
       await closeScene();
     });
 

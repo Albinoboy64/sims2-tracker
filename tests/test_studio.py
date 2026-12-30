@@ -1853,7 +1853,7 @@ class SceneFiles(TempCase):
             with self.assertRaises(studio.Bad, msg=bad):
                 self.sc.save_photo_sim(dict(good, acc=bad))
         t = studio.photo_accessories()
-        self.assertEqual(set(t["looks"]), {"glasses", "earrings", "nose"})
+        self.assertEqual(set(t["looks"]), {"glasses", "earrings", "nose", "necklace"})
         self.assertTrue(all(t["looks"][m] for m in t["looks"]))
         for menu, looks in t["looks"].items():
             for key, look in looks.items():
@@ -1864,7 +1864,7 @@ class SceneFiles(TempCase):
                     for n in names:
                         item = t["items"][n]
                         self.assertTrue(item["mesh"] and item["mats"], n)
-                        self.assertTrue(all(len(m) == 4 and m[1] in (0, 1) and 0 < m[2] <= 1 for m in item["mats"].values()), n)
+                        self.assertTrue(all((len(m) == 4 or m[4:] == [127] and m[0]) and m[1] in (0, 1) and 0 < m[2] <= 1 for m in item["mats"].values()), n)
         self.assertEqual(sorted(t["looks"]["glasses"]["eyeglassesthinrims"]["at"]), ["1f", "1m", "2f", "2m", "3f", "3m", "4f", "4m"])
 
     def test_accessory_binding(self):
@@ -3767,7 +3767,7 @@ class StudioRoutes(TempCase):
                     self.assertEqual(set(body["kinds"]), {"lipstick", "eyeshadow", "eyeliner", "blush"})
                     self.assertIn("seen", body["beards"])
                 elif name == "accessories.json":   # (0.70c: the game's glasses and jewellery)
-                    self.assertEqual(set(body["looks"]), {"glasses", "earrings", "nose"})
+                    self.assertEqual(set(body["looks"]), {"glasses", "earrings", "nose", "necklace"})
                     self.assertTrue(body["items"])
                 elif name == "beard_looks.json":   # (P2: where the face points lie on the head's texture, and the rules)
                     self.assertEqual((set(body["rules"]), 0 < body["least"] < 1), ({"any", "m1", "m2", "h1", "h2", "j1", "j2"}, True))

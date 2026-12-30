@@ -3833,3 +3833,7 @@ eye before any model saw them:
 Stud, drop or hoop right for 71 of the 87, gold, silver or coloured for 50 of the 62 that could be judged. Those portraits are used up as a check. The app's own cuts give the same answers: on 37 of the teaching
 photos the scores differ by 0.5 in the middle and 2.4 at most. The stone's colour was looked at on 17 coloured studs: greens, purple and yellow right, red said once for a dark one, black given a clear stone; none took
 the hair's colour. Tried in the window with a stud and a hanging pair. Not tried: children's photos, the game (these are the game's own earrings, already allowed on photo Sims).
+
+**A necklace on a photo Sim** (P7, 30 Dec 2026). All 28 of the game's items behind the eight looks read and laid out as expected. Looked at in the photo window: a woman in each of the eight, a man, a teen,
+a child and an elder; a high collar hides or cuts them. In Scene a fat woman sitting on the floor keeps hers in place. Saved Sims with one pass the checker at four ages, alone and with
+glasses, earrings and a nose piece. Not tried: the game itself.

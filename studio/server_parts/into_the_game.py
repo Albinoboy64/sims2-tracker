@@ -441,7 +441,7 @@ def photo_sims_in_game(h, sc, hood_key, style="", sex=""):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "fhair": FHAIR_IN_GAME,
+    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "necklace": NECKLACE_IN_GAME, "fhair": FHAIR_IN_GAME,
             **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {}),
                 **({"hair_own": mine} if kind and (mine := _hair_ages(h, made, style, own=True)) else {}),
                 **({"hair_grey": True} if kind and _hair_grey(h, made, style, sex) else {})} if style else {})}
@@ -481,6 +481,7 @@ DOWNLOADS_HAIR_IN_GAME = True   # day: moved in, saved and loaded, and the made 
 # premade Sims' are (studio/worn.py). Seen on the Legacy copy, 25 Dec 2026: the Sim Bin, Create-a-Sim, moved in, saved and
 # opened again, and older; on by the owner's yes. () leaves them all off.
 ACC_IN_GAME = ("glasses", "earrings", "nose")
+NECKLACE_IN_GAME = False   # (P7, 30 Dec 2026: their necklace too. Off till it's seen right on the Legacy copy: till then it's left off, and the page says so)
 MADE_ACC_IN_GAME = False   # (P3, 30 Dec 2026: the same in a colour made in Make for the game. Off till it's seen right on the Legacy copy: till then they go in
 # wearing the game's own colour of them, and the page says so)
 
@@ -801,7 +802,7 @@ def photo_sim_into_game(h, sc, body):
             more = {**({"extra_families": extra} if names is not _photo_names else {}), **({"own_hair": spec["hairg"]} if spec.get("hairg") else {})}
             if part:
                 more["hair_part"] = part
-            wanted, bare = worn.chosen(asked.get("acc"), photo_accessories(), stage, 1 if spec["sex"] == "f" else 0, ACC_IN_GAME)
+            wanted, bare = worn.chosen(asked.get("acc"), photo_accessories(), stage, 1 if spec["sex"] == "f" else 0, ACC_IN_GAME + ((worn.NECKLACE,) if NECKLACE_IN_GAME else ()))
             if wanted:
                 in_own = made_worn(planner, asked, stage) if MADE_ACC_IN_GAME else {}
                 more["acc"] = (wanted, acc_on_face(planner)) + ((in_own,) if in_own else ())
@@ -825,7 +826,8 @@ def photo_sim_into_game(h, sc, body):
         while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
             stem, n = "%s %d" % (got["file"], n), n + 1
         same = None if made_now or body.get("again") else _there_already(made, sid, got["raw"])
-        uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + (("MADE_ACC_IN_GAME",) if any(x.get("made") for x in got.get("worn") or ()) else ()) + ((hair_by,) if part and hair_by != "MADE_HAIR_IN_GAME" else ())
+        uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + (("MADE_ACC_IN_GAME",) if any(x.get("made") for x in got.get("worn") or ()) else ()) \
+            + (("NECKLACE_IN_GAME",) if any(x.get("necklace") for x in got.get("worn") or ()) else ()) + ((hair_by,) if part and hair_by != "MADE_HAIR_IN_GAME" else ())
         try:
             rec = same or made.save(stem, got["raw"], world, "the saved Sim “%s” as %s %s%s" % (spec["name"], "an" if got["age"][0] in "AE" else "a", got["age"].lower(), WEAR_SAID.get(got.get("wear"), "")),
                             place="savedsims", tag=sid, **({"uses": uses} if uses else {}))
@@ -842,7 +844,7 @@ def photo_sim_into_game(h, sc, body):
     off = [k for k, gone in (("made_style" if near else "own_style" if own else "style", lost),
                              ("bottom", asked.get("bottom") and got.get("bottom") and got["bottom"].lower() != asked["bottom"].lower()),   # (943)
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
-                             *(("acc_" + menu, menu in bare) for menu in ("glasses", "earrings", "nose")),   # (914, 1021: each by name)
+                             *(("acc_" + menu, menu in bare) for menu in ACC_MENUS),   # (914, 1021: each by name)
                              ("body", whole.get("body"))) if gone]
     # (details: the files of their face details and facial hair, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": "off" if worn_for else got["kept_clothes"],

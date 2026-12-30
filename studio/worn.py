@@ -17,6 +17,9 @@ listed under a key of its own too (K_JEWEL), as on the game's Sims who were give
 The points: photo_likeness.acc_bind, the game's rule. Against 14 Sims fitted by the current game it is exact (median
 0.000 mm, each of glasses, earrings and nose pieces); the premades above were fitted by an older one, about 2 mm off it.
 
+A necklace (P7, 30 Dec 2026) hangs from the neck and chest, not the face, so the Sim's file holds no piece of it: only its key, last in the
+jewellery's own place, and its family in the face material's list, as the one premade Sim who wears one has it (EP6's V001_User00000).
+
 Nothing here writes a file. check() is the strict half, for cc_check's saved Sims: every piece must be one of the
 game's own items, as add_worn noted them from the game's files, with nothing changed but the above."""
 import hashlib
@@ -36,6 +39,7 @@ K_JEWEL = 0x10020
 JEWELLERY = 32                     # a jewellery record's outfit (glasses have none, 0, or this with subtype 5)
 MAX_PIECES = 4                     # glasses, a pair of earrings and a nose piece
 RECORDS = (T_CRES, T_SHPE, T_GMND, T_GMDC, T_GZPS, T_IDR)   # of one piece
+NECKLACE = "necklace"              # the menu of the one kind with no piece of its own
 MAX_MOVE = 0.1                     # metres a point may be from where the game's own mesh has it (cc_check.MAX_FACE_OFFSET)
 E_POS = face3d.E_POS
 STAGE_AGES = {1: 2, 2: 4, 3: 8, 4: 16}
@@ -278,13 +282,33 @@ def chosen(acc, table, stage, s01, menus):
     """[(menu, [item names])] of a photo Sim's glasses and jewellery for a life stage, and the menus left out: not in
     `menus` (those let into the game), or a look the game hasn't got at that age."""
     at, out, left = "%d%s" % (stage, "f" if s01 else "m"), [], []
-    for menu, look in sorted((acc or {}).items(), key=lambda kv: ("glasses", "earrings", "nose").index(kv[0])):
+    for menu, look in sorted((acc or {}).items(), key=lambda kv: ("glasses", "earrings", "nose", NECKLACE).index(kv[0])):
         names = (table["looks"][menu].get(look) or {}).get("at", {}).get(at)
         if menu in menus and names:
             out.append((menu, names))
         else:
             left.append(menu)
     return out, left
+
+
+def necklaces(install, wanted, stage, s01):
+    """([item()] of the necklaces in chosen()'s list, at most one, [the menu if the game's own can't be read])."""
+    out = []
+    for name in [n for menu, names in wanted if menu == NECKLACE for n in names][:1]:
+        try:
+            out.append(necklace(install, name, stage, s01))
+        except Cannot as e:
+            log.info("Studio: a photo Sim's necklace left off: %s", e)
+            return [], [NECKLACE]
+    return out, []
+
+
+def necklace(install, name, stage, s01, found=None):
+    """item() for a necklace. Cannot for anything that isn't jewellery every body bone may move."""
+    got = item(install, name, stage, s01, found)
+    if not got["jewellery"]:
+        raise Cannot("it isn't jewellery")
+    return {**got, "necklace": True, "fits": (STAGE_AGES[stage], 1 if s01 else 2)}
 
 
 def pieces(planner, install, wanted, stage, s01, offsets, fit, made=None):
@@ -337,7 +361,7 @@ def bare_model(d):
 def note(got):
     """What check() needs of one of the game's items (item()'s answer, read from the game's files)."""
     return {"key": tuple(got["key"]), "family": got["family"], "category": got["category"], "jewellery": bool(got["jewellery"]),
-            "made": [m.lower() for m in got.get("made") or ()], "node": bare_model(got["node"]), "mesh": _bare_mesh(got["mesh"]), "points": points(got["mesh"]),
+            "made": [m.lower() for m in got.get("made") or ()], "node": bare_model(got["node"]), "mesh": _bare_mesh(got["mesh"]), "points": points(got["mesh"]), **({"necklace": True, "fits": got["fits"]} if got.get("necklace") else {}),
             "parts": [(g, m.lower()) for g, m in got["parts"]]}
 
 
@@ -346,13 +370,15 @@ def notes_for(install, table, raw, made=()):
     photo window's table at the life stages the file has pieces for. [] for a Sim who wears none. What the Sim's own list of parts names
     comes first: a girl's earrings are a boy's too, point for point, and check() takes the first that's the same. made: the made ones they may be in."""
     from studio import savedsim
-    has, out, seen, found = {(e[0], e[2], e[3]) for e in dbpf.Package("saved Sim", raw).entries}, [], set(), None
+    pkg = dbpf.Package("saved Sim", raw)
+    has, out, seen, found = {(e[0], e[2], e[3]) for e in pkg.entries}, [], set(), None
+    named = [tuple(r) for e in pkg.entries if e[0] == T_IDR for r in savedsim.read_parts(pkg.data(e))[1]]
     for stage in STAGE_AGES:
         if (T_CRES,) + tuple(_key(piece_names(stage, 1)[T_CRES], T_CRES)) not in has:
             continue
         found = found or _game(install)
         for at in ("%dm" % stage, "%df" % stage):
-            for name in [n for menu in table["looks"].values() for look in menu.values() for n in look["at"].get(at, ())]:
+            for name in [n for kind, menu in table["looks"].items() if kind != NECKLACE for look in menu.values() for n in look["at"].get(at, ())]:
                 if (name, at) in seen:
                     continue
                 seen.add((name, at))
@@ -361,8 +387,14 @@ def notes_for(install, table, raw, made=()):
                         out.append(note(item(install, name, stage, 1 if at[1] == "f" else 0, found, own)))
                 except Cannot:
                     continue   # (gone from the game: a Sim wearing it is refused, as they should be)
-    pkg = dbpf.Package("saved Sim", raw)
-    named = [tuple(r) for e in pkg.entries if e[0] == T_IDR for r in savedsim.read_parts(pkg.data(e))[1]] if out else []
+    if any(r[0] == T_XMOL for r in named):   # (P7: a necklace's key is all there is of it; earrings name theirs too)
+        found = found or _game(install)
+        for at, name in dict.fromkeys((at, n) for look in table["looks"].get(NECKLACE, {}).values() for at, names in look["at"].items() for n in names):
+            if any(x[0] in named for x in found["items"].get(name.lower(), [])):
+                try:
+                    out.append(note(necklace(install, name, int(at[0]), 1 if at[1] == "f" else 0, found)))
+                except Cannot:
+                    continue
     return sorted(out, key=lambda n: named.index(n["key"]) if n["key"] in named else len(named))
 
 
@@ -399,9 +431,22 @@ def check(data, k, stage, world, skin):
     if not all(math.isfinite(x) for p in pts for x in p):
         raise cc_check.Bad("The Sim's glasses or jewellery have a point that isn't a number.")
     for it in world.worn:
-        if (it["node"], it["mesh"], it["category"], len(it["points"])) == (bn, bm, q["category"], len(pts)) \
+        if not it.get("necklace") and (it["node"], it["mesh"], it["category"], len(it["points"])) == (bn, bm, q["category"], len(pts)) \
                 and got[T_SHPE].lower() == shape_bytes(full[T_SHPE], full[T_GMND], it["parts"]).lower() and world.has(*it["key"]) == "game":
             if any(math.dist(a, b) > MAX_MOVE for a, b in zip(pts, it["points"])):
                 raise cc_check.Bad("The Sim's glasses or jewellery have a point far from where the game's own is.")
             return it
     raise cc_check.Bad("The Sim's glasses or jewellery aren't one of the game's own, unchanged.")
+
+
+def necklace_worn(rest, aged, world):
+    """The necklace a saved Sim's list of parts names (rest: what's left of the jewellery's own place once the pieces' own are taken off), or
+    None. aged: the props of the Sim's description. Raises cc_check.Bad for anything but one of the game's, as noted, for their age and sex."""
+    from studio import cc_check
+    if not rest:
+        return None
+    for it in world.worn:
+        if len(rest) == 1 and it.get("necklace") and it["key"] == tuple(rest[0]) and it["fits"] == (aged["age"], aged["gender"]) and it["jewellery"] \
+                and world.has(*it["key"]) == "game":
+            return it
+    raise cc_check.Bad("The Sim's description doesn't list the jewellery they wear.")

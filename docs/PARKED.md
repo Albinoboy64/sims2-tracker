@@ -16,6 +16,8 @@ Everything up to 9.07 (30 Dec 2026) went out with it.
 - Photo Sims: "Glasses in the photo's colour…" makes their pair in the frame's own colour, which they then wear in Studio. New colours of glasses and jewellery you've made are in the menus too.
 - New photo Sim: a man's facial hair is painted on your Sim as in the photo, in its own shape, thickness and colour, and can be changed under Colours. Fewer clean-shaven men are given stubble they don't have.
 - New photo Sim: earrings in the photo are picked with Glasses and jewellery: studs and hoops, in gold, silver or the nearest stone. Hanging ones are offered, not put on.
+- Photo Sims have a Necklace menu: the game's own chains, chokers, beads and pendants.
+- Studio draws chandelier, fan and shell earrings with their holes, not as solid plates.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
@@ -970,6 +972,10 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
 - **Made glasses and jewellery on a photo Sim in the game** (P3, 30 Dec 2026, `MADE_ACC_IN_GAME`, off): written and checked, with tests, and waiting for a
   Legacy sitting. To look at: a woman in made thin rims and one in made sunglasses, in the Sim Bin, Create-a-Sim and play, saved and loaded, and older; then
   the made file taken out of Downloads, to see what the game shows. Until then they go in with the game's own colour.
+- **A necklace on a photo Sim in the game** (P7, 30 Dec 2026, `NECKLACE_IN_GAME`, off): written as the game's one premade Sim with a necklace has it, checked, with
+  tests, and waiting for a Legacy sitting. To look at: a woman and a girl in chains and a man in a pendant, in the Sim Bin, Create-a-Sim and play, saved and loaded, after a
+  birthday, in a high collar and in clothes for something else. Until then it's left off, and the window says so. Only those Create-a-Sim lists are offered: the rest are sold
+  in the holiday shops or found.
 - **Frames that can't be made in the photo's colour** (P3): the game's thin frames have no catalogue entry of their own, and its thin rims for men and teens
   are a plain colour with no picture. Both would need new rules in the checker. Aviators are never suggested: too few openly licensed photos to set a rule by.
 - **A better hairstyle pick (phase 2, 2.4):** tried and not adopted. Weighting the fringe, the sides or the crown,
