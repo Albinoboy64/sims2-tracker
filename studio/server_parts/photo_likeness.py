@@ -53,7 +53,7 @@ def photo_accessories():
         try:
             with open(os.path.join(WEB, "accessories.json"), encoding="utf-8") as f:
                 d = json.load(f)
-            _ACC["d"] = {"looks": {m: d["looks"].get(m, {}) for m in ACC_MENUS}, "items": d["items"]}
+            _ACC["d"] = {"looks": {**{m: d["looks"].get(m, {}) for m in ACC_MENUS}, SOLID_MENU: solid_looks()}, "items": {**d["items"], **solid_items()}}
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             _ACC["d"] = {"looks": {m: {} for m in ACC_MENUS}, "items": {}}
     return _ACC["d"]
@@ -64,7 +64,7 @@ def _photo_acc(v):
     if v in (None, {}):
         return {}
     looks = photo_accessories()["looks"]
-    if not isinstance(v, dict) or any(k not in looks or not isinstance(x, str) or x not in looks[k] for k, x in v.items()):
+    if not isinstance(v, dict) or any(k not in ACC_MENUS or not isinstance(x, str) or x not in looks[k] for k, x in v.items()):
         raise Bad("that photo Sim is damaged")
     return dict(v)
 
@@ -169,16 +169,30 @@ def acc_bind(points, anchors, rest, now):
     return out
 
 
-def acc_on_face(planner, lens=None, head=None):
+def acc_on_face(planner, lens=None, head=None, solid=None):
     """(656) worn.pieces' fit: an item's points moved onto a Sim's face, as acc_extras draws it. lens (P8): its lenses' shape (studio/lensshape.py);
-    head: the plain head's mesh."""
+    solid (P9): their solid beard's outline (studio/beardshape.py); head: the plain head's mesh."""
     items = photo_accessories()["items"]
 
     def fit(name, points, rest, now):
-        mask = (items.get(name) or {}).get("mask")
-        out = acc_bind(points, _acc_anchors(_acc_mesh(planner, mask)) if mask else None, rest, now)
+        it = items.get(name) or {}
+        out = acc_bind(points, _acc_held(planner, it), rest, now)
+        if solid and it.get("solid"):
+            return _in_beard_shape(points, out, now, head, solid)
         return _in_lens_shape(planner, items.get(name), out, now, head, lens) if lens else out
     return fit
+
+
+def _acc_held(planner, item):
+    """acc_bind's anchors for an item: none of its own but held at every point (a beard, "solid"), its mask's, or None."""
+    return [] if item.get("solid") else _acc_anchors(_acc_mesh(planner, item["mask"])) if item.get("mask") else None
+
+
+def _in_beard_shape(was, points, face, head, solid):
+    """(P9) a solid beard's points in the photo's outline, or as they are when the eyes can't be found."""
+    from studio import beardshape, lensshape
+    eyes = lensshape.eyes_of(face, head.uv) if head and len(head.uv) == len(face) else None
+    return beardshape.reshaped(points, was, solid, eyes) if eyes else points
 
 
 def _in_lens_shape(planner, item, points, face, head, lens):
@@ -196,54 +210,59 @@ def _in_lens_shape(planner, item, points, face, head, lens):
     return lensshape.reshaped(points, glass, lens, eyes, face, head.t) if glass and eyes else points
 
 
-def acc_extras(planner, acc, sex, stage, made=None, lens=None):
+def acc_extras(planner, acc, sex, stage, made=None, lens=None, solid=None):
     """face3d's P["extras"] for a photo Sim's glasses and jewellery ({menu: look}): a function (href, V, age) giving
     each item as a hair piece, fitted to the face V (the plain head href's corners moved), drawn with its own
     textures, or a plain colour where the game's material has none (lenses and most jewellery, see-through where
     it is). Items the game hasn't got for that life stage are left out. made: made_worn's, whose frames are drawn in their own colour (P3).
-    lens: the shape of their glasses' lenses, from the photo (P8)."""
+    lens: the shape of their glasses' lenses, from the photo (P8); solid: their solid beard's outline (P9), worn as a menu of its own."""
     import face3d
     table = photo_accessories()
 
     def extras(href, V, age):
         at = "%d%s" % (age if age in (1, 2, 3, 4) else stage, sex)
         out = []
-        for menu in ACC_MENUS:
-            look = table["looks"][menu].get(acc.get(menu) or "")
+        for menu in ACC_MENUS + (SOLID_MENU,):
+            look = table["looks"].get(menu, {}).get(acc.get(menu) or "")
             for name in (look or {}).get("at", {}).get(at, []):
                 item = table["items"].get(name)
                 if item and name in (made or {}).get(menu, {}).get("items", ()):
                     item = {**item, "mats": {g: [made[menu]["tex"].get(g.lower(), m[0])] + list(m[1:]) for g, m in item["mats"].items()}}
                 try:
-                    out += _acc_pieces(planner, item, href, V, lens if menu == "glasses" else None)
+                    out += _acc_pieces(planner, item, href, V, lens if menu == "glasses" else None, solid)
                 except Exception as e:  # noqa: BLE001 - one odd item is left out, the face still shows
                     log.info("Studio: %s isn't drawn: %s", name, e)
         return out
     return extras
 
 
-def _acc_pieces(planner, item, href, V, lens=None):
+def _acc_pieces(planner, item, href, V, lens=None, solid=None):
     import face3d
     hm = _acc_mesh(planner, item["mesh"]) if item else None
     if not (hm and hm.v and hm.uv):
         raise ValueError("its mesh isn't in the game")
-    anchors = _acc_anchors(_acc_mesh(planner, item["mask"])) if item.get("mask") else None
-    moved = acc_bind(hm.v, anchors, href.v, V) if len(V) == len(href.v) else [list(p) for p in hm.v]
+    moved = acc_bind(hm.v, _acc_held(planner, item), href.v, V) if len(V) == len(href.v) else [list(p) for p in hm.v]
     if lens and len(V) == len(href.v):
         moved = _in_lens_shape(planner, item, moved, V, href, lens)
+    if solid and item.get("solid") and len(V) == len(href.v):
+        moved = _in_beard_shape(hm.v, moved, V, href, solid)
     mats, first = {}, None
     for g, (tex, blend, alpha, rgb, *cut) in item["mats"].items():   # (cut: the alpha test of one with holes in it)
         name = tex or "plain:%02x%02x%02x%02x" % (*(max(0, min(255, round(255 * c))) for c in rgb), max(0, min(255, round(255 * alpha))))
         mats[g.lower()] = (name, bool(blend), cut[0] if cut else 0, False, "")
         first = first or name
-    mesh = face3d.hair_json(hm, planner.__dict__.get("_turns"), mats, first, reshape=lambda v: moved)
+    turns = planner.__dict__.get("_turns")
+    mesh = face3d.hair_json(hm, turns, mats, first, reshape=lambda v: moved)
+    morph = face3d.face_morphs(hm, moved, turns) if item.get("solid") else None   # (a beard goes with the mouth, as the game's own do)
     out = []
     for t, piece in [(first, mesh)] + mesh.pop("more", []):
         if not piece.get("tri"):
             continue
         tid = _acc_tex(planner, t)
         if tid:
-            out.append({"mesh": piece, "tex": tid, "acc": True})
+            if morph:
+                piece["morph"] = morph
+            out.append({"mesh": piece, "tex": tid, "beard" if item.get("solid") else "acc": True})
     return out
 
 
@@ -304,12 +323,12 @@ def _face_prior():
 
 PHOTO_KEYS = ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo",
               "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "macc", "sims", "body",
-              "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "fhair", "lens", "xs", "bottom", "bname")   # (hshape and xs: from measuring before 8.89, passed over)
+              "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "fhair", "lens", "solid", "xs", "bottom", "bname")   # (hshape and xs: from measuring before 8.89, passed over)
 
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    from studio import lensshape
+    from studio import beardshape, lensshape
     v = _dict(v, PHOTO_KEYS, "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
@@ -333,6 +352,7 @@ def _photo_spec(v):
             **({"body": v["body"]} if v.get("body") in PHOTO_BODIES else {}),   # (0.72, B6: fit or fat, as the game's Body Flags)
             **({"agel": v["agel"]} if v.get("agel") in PHOTO_AGE_LINES else {}),   # (Phase 4b, item 12: the game's age lines, light to strong)
             **({"fhair": f} if v.get("fhair") and v["sex"] == "m" and (f := _photo_fhair(v["fhair"])) else {}),   # (P2: facial hair in the photo's own outline)
+            **({"solid": x} if v.get("solid") and v["sex"] == "m" and (x := beardshape.checked(v["solid"])) else {}),   # (P9: a solid beard in the photo's outline)
             **({"lens": x} if v.get("lens") and (v.get("acc") or {}).get("glasses") and (x := lensshape.checked(v["lens"])) else {}),   # (P8: their glasses in the shape of the photo's)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {}),   # (0.64: couldn't be moved; not tried again)
@@ -593,6 +613,8 @@ def _photo_names(spec, age, planner=None, worn=None):
         mk.sort(key=lambda x: x[0])
     if planner is not None and (own := fhair_name(planner, spec, age)):   # (P2: in the photo's own outline)
         beard = [own]
+    if solid_worn(spec, age):   # (P9: nothing painted under a solid one)
+        beard = []
     if spec.get("agel") in PHOTO_AGE_LINES and age in (3, 4):   # (Phase 4b, item 12; held lighter, as they go in the game)
         mk = sorted(mk + [(60, age_lines_name(planner, spec["agel"]))], key=lambda x: x[0])
     under, over = [t for l, t in mk if l < 60], [t for l, t in mk if l >= 60]
@@ -814,9 +836,10 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
                 raise ValueError(why)
             planner.job = {"pct": 60, "text": "Making the face"}
             P = photo_parent(spec, age, planner)   # (0.64: drawn by the game's own formula, GameFaces, at every age)
-            if spec.get("acc"):   # (0.70c: their glasses and jewellery, only here: Faces and Babies show them without)
+            solid = solid_worn(spec, age if age in (1, 2, 3, 4) else 3)   # (P9)
+            if spec.get("acc") or solid:   # (0.70c: their glasses and jewellery, only here: Faces and Babies show them without)
                 at = age if age in (1, 2, 3, 4) else 3
-                P["extras"] = acc_extras(planner, spec["acc"], spec["sex"], at, made_worn(planner, spec, at), spec.get("lens"))
+                P["extras"] = acc_extras(planner, {**(spec.get("acc") or {}), **solid}, spec["sex"], at, made_worn(planner, spec, at), spec.get("lens"), spec.get("solid"))
             genes = {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]],
                      "body": PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0}   # (0.72, B6: fit or fat skin and shape, teens to elders)
             face = planner._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig,

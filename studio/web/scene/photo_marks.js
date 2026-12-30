@@ -210,7 +210,7 @@
     }
     if (ph.L && ph.src) {
       const m = makeupColours(ph.src, ph.L), lip = suggestLipstick(m, sp.sex, age, cu), rd = beardAges(ph) ? await beardOf(ph) : null;
-      const own = rd && Object.keys(rd.parts).length && !sp.fhair ? suggestBeard(m, sp.sex, age, cu) : null, beard = own === null ? "" : own?.cmk ? own : "photo";   // (P2: only where the photo clearly shows some: a custom one that's near, else painted from the photo)
+      const own = rd && Object.keys(rd.parts).length && !sp.fhair && !sp.solid ? suggestBeard(m, sp.sex, age, cu) : null, beard = own === null ? "" : own?.cmk ? own : "photo";   // (P2: only where the photo clearly shows some: a custom one that's near, else painted from the photo)
       const lipName = t => MAKEUP?.lipstick?.items?.find(i => i.tex === t)?.name || "None";
       const cuName = (kind, id) => cu?.makeup?.[kind]?.find(x => x.id === id)?.name || "Custom";
       const lipNow = sp.cmk?.lipstick ? cuName("lipstick", sp.cmk.lipstick) : lipName(sp.makeup?.lipstick);
@@ -1071,7 +1071,7 @@
     ph.game = {...(ph.game || {}), hairOf: style};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}${style ? "&style=" + encodeURIComponent(style) + "&sex=" + ph.spec.sex : ""}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairOwn: got.hair_own || null, hairGrey: !!got.hair_grey, madeAcc: !!got.made_acc, necklace: !!got.necklace, fhair: !!got.fhair, lens: !!got.lens};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairOwn: got.hair_own || null, hairGrey: !!got.hair_grey, madeAcc: !!got.made_acc, necklace: !!got.necklace, fhair: !!got.fhair, lens: !!got.lens, solid: !!got.solid};
   }
   // what Save sends
   const photoSent = ph => {
@@ -1079,12 +1079,12 @@
     return {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", ...(sp.outfit && sp.bottom ? {bottom: sp.bottom, bname: sp.bname || ""} : {}), photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
             ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
             ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}), ...(sp.agel ? {agel: sp.agel} : {}),
-            ...photoCustomOf(sp), ...photoCodesOf(ph, sp), ...photoLookOf(ph, sp), ...(sp.marks?.length ? {marks: sp.marks} : {}), ...(sp.fhair ? {fhair: sp.fhair} : {}), ...(ph.accOn && sp.acc?.glasses && sp.lens ? {lens: sp.lens} : {}), ...(sp.photos?.length ? {photos: sp.photos} : {})};
+            ...photoCustomOf(sp), ...photoCodesOf(ph, sp), ...photoLookOf(ph, sp), ...(sp.marks?.length ? {marks: sp.marks} : {}), ...(sp.fhair ? {fhair: sp.fhair} : {}), ...(sp.solid ? {solid: sp.solid} : {}), ...(ph.accOn && sp.acc?.glasses && sp.lens ? {lens: sp.lens} : {}), ...(sp.photos?.length ? {photos: sp.photos} : {})};
   };
   // (8.38) unsaved: what Save would send isn't what was last saved (or opened). It used to be compared with the tracker's
   // own copy, which is tidied as it's saved, so a Sim just saved could still count as changed; and a change of body, skin
   // or marks didn't count at all. Not the photos and what was read from them: those change by themselves.
-  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "bottom", "body", "agel", "makeup", "acc", "macc", "skin", "eyeg", "hairg", "cmk", "marks", "fhair", "lens"];
+  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "bottom", "body", "agel", "makeup", "acc", "macc", "skin", "eyeg", "hairg", "cmk", "marks", "fhair", "lens", "solid"];
   const photoKey = ph => {
     const tidy = v => Array.isArray(v) ? v.map(tidy) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, tidy(v[k])]).filter(([, x]) => x != null && x !== "" && x !== 0)) : v;
     const sent = photoSent(ph);
@@ -1094,7 +1094,7 @@
   const madeHair = key => /^1c050000:/i.test(key || "");   // (the group what's made in Studio goes in, and Body Shop's)
   // (1003, 1005) what's to know of a photo Sim's glasses and jewellery before they go in at an age: those not made for it are left off, and
   // jewellery, and the few glasses the game files with it, show with everyday clothes only, and with those chosen for them for another kind of wear (1096: wear, its word)
-  const ACC_WORDS = {glasses: "glasses", earrings: "earrings", nose: "nose piece", necklace: "necklace"}, ACC_ONE = ["nose", "necklace"];
+  const ACC_WORDS = {glasses: "glasses", earrings: "earrings", nose: "nose piece", necklace: "necklace", beard: "beard"}, ACC_ONE = ["nose", "necklace", "beard"];
   function accGameSay(sp, age, wear = "") {
     if (!ACC || !sp?.acc) return [];
     const at = `${{Child: 1, Teen: 2, Elder: 4}[age] || 3}${sp.sex}`, look = k => ACC[k]?.[sp.acc[k]], mine = ACC_MENUS.map(([k]) => k).filter(look);
@@ -1147,7 +1147,8 @@
         : g.hair === "shape" ? "Their new shape of hair goes in with them."   // (28 Dec 2026: MADE_SHAPES_IN_GAME)
         : "Their new hair colour goes in with them. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
       + (ph.accOn && Object.keys(ph.spec?.macc || {}).length && !g.madeAcc ? `<p class="hint">The new colour of their ${Object.keys(ph.spec.macc).map(k => ACC_WORDS[k]).join(" and ")} hasn't had its test in the game yet, so they go in with the game's own colour.</p>` : "")   // (P3: MADE_ACC_IN_GAME)
-      + (ph.spec?.fhair && !g.fhair && ["Adult", "Elder"].includes(age) ? `<p class="hint">Their facial hair in the photo's outline hasn't had its test in the game yet, so they go in with the nearest of the game's: ${esc((BEARDS.find(b => b[0] === ph.spec.beard)?.[1] || "none").toLowerCase())}.</p>` : "")   // (P2: FHAIR_IN_GAME)
+      + (ph.spec?.fhair && !g.fhair && !ph.spec.solid && ["Adult", "Elder"].includes(age) ? `<p class="hint">Their facial hair in the photo's outline hasn't had its test in the game yet, so they go in with the nearest of the game's: ${esc((BEARDS.find(b => b[0] === ph.spec.beard)?.[1] || "none").toLowerCase())}.</p>` : "")   // (P2: FHAIR_IN_GAME)
+      + (ph.spec?.solid && !g.solid && ["Adult", "Elder"].includes(age) ? `<p class="hint">Solid beards haven't had their test in the game yet, so theirs goes in painted on the face.</p>` : "")   // (P9: SOLID_IN_GAME)
       + (ph.accOn && ph.spec?.acc?.glasses && ph.spec.lens && !g.lens ? `<p class="hint">Glasses shaped to a photo haven't had their test in the game yet, so theirs go in with the game's own shape.</p>` : "")   // (P8: LENS_IN_GAME)
       + (ph.accOn && ph.spec?.acc?.necklace && !g.necklace ? `<p class="hint">Necklaces haven't had their test in the game yet, so theirs is left off.</p>` : "")   // (P7: NECKLACE_IN_GAME)
       + (ph.accOn ? accGameSay(g.necklace ? ph.spec : {...ph.spec, acc: {...ph.spec?.acc, necklace: ""}}, age, wornFor(ph) && !keptOff(ph, age) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
@@ -1179,8 +1180,8 @@
   // kept as dark brown when the iris is too dark to tell (lightness under 12), and that is no colour to copy
   const photoEyeSeen = ph => !!(ph.spec && /^#[0-9a-f]{6}$/i.test(ph.codes?.eye || "") && toLab(ph.codes.eye.slice(1).match(/../g).map(h => parseInt(h, 16) / 255))[0] >= 12);
   const photoLipOn = ph => !!(ph.src && ph.L && (ph.spec?.makeup?.lipstick || ph.spec?.cmk?.lipstick));   // (664)
-  const photoBeardOn = ph => !!(ph.src && ph.L && ph.spec?.sex === "m" && ["Adult", "Elder"].includes(photoFitAge(ph)) && !ph.spec.fhair && BEARD_MADE.test(ph.spec.beard || ""));
-  const beardPlain = ph => !!(ph.src && ph.L && ph.spec?.sex === "m" && ph.spec.beard && !ph.spec.fhair && !BEARD_MADE.test(ph.spec.beard));
+  const photoBeardOn = ph => !!(ph.src && ph.L && ph.spec?.sex === "m" && ["Adult", "Elder"].includes(photoFitAge(ph)) && !ph.spec.fhair && !ph.spec.solid && BEARD_MADE.test(ph.spec.beard || ""));
+  const beardPlain = ph => !!(ph.src && ph.L && ph.spec?.sex === "m" && ph.spec.beard && !ph.spec.fhair && !ph.spec.solid && !BEARD_MADE.test(ph.spec.beard));
   async function photoGameClick(ph, e, redraw) {
     const g = ph.game;
     if (!g || g.busy) return false;

@@ -452,7 +452,7 @@
           + `${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eyeg ? "" : sp.eye)}${copt(cu?.eye, sp.eyeg)}${sp.eyeg && !cu?.eye?.some(x => x.id === sp.eyeg) ? `<option value="c:${sp.eyeg}" selected>Custom eyes</option>` : ""}</select>`)}`
           + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hairg ? "" : sp.hair)}${copt(cu?.hair, sp.hairg)}${sp.hairg && !cu?.hair?.some(x => x.id === sp.hairg) ? `<option value="c:${sp.hairg}" selected>Custom colour</option>` : ""}</select>`)}`
           + `${field("Brows", `<select id="scPhBrow">${opt(BROWS, cmk.brows ? "" : sp.brow)}${copt(cu?.makeup?.brows, cmk.brows)}</select>`)}`
-          + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${beardOpt(ph, sp)}${opt(BEARDS, beardC || sp.fhair ? null : sp.beard || "")}${copt([...(cu?.makeup?.beard || []), ...(cu?.makeup?.stubble || [])], beardC)}</select>`) : "") + `</div>`
+          + (sp.sex === "m" ? field("Facial hair", `<select id="scPhBeard">${beardOpt(ph, sp)}${solidOpt(ph, sp)}${opt(BEARDS, beardC || sp.fhair || sp.solid ? null : sp.beard || "")}${copt([...(cu?.makeup?.beard || []), ...(cu?.makeup?.stubble || [])], beardC)}</select>`) : "") + `</div>`
           + beardHtml(ph, sp)
           + (ph.codes && ph.L ? `<p class="hint" title="Colours read from the photo, before the game's nearest were picked">From the photo: `
              + [["skin", "Skin"], ["eye", "eyes"], ["hair", "hair"]].filter(([k]) => ph.codes[k]).map(([k, t]) => `${t} <span style="display:inline-block;width:0.9em;height:0.9em;border-radius:2px;border:1px solid rgba(0,0,0,0.25);vertical-align:-0.1em;background:${ph.codes[k]}"></span>`).join(", ")
@@ -480,6 +480,7 @@
           + P.end;
         drawColourCrops(set, ph);   // (Phase 4b: the photo's cheek, hair and eye beside the chosen colours)
         paintLens(set, ph);   // (P8)
+        paintSolid(set, ph);   // (P9)
         paintHand(set, ph);   // (16 Dec 2026: their face, for placing marks by hand)
         set.querySelector("#scPhFace")?.addEventListener("change", e => { const k = +e.target.value; if (k === ph.pick || !ph.faces?.[k]) return; ph.pick = k; ph.spec = ph.spec ? {...ph.spec, name: ph.spec.name} : null; run(); });
         if (keep && !set.contains(document.activeElement)) set.querySelector(keep)?.focus({preventScroll: true});
@@ -1283,12 +1284,12 @@
       // (8.37, item 24) the player's own choices in the window, by the setting they changed, kept when the face is made
       // again (a side photo added, Age or Sex changed). Colours are kept always; a hairstyle, clothes, brows, make-up and
       // moved sliders only for the same age and sex, as the game has them per age and sex. True when some were let go.
-      const CHOICE = [[/^scPhTone$/, "tone"], [/^scPhEye$/, "eye"], [/^scPhHair$/, "hair"], [/^scPhBrow$/, "brow"], [/^scPh(Beard$|Fh)/, "beard"],
+      const CHOICE = [[/^scPhTone$/, "tone"], [/^scPhEye$/, "eye"], [/^scPhHair$/, "hair"], [/^scPhBrow$/, "brow"], [/^scPh(Beard$|Fh|Solid)/, "beard"],
         [/^scPhAcc|^scPhLens$/, "acc"], [/^scPhMk-/, "makeup"], [/^scPhMark-/, "marks"], [/^scPhAge(On|L)$/, "agel"], [/^scPhBody$/, "body"],
         [/^scPhOutfit$/, "outfit"], [/^scPhStyle$/, "style"]];
       const choiceOf = id => CHOICE.find(([re]) => re.test(id))?.[1] || "";
       const SAME_LOOK = new Set(["brow", "beard", "makeup", "outfit", "style"]);
-      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard", "fhair"], acc: ["acc", "macc", "lens"],
+      const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard", "fhair", "solid"], acc: ["acc", "macc", "lens"],
                     makeup: ["makeup"], marks: ["marks"], agel: ["agel"], body: ["body"], outfit: ["outfit", "oname", "bottom", "bname"], style: ["style", "sname"]};
       const CMK = {brow: ["brows"], beard: ["beard", "stubble"]};
       function keepLook(g, prev, sp) {
@@ -1481,6 +1482,7 @@
         return all.reduce((b, m) => leadScore(m.q) > leadScore(b.q) + LEAD_MARGIN ? m : b);
       };
       lensDrag(set, ph, () => show());   // (P8: the shape of their glasses)
+      solidDrag(set, ph, () => show());   // (P9: and of their solid beard)
       set.addEventListener("click", e => {   // (Phase 4b: the white point)
         if (e.target.closest("#scPhRef")) { ph.refPick = true; settings(); return; }
         if (e.target.closest("#scPhRefNo")) { ph.refPick = false; settings(); return; }
@@ -1530,10 +1532,14 @@
         }
         if (t.id === "scPhBrow") { if (cid) setCmk("brows", cid); else { setCmk("brows", ""); sp.brow = t.value; } show(); }
         if (beardChange(ph, t)) { settings(); show(); }
+        if (solidSlide(ph, t)) show();   // (P9)
         if (t.id === "scPhBeard") {
           if (sp.fhair) ph.fhKept = [sp.fhair, sp.beard];   // (chosen again in this window, it's as they had it)
           delete sp.fhair;
-          if (t.value === "photo") { setCmk("beard", "", ["stubble"]); wearBeard(ph, sp, true); }
+          if (sp.solid) ph.solidKept = sp.solid;
+          delete sp.solid;
+          if (t.value === "solid") { setCmk("beard", "", ["stubble"]); if (!wearBeard(ph, sp, true)) sp.beard = "uuface-beard"; wearSolid(ph, sp); }
+          else if (t.value === "photo") { setCmk("beard", "", ["stubble"]); wearBeard(ph, sp, true); }
           else if (cid) setCmk(cuNow?.makeup?.stubble?.some(x => x.id === cid) ? "stubble" : "beard", cid, ["beard", "stubble"]);
           else { setCmk("beard", "", ["stubble"]); sp.beard = t.value; }
           settings(); show();
@@ -1630,6 +1636,7 @@
         if (e.target.closest("#scPhMarkAdd")) { ph.markKind = set.querySelector("#scPhMarkKind")?.value || "mole"; ph.markPick = ph.markKind; ph.refPick = false; settings(); return; }   // (Phase 4b, item 11)
         if (e.target.closest("#scPhMarkNo")) { ph.markPick = null; settings(); return; }
         if (e.target.closest("#scPhHand")) { ph.hand = true; ph.handSay = "Drawing their face…"; ph.handAim = null; settings(); refreshHand(); return; }   // (16 Dec 2026)
+        if (e.target.closest("#scPhSolidAgain")) { ph.solidOf = null; const sp = ph.spec; solidOf(ph).then(() => { if (ph.spec === sp && sp.solid) { wearSolid(ph, sp); settings(); show(); } }); return; }   // (P9)
         if (e.target.closest("#scPhLensAgain")) { ph.spec.lens = lensFind(ph); settings(); show(); return; }   // (P8)
         if (e.target.closest("#scPhHandDone")) { ph.hand = false; ph.handView = null; ph.handSay = ""; settings(); return; }
         if (e.target.closest("#scPhHandAuto")) { ph.handColSet = false; settings(); return; }

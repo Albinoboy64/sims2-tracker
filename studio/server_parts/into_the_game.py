@@ -441,7 +441,7 @@ def photo_sims_in_game(h, sc, hood_key, style="", sex=""):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "necklace": NECKLACE_IN_GAME, "lens": LENS_IN_GAME, "fhair": FHAIR_IN_GAME,
+    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "necklace": NECKLACE_IN_GAME, "lens": LENS_IN_GAME, "solid": SOLID_IN_GAME, "fhair": FHAIR_IN_GAME,
             **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {}),
                 **({"hair_own": mine} if kind and (mine := _hair_ages(h, made, style, own=True)) else {}),
                 **({"hair_grey": True} if kind and _hair_grey(h, made, style, sex) else {})} if style else {})}
@@ -721,6 +721,8 @@ def photo_sim_into_game(h, sc, body):
     if not BOTTOM_IN_GAME:
         spec = {k: v for k, v in spec.items() if k not in ("bottom", "bname")}
     spec = _details_spec(spec)
+    if not SOLID_IN_GAME or spec.get("hairg"):   # (P9: painted then, as in the photo or the game's nearest; the game takes off facial hair made for another hair colour)
+        spec = {k: v for k, v in spec.items() if k != "solid"}
     asked, stage = spec, savedsim.AGES[age if age in savedsim.AGES else spec.get("age") if spec.get("age") in savedsim.AGES else "Adult"][1]
     if cc_check.CUSTOM_LOOKS and spec.get("fmt") == PHOTO_FORMAT or spec.get("macc") or any(re.match(r"(?i)1c050000:", spec.get(k) or "") for k in ("style", "outfit", "bottom")):
         planner.install.ready(made.downloads)   # (something made a moment ago is in the index: as _made_tone; 933: made hair and clothes too)
@@ -776,7 +778,7 @@ def photo_sim_into_game(h, sc, body):
                 blush = set(photo_makeup().get("blush") or {}) | own_blush
                 rest = [x for x in out[2:] if x not in blush]
                 return out[:2] + [got[0]] + rest
-    if FHAIR_IN_GAME and MAKEUP_IN_GAME and spec.get("fhair") and spec.get("beard") and not spec.get("hairg"):   # (P2: facial hair in the photo's own outline, in the
+    if FHAIR_IN_GAME and MAKEUP_IN_GAME and spec.get("fhair") and spec.get("beard") and not spec.get("hairg") and not solid_worn(spec, stage):   # (P2: facial hair in the photo's own outline, in the
         # place of the game's nearest; not with hair in a colour of its own: the game takes off facial hair made for another hair colour)
         from studio import makeup
         try:
@@ -804,11 +806,13 @@ def photo_sim_into_game(h, sc, body):
             more = {**({"extra_families": extra} if names is not _photo_names else {}), **({"own_hair": spec["hairg"]} if spec.get("hairg") else {})}
             if part:
                 more["hair_part"] = part
-            wanted, bare = worn.chosen(asked.get("acc"), photo_accessories(), stage, 1 if spec["sex"] == "f" else 0, ACC_IN_GAME + ((worn.NECKLACE,) if NECKLACE_IN_GAME else ()))
+            wanted, bare = worn.chosen({**(asked.get("acc") or {}), **solid_worn(spec, stage)}, photo_accessories(), stage, 1 if spec["sex"] == "f" else 0,
+                                       ACC_IN_GAME + ((worn.NECKLACE,) if NECKLACE_IN_GAME else ()) + ((SOLID_MENU,) if SOLID_IN_GAME else ()))
             if wanted:
                 in_own = made_worn(planner, asked, stage) if MADE_ACC_IN_GAME else {}
                 shape = asked.get("lens") if LENS_IN_GAME and any(menu == "glasses" for menu, _ in wanted) else None
-                more["acc"] = (wanted, acc_on_face(planner, shape, planner.model.mesh(savedsim._head_name(stage, 1 if spec["sex"] == "f" else 0)) if shape else None)) + ((in_own,) if in_own else ())
+                beard = asked.get("solid") if any(menu == SOLID_MENU for menu, _ in wanted) else None   # (P9)
+                more["acc"] = (wanted, acc_on_face(planner, shape, planner.model.mesh(savedsim._head_name(stage, 1 if spec["sex"] == "f" else 0)) if shape or beard else None, **({"solid": beard} if beard else {}))) + ((in_own,) if in_own else ())
             base = _style_made_from(made, spec.get("style"))   # (901: till made hair goes in, the style it was made from, not one picked for them)
             if base != (spec.get("style") or ""):
                 spec = dict(spec, style=base)
@@ -830,7 +834,8 @@ def photo_sim_into_game(h, sc, body):
             stem, n = "%s %d" % (got["file"], n), n + 1
         same = None if made_now or body.get("again") else _there_already(made, sid, got["raw"])
         uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + (("MADE_ACC_IN_GAME",) if any(x.get("made") for x in got.get("worn") or ()) else ()) \
-            + (("LENS_IN_GAME",) if LENS_IN_GAME and asked.get("lens") and any(not x.get("jewellery") and not x.get("necklace") for x in got.get("worn") or ()) else ()) \
+            + (("LENS_IN_GAME",) if LENS_IN_GAME and asked.get("lens") and any(not x.get("jewellery") and not x.get("necklace") and "beard" not in dict(x.get("parts") or ()) for x in got.get("worn") or ()) else ()) \
+            + (("SOLID_IN_GAME",) if any("beard" in dict(x.get("parts") or ()) for x in got.get("worn") or ()) else ()) \
             + (("NECKLACE_IN_GAME",) if any(x.get("necklace") for x in got.get("worn") or ()) else ()) + ((hair_by,) if part and hair_by != "MADE_HAIR_IN_GAME" else ())
         try:
             rec = same or made.save(stem, got["raw"], world, "the saved Sim “%s” as %s %s%s" % (spec["name"], "an" if got["age"][0] in "AE" else "a", got["age"].lower(), WEAR_SAID.get(got.get("wear"), "")),
@@ -848,7 +853,7 @@ def photo_sim_into_game(h, sc, body):
     off = [k for k, gone in (("made_style" if near else "own_style" if own else "style", lost),
                              ("bottom", asked.get("bottom") and got.get("bottom") and got["bottom"].lower() != asked["bottom"].lower()),   # (943)
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
-                             *(("acc_" + menu, menu in bare) for menu in ACC_MENUS),   # (914, 1021: each by name)
+                             *(("acc_" + menu, menu in bare) for menu in ACC_MENUS + (SOLID_MENU,)),   # (914, 1021: each by name)
                              ("body", whole.get("body"))) if gone]
     # (details: the files of their face details and facial hair, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": "off" if worn_for else got["kept_clothes"],

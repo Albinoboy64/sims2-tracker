@@ -132,6 +132,12 @@ Create parts) fill the window.
   - **Painted** hair by hair by the server on men and elders, in the place of the game's, always the same for the same facial hair; nothing of the game's artwork in it. Its stubble is as strong as the
     game's (mean cover 0.10 to 0.39 for its four; ours 0.10 at 0.22, 0.23 at 0.45, 0.44 at 0.6). Grey on an elder unless they were one in the photo.
   - **In the game:** a copy of the game's goatee for their hair colour with this picture in it (`_fhair_into_game`), made and taken out again with them. `FHAIR_IN_GAME` is off until a Legacy sitting.
+- **A solid beard in the photo's outline** (P9, 30 Dec 2026, waiting for a release; `studio/beardshape.py`, `server_parts/photo_solid.py`, `scene/solid_match.js`). For one too thick or long to paint: the game's own
+  full beard (`amfacebeardfull`, men, adults and elders) with only its points moved, so it goes on moving with the mouth. Kept with the photo Sim as `solid`: how far below the eyes it ends, and how wide it is at
+  the mouth, a third and two thirds of the way down and near the end, in parts of the distance between the eyes' outer corners. It stays by the lip and cheeks, never goes inside the jaw, and no point goes past
+  what the saved Sim's checker takes (`MOST`). The outline is where the people finder's "face" ends below the mouth: it counts a beard as face. One that ends `SOLID_LONG` below the chin is worn unasked;
+  any other is the player's choice. The painted one is kept beside it (`fhair`, `beard`) for where the solid one can't be. In the game it's a piece like a pair of glasses (`worn.py`), as the game's own bearded Sims have
+  theirs. `SOLID_IN_GAME` is off until a Legacy sitting.
 - **Clothes by shape, then in the photo's colours** (P1, 30 Dec 2026, waiting for a release; `scene/clothes_match.js`, `scene/clothes_colour.js`, `server_parts/clothes_looks.py`).
   - **By shape** (Match the shape, whatever its colour; off unless ticked, remembered): the picture model compares the photo's body, legs and whole figure, in grey on a plain square, with a drawing of each
     outfit worn (a top with a plain bottom, a bottom with a plain top). How much of each arm and leg is covered counts too (`SHAPE_COVER`). The colours of one shape are one choice, the nearest to the

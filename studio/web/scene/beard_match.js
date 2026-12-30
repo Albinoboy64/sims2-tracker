@@ -112,11 +112,13 @@
   async function beardOf(ph) {
     const src = ph.leadSrc || ph.src, L = ph.leadL || ph.L;
     if (!src || !L) return null;
+    await solidOf(ph);   // (P9: whether it's one to wear as a solid beard)
     if (ph.fhOf !== L) { ph.fhOf = L; ph.fhRead = ph.fhKept = null; ph.fhRead = await beardRead(src, L).catch(e => { console.warn("facial hair:", e); return null; }); }
     return ph.fhRead;
   }
   // puts the photo's facial hair on them: false when there's none to put (asked: the player chose it, whether or not it was seen)
   function wearBeard(ph, sp = ph.spec, asked = false) {
+    if (!asked && solidWanted(ph) && Object.keys(ph.fhRead?.parts || {}).some(k => k === "h" || k === "j")) wearSolid(ph, sp);   // (P9: over the painted one, which they wear where it can't be)
     const rd = ph.fhRead, parts = asked ? rd?.maybe : rd?.parts;
     if (ph.fhKept) { [sp.fhair, sp.beard] = ph.fhKept; ph.fhKept = null; return true; }
     if (!parts || !Object.keys(parts).length) return false;
@@ -125,11 +127,12 @@
     return true;
   }
   // the menu's own line, while there's a photo to read or they have it
-  const beardOpt = (ph, sp) => sp.fhair || ph.fhKept || ph.fhRead && beardAges(ph) ? `<option value="photo"${sp.fhair ? " selected" : ""}>As in the photo</option>` : "";
+  const beardOpt = (ph, sp) => sp.fhair || ph.fhKept || ph.fhRead && beardAges(ph) ? `<option value="photo"${sp.fhair && !sp.solid ? " selected" : ""}>As in the photo</option>` : "";
   // under the colours: which parts have hair, how thick, and its colour
   const FH_THICK = [[0.3, "Light"], [0.55, "Stubble"], [0.8, "Short"], [1, "Full"]];
   function beardHtml(ph, sp) {
     const f = sp.fhair;
+    if (sp.solid) return solidHtml(ph, sp);
     if (!f || !beardAges(ph)) return "";
     const most = Math.max(...Object.keys(FH_WORDS).map(k => f[k] || 0)), now = FH_THICK.reduce((b, x) => Math.abs(x[0] - most) < Math.abs(b[0] - most) ? x : b)[0];
     return `<div class="sc-fhair" role="group" aria-label="Facial hair as in the photo"><div class="sc-tools">`

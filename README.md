@@ -1251,7 +1251,8 @@ game. Anything not made for their age is left off, as is blush under face detail
 as Combed, and can be changed under Brows; **Brows in the photo's colour** makes
 their brows in the photo's own brow colour, and **Lipstick**, **Eyeshadow**, **Eyeliner**, **Blush** and **Facial hair in the photo's colour** do the same for
 those, once your Sim wears some. When a man's photo shows **facial hair**, it's painted on your Sim as in the photo: a moustache, the sides of the mouth, under the lip, chin,
-jaw and cheeks each on or off, how thick, and in its colour. Change any of it under Colours, or pick one of the game's own. Ticking **Glasses and jewellery** when the photo shows glasses picks the game's pair nearest theirs (rimless, thick, thin or
+jaw and cheeks each on or off, how thick, and in its colour. Change any of it under Colours, or pick one of the game's own. A beard that ends well
+below the chin gets a **Solid beard** instead: the game's own full one, in the photo's outline, which you can drag into place on the photo or change with sliders. Ticking **Glasses and jewellery** when the photo shows glasses picks the game's pair nearest theirs (rimless, thick, thin or
 round; sunglasses by their shape), and **Glasses in the photo's colour** makes that pair in the frame's own colour. **Shape the glasses to the photo** gives that pair
 the photo's lenses: their outline is found and drawn on the photo close up, to drag into place or change with sliders. It's best from a photo that faces the camera. Earrings seen in the photo
 are picked too: studs and hoops, in gold, silver or the nearest stone. For hanging ones the window offers the game's nearest (there are none for men). They're only
@@ -1614,9 +1615,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Sim who has another, so those are left off and Studio says so. If you take an item's
   file out of Downloads, the Sim goes back to the game's own colours.
 
-- **Facial hair as in the photo:** it's painted flat on the face, as the game's stubble is, so a long or thick beard comes out short.
+- **Facial hair as in the photo:** it's painted flat on the face, as the game's stubble is, so a long or thick one needs **Solid beard**, which comes in
+  the game's four hair colours and grey for elders.
   Pale beards and light stubble are sometimes missed; pick As in the photo under Facial hair if so. Into the game they go with the
-  nearest of the game's own until this has been tried there (the window says which).
+  nearest of the game's own, and a solid beard goes in painted, until each has been tried there (the window says so).
 - **Custom glasses and jewellery on photo Sims:** the game's own are offered, and new
   colours of them you made in Make for the game; others from Downloads aren't yet. A
   photo Sim wears a colour you made in Studio, but goes into the game in the game's own

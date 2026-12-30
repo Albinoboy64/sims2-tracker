@@ -1694,6 +1694,15 @@
         ok(SS.lensSlide(ph, {id: "scPhLens-w", value: "50"}) && Math.abs(wide(ph.spec.lens.r) - 0.6) < 0.02 && Math.abs(ph.spec.lens.r[4] - l.r[4]) < 0.02, "wider, and no taller: " + JSON.stringify(ph.spec.lens));
         ok(SS.lensSlide(ph, {id: "scPhLens-rim", value: "100"}) && ph.spec.lens.rim === 0.09 && !SS.lensSlide(ph, {id: "scPhAcc-glasses", value: "x"}), "a thicker frame");
       }
+      // P9: a solid beard's outline by its sliders, held to what the game's can take; only one well below the chin is worn unasked
+      {
+        const ph = {spec: {solid: {tip: 1.8, w: [1.5, 1.4, 1, 0.5]}}};
+        ok(SS.solidSlide(ph, {id: "scPhSolid-tip", value: "100"}) && ph.spec.solid.tip === 2.5 && SS.solidSlide(ph, {id: "scPhSolid-2", value: "0"}) && ph.spec.solid.w.join() === "1.5,1.4,0.15,0.5", "longer, and narrow low down: " + JSON.stringify(ph.spec.solid));
+        ok(!SS.solidSlide(ph, {id: "scPhSolid-9", value: "5"}) && !SS.solidSlide({spec: {}}, {id: "scPhSolid-tip", value: "5"}), "nothing else is one of its sliders");
+        const L = []; L[33] = {x: 0.4}; L[263] = {x: 0.6}; L[168] = {x: 0.5};
+        const like = (long, seen = true) => SS.solidWanted({L, solidOf: L, solidRead: {long, seen}});
+        eq([like(0.7), like(0.2), like(0.7, false), SS.solidWanted({L})], [true, false, false, false], "a long beard only, and one that's all in the photo");
+      }
       // (P5) earrings: the game's nearest, or nothing; a stud's own colour, never the hair's
       const ear = (kind, metal, at, lab = null, set = "gold") => SS.earringsNearest({kind, metal, set, lab}, at);
       eq([ear("stud", "gold", "3m"), ear("stud", "colour", "1f", [35, 30, -35], "silver"), ear("stud", "colour", "3f"), ear("large", "silver", "3f"), ear("large", "silver", "3m"), ear("small", "gold", "4m"), ear("drop", "silver", "3f"), ear("drop", "gold", "3m")],

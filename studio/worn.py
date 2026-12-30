@@ -20,6 +20,8 @@ The points: photo_likeness.acc_bind, the game's rule. Against 14 Sims fitted by 
 A necklace (P7, 30 Dec 2026) hangs from the neck and chest, not the face, so the Sim's file holds no piece of it: only its key, last in the
 jewellery's own place, and its family in the face material's list, as the one premade Sim who wears one has it (EP6's V001_User00000).
 
+A solid beard (P9, 30 Dec 2026) is a piece like a pair of glasses, its points in the photo's outline too (studio/beardshape.py).
+
 Nothing here writes a file. check() is the strict half, for cc_check's saved Sims: every piece must be one of the
 game's own items, as add_worn noted them from the game's files, with nothing changed but the above."""
 import hashlib
@@ -37,9 +39,10 @@ T_GMDC, T_GMND, T_CRES, T_SHPE, T_TXMT = 0xAC4F8687, 0x7BA3838C, 0xE519C933, 0xF
 GROUP = 0xFFFFFFFF
 K_JEWEL = 0x10020
 JEWELLERY = 32                     # a jewellery record's outfit (glasses have none, 0, or this with subtype 5)
-MAX_PIECES = 4                     # glasses, a pair of earrings and a nose piece
+MAX_PIECES = 5                     # glasses, a pair of earrings, a nose piece and a solid beard
 RECORDS = (T_CRES, T_SHPE, T_GMND, T_GMDC, T_GZPS, T_IDR)   # of one piece
 NECKLACE = "necklace"              # the menu of the one kind with no piece of its own
+BEARD = "beard"                    # a solid beard's (P9: photo_likeness.SOLID_MENU), a piece as glasses are
 MAX_MOVE = 0.1                     # metres a point may be from where the game's own mesh has it (cc_check.MAX_FACE_OFFSET)
 E_POS = face3d.E_POS
 STAGE_AGES = {1: 2, 2: 4, 3: 8, 4: 16}
@@ -282,7 +285,7 @@ def chosen(acc, table, stage, s01, menus):
     """[(menu, [item names])] of a photo Sim's glasses and jewellery for a life stage, and the menus left out: not in
     `menus` (those let into the game), or a look the game hasn't got at that age."""
     at, out, left = "%d%s" % (stage, "f" if s01 else "m"), [], []
-    for menu, look in sorted((acc or {}).items(), key=lambda kv: ("glasses", "earrings", "nose", NECKLACE).index(kv[0])):
+    for menu, look in sorted((acc or {}).items(), key=lambda kv: ("glasses", "earrings", "nose", BEARD, NECKLACE).index(kv[0])):
         names = (table["looks"][menu].get(look) or {}).get("at", {}).get(at)
         if menu in menus and names:
             out.append((menu, names))

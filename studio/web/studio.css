@@ -879,6 +879,7 @@ body.studio-videos-open { overflow: hidden; }
 /* (P8) the shape of their glasses, set on the photo close up */
 .sc-lens { margin: 6px 0; }
 .sc-lens canvas { display: block; width: 100%; aspect-ratio: 2; border-radius: 6px; border: 1px solid var(--line); cursor: grab; touch-action: none; }
+.sc-solid canvas { aspect-ratio: 1; max-width: 420px; }
 .sc-lens canvas:active { cursor: grabbing; }
 /* (Phase 4b) the photo beside the colours chosen for it */
 .sc-phccs { margin: 6px 0 10px; }
