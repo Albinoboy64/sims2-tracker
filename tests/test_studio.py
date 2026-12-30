@@ -1853,7 +1853,7 @@ class SceneFiles(TempCase):
             with self.assertRaises(studio.Bad, msg=bad):
                 self.sc.save_photo_sim(dict(good, acc=bad))
         t = studio.photo_accessories()
-        self.assertEqual(set(t["looks"]), {"glasses", "earrings", "nose", "necklace"})
+        self.assertEqual(set(t["looks"]), {"glasses", "earrings", "nose", "necklace", "beard"})
         self.assertTrue(all(t["looks"][m] for m in t["looks"]))
         for menu, looks in t["looks"].items():
             for key, look in looks.items():
