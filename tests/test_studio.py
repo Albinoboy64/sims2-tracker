@@ -3772,6 +3772,10 @@ class StudioRoutes(TempCase):
                 elif name == "beard_looks.json":   # (P2: where the face points lie on the head's texture, and the rules)
                     self.assertEqual((set(body["rules"]), 0 < body["least"] < 1), ({"any", "m1", "m2", "h1", "h2", "j1", "j2"}, True))
                     self.assertTrue(all(0 <= v <= 1 for p in body["points"].values() for v in p))
+                elif name == "earring_looks.json":   # (P5: is there an earring, which kind and which metal, by the same model)
+                    self.assertEqual((body["model"], body["least"], set(body["kind"]), set(body["metal"])),
+                                     (studio.MODEL["sha256"][:16], 2.0, {"stud", "drop", "small", "large"}, {"gold", "silver", "colour"}))
+                    self.assertTrue(all(len(base64.b64decode(p)) == 768 for s in [body["earring"], *body["kind"].values(), *body["metal"].values()] for p, _ in s[:2]))
                 elif name == "glasses_looks.json":   # (P3: the kinds of frame, and the game's sunglasses, by the same model)
                     self.assertEqual((body["model"], set(body["glasses"]["looks"])), (studio.MODEL["sha256"][:16], {"noframe", "thickrims", "thinframe", "thinrims"}))
                     shapes = {k.split("_")[0].replace("sunglasses", "") for k in studio.photo_accessories()["looks"]["glasses"] if k.startswith("sun")}

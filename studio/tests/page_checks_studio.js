@@ -1682,6 +1682,17 @@
          ["eyeglassesthinrims", "eyeglassesnoframe_black", "eyeglassesnoframe_tortoiseshell", "eyeglassesthickrims"], "the shape, in the colour nearest the photo's");
       ok(/^sunglassesdesigner_frame_pink/.test(near("designer", [60, 45, -5], "3f", "sun")), "sunglasses too");
       ok(!!SS.glassesNearest({kind: "glasses"}, "3f"), "a plain pair without the model");
+      // (P5) earrings: the game's nearest, or nothing; a stud's own colour, never the hair's
+      const ear = (kind, metal, at, lab = null, set = "gold") => SS.earringsNearest({kind, metal, set, lab}, at);
+      eq([ear("stud", "gold", "3m"), ear("stud", "colour", "1f", [35, 30, -35], "silver"), ear("stud", "colour", "3f"), ear("large", "silver", "3f"), ear("large", "silver", "3m"), ear("small", "gold", "4m"), ear("drop", "silver", "3f"), ear("drop", "gold", "3m")],
+         ["earringballstud_gold", "earringgemstud_silver_purple", "earringgemstud_gold_clear", "earringhooplarge_silver", "earringhoopsmall_silver", "earringhoopsmall_gold", "earringshell_creamsalmon", null], "the game's nearest earrings");
+      eq([SS.earringsNearest(null, "3f"), SS.earringsNearest({sure: -4}, "3f")], [null, null], "none made out, none worn");
+      const lobe = gem => { const cv = document.createElement("canvas"); cv.width = cv.height = 448; const g = cv.getContext("2d"); g.fillStyle = "#d9a68c"; g.fillRect(0, 0, 448, 448); g.fillStyle = "#b02a1c"; g.fillRect(330, 0, 118, 448); if (gem) { g.fillStyle = gem; g.beginPath(); g.arc(210, 230, 22, 0, 7); g.fill(); } return SS.earColour({lobe: cv}, false); };
+      const green = lobe("#1f7a46");
+      ok(green && green[1] < -20, "a green stone is green, beside red hair: " + green); eq([lobe("#151212"), lobe(null)], [null, null], "a black one and bare lobes take no colour from the hair");
+      const wide = document.createElement("canvas"); wide.width = 400; wide.height = 400;
+      const face = turn => { const P = []; for (const [k, x, y] of [[10, 200, 80], [152, 200, 320], [234, 110, 200], [454, 290, 200], [1, turn, 220]]) P[k] = {x: x / 400, y: y / 400}; return SS.earCuts(wide, P, 400, 400).map(c => c.side); };
+      eq([face(200), face(140), face(270)], [[0, 1], [1], [0]], "an ear turned away isn't looked at");
       // laid on the head: one patch under each eye, between the rings, with the colour and strength asked for
       const P = L.map(p => [p.x * 512, p.y * 512, 0]), map = {L: P, vert: Int32Array.from(P, (_, k) => k), uv: Float32Array.from(P.flatMap(p => [p[0] / 512, p[1] / 512]))};
       const ue = SS.underEyeMarks(map, [120, 80, 70], 0.55, "under the eyes");

@@ -110,6 +110,10 @@ Create parts) fill the window.
   and nothing where they're no redder than the forehead (`MK_REDDER`: the window says it couldn't be read). The change from bare skin is made stronger by how see-through the kind is (`MK_SHOWS`). It starts
   Make for the game from the very item they wear, whose name in the game's list is its picture's less "onlynewmakeup" (lipstick's too: those started from Classic red before). Looked at on the 23 make-up
   portraits with a face found: blue, green, teal, red, orange and black lids came out as they look; one purple shadow on a turned face came out near black.
+- **The photo's earrings** (P5, 30 Dec 2026, waiting for a release; `scene/earring_match.js`, `web/earring_looks.json`, `tools/earring_looks.py`). Each ear in view is cut out upright, the whole of it and the lobe
+  close up, and goes through the picture-matching model (when it's on the PC; nothing is said otherwise). A small reader on its numbers says if there's an earring, which kind and which metal. The surer
+  ear decides. Studs and hoops go on with Glasses and jewellery; hanging ones are offered with a button. A stone's colour is the patch by the lobe that isn't skin and stands by itself (hair runs off the
+  cut); a clear one where none is made out. The reader is the research chat's; make a new one if the model or the cuts change.
 - **The photo's facial hair** (P2, 30 Dec 2026, waiting for a release; `scene/beard_match.js`, `web/beard_looks.json`, `tools/beard_looks.py`, `server_parts/photo_beard.py`).
   - **Read** at fixed places of the head's own face texture, found on the photo from its face points: seven parts a side, each one's lightness, colour and grain against the bare cheek. Rules set on
     labelled photos say if there's any, then some or full at the moustache, chin and jaw; the sides of the mouth, under the lip and the cheeks follow by colour. The hair's colour is the darker half

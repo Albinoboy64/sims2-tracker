@@ -3820,3 +3820,16 @@ So more are missed than before, and far fewer invented; for a missed one the pla
 asked only once there's some, and those rules are set on the bearded men alone: a chin is wrongly given to 24% of the bearded men without one (41% when set on everyone) and a jaw to 25% (40%), with 80%
 and 76% of them found. Looked at on 60 men in the app: shapes and colours right for most. White moustaches alone, ginger beards on fair skin and light stubble are still missed fairly often. The outline model's hair class shows nothing for
 beards and isn't used. In the test copy four Sims (adult and elder) went into a made-up game folder with it switched on, and passed the checker. Not tried: the game itself.
+
+**Earrings in the photo** (P5, 30 Dec 2026). Set by the research chat on 1,711 ears from Open Images and FairFace labelled by eye (498 with earrings), fixed, then checked once on 396 Pexels portraits marked by
+eye before any model saw them:
+
+| In the photo | Says earrings | Says nothing |
+|---|---|---|
+| Earrings | 87 of 109 | 22 |
+| A bare lobe in view | 0 of 121 | 121 |
+| Ear hidden or turned away | 2 of 119 | 117 |
+
+Stud, drop or hoop right for 71 of the 87, gold, silver or coloured for 50 of the 62 that could be judged. Those portraits are used up as a check. The app's own cuts give the same answers: on 37 of the teaching
+photos the scores differ by 0.5 in the middle and 2.4 at most. The stone's colour was looked at on 17 coloured studs: greens, purple and yellow right, red said once for a dark one, black given a clear stone; none took
+the hair's colour. Tried in the window with a stud and a hanging pair. Not tried: children's photos, the game (these are the game's own earrings, already allowed on photo Sims).

@@ -1252,7 +1252,9 @@ as Combed, and can be changed under Brows; **Brows in the photo's colour** makes
 their brows in the photo's own brow colour, and **Lipstick**, **Eyeshadow**, **Eyeliner**, **Blush** and **Facial hair in the photo's colour** do the same for
 those, once your Sim wears some. When a man's photo shows **facial hair**, it's painted on your Sim as in the photo: a moustache, the sides of the mouth, under the lip, chin,
 jaw and cheeks each on or off, how thick, and in its colour. Change any of it under Colours, or pick one of the game's own. Ticking **Glasses and jewellery** when the photo shows glasses picks the game's pair nearest theirs (rimless, thick, thin or
-round; sunglasses by their shape), and **Glasses in the photo's colour** makes that pair in the frame's own colour. Under **Extras**, a mole, freckles, a
+round; sunglasses by their shape), and **Glasses in the photo's colour** makes that pair in the frame's own colour. Earrings seen in the photo
+are picked too: studs and hoops, in gold, silver or the nearest stone. For hanging ones the window offers the game's nearest (there are none for men). They're only
+looked for once Studio has its picture-matching model. Under **Extras**, a mole, freckles, a
 scar or a birthmark can be added by choosing it and clicking it in the photo (or with
 **Place on their face**, on the 3D face), **Shadow under the eyes** darkens the skin under each eye, and
 **Age lines** draws the game's own age lines (light, medium or strong) on adults

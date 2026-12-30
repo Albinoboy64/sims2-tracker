@@ -15,6 +15,7 @@ Everything up to 9.07 (30 Dec 2026) went out with it.
 - New photo Sim: when the photo shows glasses, ticking Glasses and jewellery now picks the game's pair nearest theirs (rimless, thick, thin or round, and sunglasses by shape), not the same plain pair for everyone.
 - Photo Sims: "Glasses in the photo's colour…" makes their pair in the frame's own colour, which they then wear in Studio. New colours of glasses and jewellery you've made are in the menus too.
 - New photo Sim: a man's facial hair is painted on your Sim as in the photo, in its own shape, thickness and colour, and can be changed under Colours. Fewer clean-shaven men are given stubble they don't have.
+- New photo Sim: earrings in the photo are picked with Glasses and jewellery: studs and hoops, in gold, silver or the nearest stone. Hanging ones are offered, not put on.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
@@ -834,6 +835,8 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   To look at: a full dark beard, a grey one and stubble on light and dark skin, in the Sim Bin, Create-a-Sim (listed under facial hair) and play, close up
   and from the side; an adult who becomes an elder; then Undo. Until then they go in with the nearest of the game's own, and the window says which.
   Not with hair in a colour of its own: the game takes off facial hair made for another hair colour.
+- **Earrings in the photo** (P5, 30 Dec 2026): hanging ones have no close match in the game (none in plain gold or silver, none for men), so they're only offered. A black stone gets a clear one, as the
+  game has no black. The window never says there are no earrings: hidden ears often read as bare. About one in five is missed, mostly in dark photos or among curls.
 - **Facial hair that stands out from the face** (P2): it's painted flat. Shaped beards were tried (P6) and weren't worth it.
 - **Facial hair by its outline (Phase 4b item 10, 15 Dec 2026; done another way in P2):** measured on drawn men and not adopted. It found more
   light stubble, which the colour suggestion leaves out on purpose so clean-shaven men stay bare, and chose the

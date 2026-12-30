@@ -24,7 +24,9 @@ const CREDITS = [
   ["The hair maker, fetched once on its button: TripoSG, with the DINOv2 picture reader, the YuNet face finder, Python and its libraries", "VAST AI Research; Meta; Shiqi Yu and others (OpenCV Zoo); the Python Software Foundation; each library's authors", "Hair from a photo (Studio)", "MIT; DINOv2 Apache 2.0; each licence is in the download"],
   ["TS2 Extender, downloaded from its author's GitHub when you install it", "Its author", "The Live link and the game fixes it brings", "No stated licence, so never bundled or shared by the tracker"],
   ["OpenStreetMap data, through the Overpass API", "© OpenStreetMap contributors", "Building outlines in the Lot maker", "ODbL"],
-  ["FairFace", "Kimmo Kärkkäinen and Jungseock Joo (2021)", "Its photos fitted a photo Sim's guess of sex, skin tone and hair colour (Studio)", "CC BY 4.0"],
+  ["FairFace", "Kimmo Kärkkäinen and Jungseock Joo (2021)", "Its photos fitted a photo Sim's guess of sex, skin tone and hair colour, and how facial hair, glasses and earrings are seen (Studio)", "CC BY 4.0"],
+  ["Open Images V7", "Google, and the photos' own photographers", "Its photos taught the photo window to see earrings (Studio); none are included", "Labels CC BY 4.0, photos CC BY 2.0"],
+  ["Wikimedia Commons", "The photos' own photographers", "Photos of glasses and pale beards set how the photo window sees them (Studio); none are included", "Free licences"],
   ["3D Facial Norms", "Seth Weinberg and others (2016)", "Its published averages by age shape a photo Sim's child and teen faces (Studio)", "Published figures; no data included"],
   ["Items found online", "Their creators on Mod The Sims, LeeFish, the Internet Archive and Around the Sims 2", "Find online lists them, each linked to its own page", "Each creator's own terms"],
 ];
