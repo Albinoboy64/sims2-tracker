@@ -293,6 +293,48 @@ class HairFromAPhoto(helpers.TempCase):
                 game = {k: v for _, k, v in hairstyles.chain(self.src, key)["part"][0]}
                 self.assertEqual({k for k in game if not k.startswith("override") and k != "product" and mine.get(k) != game[k]} - {"name", "family", "creator", "flags", "resourcekeyidx", "shapekeyidx", "numoverrides"}, set())
 
+    def test_put_in_the_game_undone_and_put_back(self):
+        """(30 Dec 2026, as it was switched on) The button's whole way, into a made-up Downloads: checked, saved, asked for twice, taken out and put back."""
+        import json
+        from types import SimpleNamespace as NS
+        from unittest import mock
+
+        from studio import dbpf_write, studio_server as ss
+        job, data, downloads = "0123456789abcdef", os.path.join(self.tmp, "data"), os.path.join(self.tmp, "game", "Downloads")
+        folder = os.path.join(data, "studio", "hair", job)
+        os.makedirs(folder)
+        os.makedirs(downloads)
+        left = self.made(1)
+        for n, (w, h, raw) in enumerate(left["pictures"]):
+            with open(os.path.join(folder, "picture%d.rgba" % n), "wb") as f:
+                f.write(raw)
+        left["pictures"] = [{"file": "picture%d.rgba" % n, "w": w, "h": h} for n, (w, h, _) in enumerate(left["pictures"])]
+        for name, what in (("hair.json", left), ("job.json", {"sex": 1})):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                json.dump(what, f)
+        made = dbpf_write.MadeFolder(downloads, data, lambda: False)
+        h, sc = NS(_get_planner=lambda: self.planner, _planner_ready=lambda p: True), NS(root=os.path.join(data, "studio"))
+        ask = {"job": job, "name": "A test"}
+        self.assertTrue(ss.PHOTO_HAIR_IN_GAME)
+        with mock.patch.object(ss, "_make_ready", lambda *a: (self.planner, GAME, made)), mock.patch.object(ss, "_ingame_place", lambda *a: (None, GAME, made)), \
+                mock.patch.object(ss, "_hair_kit", lambda sc: NS(folder=lambda j: folder)), mock.patch.object(ss, "_game_running", lambda: False):
+            looked = ss.photo_hair_check(h, sc, ask)
+            self.assertTrue(looked.get("ok"), looked)
+            self.assertEqual(os.listdir(downloads), [])                        # (Check only writes nothing)
+            put = ss.photo_hair_put(h, sc, ask)
+            self.assertNotIn("error", put)
+            self.assertEqual(put["ages"], [72, 16, 4, 2, 1])
+            path = os.path.join(made.folder, put["file"])
+            with open(path, "rb") as f:
+                raw = f.read()
+            self.assertEqual(ss.photo_hair_put(h, sc, ask), {"error": ss.SAME_THERE})
+            made.undo(put["file"])
+            self.assertFalse(os.path.exists(path))
+            back = ss.made_put_back(h, sc, {"file": put["file"]})
+            self.assertTrue(back.get("ok"), back)
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), raw)
+
 
 if __name__ == "__main__":
     unittest.main()
