@@ -57,7 +57,7 @@
     }
     return out;
   }
-  // got: the server's {boxes, tiles}; look: {top, frame} pictures or null; yaw in radians, 0 from where a Sim comes to it
+  // got: the server's {boxes, tiles, middle}; look: {top, frame} pictures or null, photo: {top, frame} which are the player's own; yaw in radians, 0 from where a Sim comes to it
   function draw(cv, got, look, yaw, ink) {
     const g = cv.getContext("2d"), W = cv.width, H = cv.height, tilt = 0.42, ct = Math.cos(tilt), st = Math.sin(tilt), ca = Math.cos(yaw), sa = Math.sin(yaw);
     const deep = got.deep || 1, mid = (got.tiles - 1) / 2, far = (deep - 1) / 2, high = Math.max(...got.boxes.map(b => b[6])), wide = Math.hypot(got.tiles, deep);
@@ -75,8 +75,10 @@
         const p = (a, c) => { const v = [0, 0, 0]; v[k] = on; v[i] = a; v[j] = c; return at(v); };
         const o = p(lo[i], lo[j]), a = p(hi[i], lo[j]), c = p(hi[i], hi[j]), d = p(lo[i], hi[j]), f = fill[b[0]];
         g.beginPath(); g.moveTo(...o); g.lineTo(...a); g.lineTo(...c); g.lineTo(...d); g.closePath();
-        if (f) {   // (the picture's own pixels to the face: a metre each way is the whole picture, laid on as measured._box lays it: 2305)
-          const z0 = p(0, 0), z1 = p(k === 2 || (k === 1) === see[k] > 0 ? -1 : 1, 0), z2 = p(0, k === 2 ? -1 : 1);
+        if (f) {   // (the picture's own pixels to the face: a metre each way is the whole picture, laid on as measured._box lays it (2305), a photo
+          // with its middle on the piece's, as measured.photos_centred moves it (2322))
+          const r = k === 2 || (k === 1) === see[k] > 0 ? -1 : 1, t = k === 2 ? -1 : 1, own = look.photo?.[b[0]], x = own ? got.middle[i] - r / 2 : 0, y = own ? got.middle[j] - t / 2 : 0;
+          const z0 = p(x, y), z1 = p(x + r, y), z2 = p(x, y + t);
           f.pat.setTransform(new DOMMatrix([(z1[0] - z0[0]) / f.pic.width, (z1[1] - z0[1]) / f.pic.width, (z0[0] - z2[0]) / f.pic.height, (z0[1] - z2[1]) / f.pic.height, z0[0], z0[1]]));
           g.fillStyle = f.pat;
         } else g.fillStyle = b[0] === "top" ? "#c9b79c" : b[0] === "frame" ? "#a08a6c" : look?.shade || "#e8e4da";
@@ -88,8 +90,8 @@
   }
   // T: the form's own state, which keeps what's shown and how far it's turned; still(): it's still the newest answer
   async function show(root, T, got, still) {
-    const look = {};
-    for (const p of ["top", "frame"]) look[p] = await picture(got.looks?.[p], T[p + "_finish"] === "photo" ? T[p + "_picture"] : "");
+    const look = {photo: {}};
+    for (const p of ["top", "frame"]) { look.photo[p] = T[p + "_finish"] === "photo"; look[p] = await picture(got.looks?.[p], look.photo[p] ? T[p + "_picture"] : ""); }
     const cv = root.querySelector("#mkTb3d");
     if (!cv || !still()) return;
     for (const p of ["top", "frame"]) swatch(root.querySelector(`[data-look="${p}_finish"]`), look[p]);

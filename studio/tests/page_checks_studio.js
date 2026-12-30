@@ -5271,8 +5271,8 @@
         if (String(u).startsWith("/api/studio/tables.json")) return reply(info);
         if (String(u) === "/api/studio/tables/shape") {
           const b = JSON.parse(o.body), w = b.width / 200, d = b.depth / 200, n = b.kind === "sofa" ? 3 : 1, c = (n - 1) / 2;
-          if (b.kind === "singlebed") { shapes.push(b); return reply({tiles: 1, deep: 3, looks: {}, boxes: [["top", -0.45, -0.33, 0.2, 0.45, -0.28, w * 2], ["frame", -0.44, -0.28, 0.2, 0.44, 2.01, 0.4], ["bedding", -0.44, -0.27, 0.4, 0.44, 2, 0.7]]}); }
-          return reply({tiles: n, boxes: [["frame", c - 0.05, -0.05, 0, c + 0.05, 0.05, 0.76], ["top", c - w, -d, 0.76, c + w, d, 0.8]]});
+          if (b.kind === "singlebed") { shapes.push(b); return reply({tiles: 1, deep: 3, looks: {}, middle: [0, 0.84, w], boxes: [["top", -0.45, -0.33, 0.2, 0.45, -0.28, w * 2], ["frame", -0.44, -0.28, 0.2, 0.44, 2.01, 0.4], ["bedding", -0.44, -0.27, 0.4, 0.44, 2, 0.7]]}); }
+          return reply({tiles: n, middle: [c, 0, 0.4], boxes: [["frame", c - 0.05, -0.05, 0, c + 0.05, 0.05, 0.76], ["top", c - w, -d, 0.76, c + w, d, 0.8]]});
         }
         if (String(u) === "/api/studio/tables/check") { asked.push(JSON.parse(o.body)); return reply({ok: true, problems: [], size: 30720, resources: 21, height: 80, cost: 1000, tested: false}); }
         return realFetch(u, o, ...a);
@@ -5381,8 +5381,8 @@
         // (2305) a photo reads the right way round on every side of a box a metre each way: red top left, green top right, blue bottom left
         const four = Object.assign(document.createElement("canvas"), {width: 64, height: 64}), fg = four.getContext("2d");
         for (const [c, x, y] of [["#ff0000", 0, 0], ["#00ff00", 32, 0], ["#0000ff", 0, 32], ["#ffffff", 32, 32]]) { fg.fillStyle = c; fg.fillRect(x, y, 32, 32); }
-        const seenAt = (yaw, up) => {   // (which quarter is where on the side facing the viewer, or on top)
-          const c9 = Object.assign(document.createElement("canvas"), {width: 300, height: 300}); StudioSizes.draw(c9, {boxes: [["top", 0, 0, 0, 1, 1, 1]], tiles: 2, deep: 2}, {top: four}, yaw, "#000");
+        const seenAt = (yaw, up, got = {boxes: [["top", 0, 0, 0, 1, 1, 1]], tiles: 2, deep: 2}, look = {top: four}) => {   // (which quarter is where on the side facing the viewer, or on top)
+          const c9 = Object.assign(document.createElement("canvas"), {width: 300, height: 300}); StudioSizes.draw(c9, got, look, yaw, "#000");
           const d = c9.getContext("2d").getImageData(0, 0, 300, 300).data, on = [];
           for (let y = 0; y < 300; y++) for (let x = 0; x < 300; x++) if (d[4 * (300 * y + x) + 3] > 250) on.push([x, y]);
           const xs = on.map(p => p[0]), ys = on.map(p => p[1]), L = Math.min(...xs), W = Math.max(...xs) - L, T = Math.min(...ys), H = Math.max(...ys) - T, edge = Math.sin(0.42) / (Math.sin(0.42) + Math.cos(0.42));   // (how much of it is the top)
@@ -5391,6 +5391,10 @@
         };
         eq([0, 1, 2, 3].map(n => seenAt(n * Math.PI / 2, false)), ["RGBW", "RGBW", "RGBW", "RGBW"], "each side");
         eq(seenAt(0, true), "RGBW", "and the top, from the front");
+        // (2322) a photo has its middle on the piece's: whole on a box round a tile's middle, where a finish of the game's, as before, joins there
+        const round = (yaw, up, photo) => seenAt(yaw, up, {boxes: [["top", -0.5, -0.5, 0, 0.5, 0.5, 1]], tiles: 1, middle: [0, 0, 0.5]}, {top: four, photo: {top: photo}});
+        eq([0, 1, 2, 3].map(n => round(n * Math.PI / 2, false, true)).concat(round(0, true, true)), Array(5).fill("RGBW"), "a photo, each side and the top");
+        eq([round(0, false, false), round(0, true, false)], ["GRWB", "WBGR"], "a finish of the game's");
         await carryOn("tables");
         await until(() => q('[data-tb="bedding"]')?.value === "leopard", "a draft keeps its bedding");
         // two boxes that can't hide each other (above it but behind it) say nothing, so what covers the drawers' inside comes after it

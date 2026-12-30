@@ -226,6 +226,22 @@ class Made(unittest.TestCase):
                 self.assertEqual((ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx), N[k], "right times up faces whoever's looking")
                 self.assertEqual(ways[1], [0, 0, 1] if N[k][2] == 0 else [0, -N[k][2], 0], "up a side, and away from the front on the top")
 
+    def test_a_photo_is_whole_and_centred(self):
+        """(2322) its two edges met down the middle of every side of a piece on one tile, so it was seen as two halves."""
+        groups = measured.shape_groups(0.8, 0.98, 0.45, 0.04, "four", 0.05)
+        both = measured.photos_centred(groups, [picture(), picture()])
+        flat = [(g["name"], p, tuple(n), uv) for g in both if g["name"] != measured.SHADOW for p, n, uv in zip(g["pos"], g["norm"], g["uv"])]
+        for n, ((a, b), (ua, vb)) in measured.FACE_WAYS.items():
+            side = [(p, uv) for _, p, m, uv in flat if m == n]
+            for axis, c, way in ((0, a, ua), (1, b, vb)):
+                mid = (0.0, 0.0, 0.4)[c]
+                for p, uv in side:
+                    self.assertAlmostEqual(uv[axis], 0.5 + way * (p[c] - mid), msg=(n, axis))
+                    self.assertTrue(0 <= uv[axis] <= 1, "one picture, no join on the piece")
+        self.assertEqual(measured.photos_centred(groups, [FINISH, FRAME_FINISH]), groups, "the game's own finishes stay as they are")
+        one = measured.photos_centred(groups, [picture(), FRAME_FINISH])
+        self.assertEqual((one[0]["uv"], one[1], one[2]), (both[0]["uv"], groups[1], groups[2]), "only the part that wears it, by the whole piece's middle")
+
     def test_choices_refused(self):
         for bad, why in (({"width": 99}, "width"), ({"width": 29}, "width"), ({"depth": float("nan")}, "depth"), ({"top": True}, "top"),
                          ({"leg": "5"}, "leg"), ({"base": "three"}, "base"), ({"price": 9}, "price"), ({"price": 120.5}, "price"),

@@ -567,7 +567,10 @@ Create parts) fill the window.
   inside its tiles, nothing beside the bedding above the base where Sims get in, something under the mattress, and a headboard. Its game files hold two bedding
   pictures more, "stripes" and "template", their makers' layout pictures, never offered (2299). A photo as a finish, on any furniture from sizes, goes in bottom row
   first, as a made side has its finish's first row at the foot (2303), and `measured._box` lays it on left to right as each side is seen, the top as
-  seen from the front (2305: the front and one side had it back to front). Pieces already made keep theirs. The bedding is one of the
+  seen from the front (2305: the front and one side had it back to front). A finish of the game's is laid from the tile's middle, a metre to a picture, as the
+  game's own; a photo has one whole picture's middle on the piece's (2322, `measured.photos_centred`: its edges met down the middle of a piece on one tile), so a
+  piece up to a metre each way shows one unbroken picture, cut evenly at its edges, and a bigger one has a whole one in the middle and repeats it either way. All
+  its parts go by the whole piece's middle, so the photo runs on from one to the next. Pieces already made keep theirs. The bedding is one of the
   game's own, 16 of them. If a made name has the number of something of the game's (about one in 300), the next is tried.
   The base's points go in right after the boards', never at the end of the mesh: every game bed keeps the pillows' points, the only ones with blend shapes,
   last. In the first sitting they came after those, and as soon as a Sim got in the base and legs were drawn from the wrong memory and flew across
