@@ -49,6 +49,15 @@
   }
   // whether what the photo shows wants one: a face not turned far, and an outline that ends well below the chin
   const solidWanted = ph => { const r = ph.solidOf === ph.L && ph.solidRead; return !!(r && r.seen && r.long > SOLID_LONG && Math.abs(lensTurn(ph.L)) < SOLID_MAX_TURN); };
+  // (2344) the outline alone, where no hair was read by its colour at the chin or jaw (white beards mostly): offered, never put on unasked
+  const chinSeen = ph => !!(ph.fhRead?.parts?.h || ph.fhRead?.parts?.j);
+  const solidOffer = (ph, sp) => solidWanted(ph) && !chinSeen(ph) && !sp.solid && !sp.cmk?.beard && !sp.cmk?.stubble && (sp.fhair ? !sp.fhair.h && !sp.fhair.j : !sp.beard) && beardAges(ph)
+    ? `<p class="hint">The photo may show a long beard.</p><div class="sc-tools"><button type="button" class="btn small" id="scPhSolidWear">Wear a solid beard</button></div>` : "";
+  // chosen: the outline, over a painted one for where it can't be (a full one, if the photo's own colours show nothing at the chin)
+  function takeSolid(ph, sp) {
+    if (!wearBeard(ph, sp, true) || !sp.fhair?.h && !sp.fhair?.j) { delete sp.fhair; sp.beard = "uuface-beard"; }
+    wearSolid(ph, sp);
+  }
   const wearSolid = (ph, sp = ph.spec) => { sp.solid = ph.solidKept || solidTidy(ph.solidOf === ph.L && ph.solidRead || SOLID_PLAIN); };
   const solidOpt = (ph, sp) => sp.solid || beardAges(ph) ? `<option value="solid"${sp.solid ? " selected" : ""}>Solid beard</option>` : "";
   // ---- the panel: the photo with the outline on it, to pull into shape, and the same by sliders

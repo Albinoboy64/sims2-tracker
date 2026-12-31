@@ -1696,6 +1696,11 @@
         const ph = {spec: {lens: l}}, wide = v => Math.max(...v.map((r, k) => r * Math.cos(Math.PI * k / 8))) - Math.min(...v.map((r, k) => r * Math.cos(Math.PI * k / 8)));
         ok(SS.lensSlide(ph, {id: "scPhLens-w", value: "50"}) && Math.abs(wide(ph.spec.lens.r) - 0.6) < 0.02 && Math.abs(ph.spec.lens.r[4] - l.r[4]) < 0.02, "wider, and no taller: " + JSON.stringify(ph.spec.lens));
         ok(SS.lensSlide(ph, {id: "scPhLens-rim", value: "100"}) && ph.spec.lens.rim === 0.09 && !SS.lensSlide(ph, {id: "scPhAcc-glasses", value: "x"}), "a thicker frame");
+        const seen = SS.lensFind({src: cv, L, glasses: "glasses"}), none = {src: cv, L, glasses: ""}, plain = SS.lensFind(none);
+        ok(Math.abs(seen.gap - 0.76) < 0.02 && seen.rim >= 0.015, "found where the photo's glasses are");
+        ok(none.lensPlain && plain.gap === 0.74 && plain.rim === 0.02, "(2346) a plain outline when none were seen: " + JSON.stringify(plain));
+        const again = SS.lensFind(none, true);
+        ok(!none.lensPlain && Math.abs(again.gap - 0.76) < 0.02, "and looked for when asked");
       }
       // P9: a solid beard's outline by its sliders, held to what the game's can take; only one well below the chin is worn unasked
       {
@@ -1705,6 +1710,10 @@
         const L = []; L[33] = {x: 0.4}; L[263] = {x: 0.6}; L[168] = {x: 0.5};
         const like = (long, seen = true) => SS.solidWanted({L, solidOf: L, solidRead: {long, seen}});
         eq([like(0.7), like(0.2), like(0.7, false), SS.solidWanted({L})], [true, false, false, false], "a long beard only, and one that's all in the photo");
+        const offered = (parts, sp = {}, long = 0.7) => { const spec = {sex: "m", ...sp}; return !!SS.solidOffer({L, spec, age: "Elder", solidOf: L, solidRead: {long, seen: true}, fhRead: {parts}}, spec); };
+        eq([offered({}), offered({m: 0.5}, {fhair: {m: 0.5}, beard: "uuface-mustache"}), offered({j: 0.9}), offered({}, {solid: {}}), offered({}, {beard: "uuface-beard"}), offered({}, {sex: "f"}), offered({}, {}, 0.2)],
+           [true, true, false, false, false, false, false], "(2344) offered where only the outline shows it");
+        eq([{sex: "m", beard: "uuface-beard"}, {sex: "m", cmk: {stubble: "x"}}, {sex: "m"}, {sex: "f", beard: "x"}, null].map(SS.beardWorn), [true, true, false, false, false], "(2347) whose facial hair a teen goes in without");
       }
       // (P5) earrings: the game's nearest, or nothing; a stud's own colour, never the hair's
       const ear = (kind, metal, at, lab = null, set = "gold") => SS.earringsNearest({kind, metal, set, lab}, at);

@@ -1538,7 +1538,7 @@
           delete sp.fhair;
           if (sp.solid) ph.solidKept = sp.solid;
           delete sp.solid;
-          if (t.value === "solid") { setCmk("beard", "", ["stubble"]); if (!wearBeard(ph, sp, true)) sp.beard = "uuface-beard"; wearSolid(ph, sp); }
+          if (t.value === "solid") { setCmk("beard", "", ["stubble"]); takeSolid(ph, sp); }
           else if (t.value === "photo") { setCmk("beard", "", ["stubble"]); wearBeard(ph, sp, true); }
           else if (cid) setCmk(cuNow?.makeup?.stubble?.some(x => x.id === cid) ? "stubble" : "beard", cid, ["beard", "stubble"]);
           else { setCmk("beard", "", ["stubble"]); sp.beard = t.value; }
@@ -1637,7 +1637,8 @@
         if (e.target.closest("#scPhMarkNo")) { ph.markPick = null; settings(); return; }
         if (e.target.closest("#scPhHand")) { ph.hand = true; ph.handSay = "Drawing their face…"; ph.handAim = null; settings(); refreshHand(); return; }   // (16 Dec 2026)
         if (e.target.closest("#scPhSolidAgain")) { ph.solidOf = null; const sp = ph.spec; solidOf(ph).then(() => { if (ph.spec === sp && sp.solid) { wearSolid(ph, sp); settings(); show(); } }); return; }   // (P9)
-        if (e.target.closest("#scPhLensAgain")) { ph.spec.lens = lensFind(ph); settings(); show(); return; }   // (P8)
+        if (e.target.closest("#scPhSolidWear")) { takeSolid(ph, ph.spec); settings(); show(); return; }   // (2344)
+        if (e.target.closest("#scPhLensAgain")) { ph.spec.lens = lensFind(ph, true); settings(); show(); return; }   // (P8)
         if (e.target.closest("#scPhHandDone")) { ph.hand = false; ph.handView = null; ph.handSay = ""; settings(); return; }
         if (e.target.closest("#scPhHandAuto")) { ph.handColSet = false; settings(); return; }
         if (e.target.id === "scPhHandCv") { const r = e.target.getBoundingClientRect(); ph.handAim = null; placeHand((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); return; }

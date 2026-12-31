@@ -95,32 +95,35 @@
   const lensTidy = l => ({r: l.r.map(v => +lensIn("r", v).toFixed(3)), gap: +lensIn("gap", l.gap).toFixed(3), drop: +lensIn("drop", l.drop).toFixed(3), rim: +lensIn("rim", l.rim).toFixed(3)});
   const lensSpan = r => { const X = r.map((v, k) => v * Math.cos(2 * Math.PI * k / LENS_N)), Y = r.map((v, k) => v * Math.sin(2 * Math.PI * k / LENS_N)); return {w: Math.max(...X) - Math.min(...X), h: Math.max(...Y) - Math.min(...Y)}; };
   const lensPhoto = ph => !!(ph.src && ph.L);
-  function lensFind(ph) {   // (the photo's outline, or a plain one)
+  const LENS_FINE = 0.015;   // (2345: a finer rim than this breaks up on the Sim, so none starts finer; the slider goes there)
+  // the photo's outline, or a plain one: also where no glasses were seen in it, unless it's asked for (again)
+  function lensFind(ph, again = false) {
     let got = null;
-    if (lensPhoto(ph)) try {
+    ph.lensPlain = lensPhoto(ph) && !ph.glasses && !again;   // (2346)
+    if (lensPhoto(ph) && !ph.lensPlain) try {
       const cv = document.createElement("canvas"); cv.width = ph.src.width; cv.height = ph.src.height;
       cv.getContext("2d", {willReadFrequently: true}).drawImage(ph.src, 0, 0);
       got = lensGuess(cv, ph.L);
     } catch (er) { console.warn("the glasses' outline:", er); }
     ph.lensSide = got?.side || 0; ph.lensFor = ph.L;
-    return lensTidy(got || {...LENS_START, r: lensRound(0.25, 0.2)});
+    return lensTidy(got ? {...got, rim: Math.max(LENS_FINE, got.rim)} : {...LENS_START, r: lensRound(0.25, 0.2)});
   }
   function lensHtml(ph, sp) {
     if (!ph.accOn || !sp.acc?.glasses || !lensPhoto(ph) && !sp.lens) return "";
     const l = sp.lens, span = l && {...lensSpan(l.r), gap: l.gap, drop: l.drop, rim: l.rim};
     return `<label class="sc-check" title="Their pair, with its lenses the shape you set here"><input type="checkbox" id="scPhLens"${l ? " checked" : ""}> Shape the glasses to the photo</label>`
       + (!l ? "" : `<div class="sc-lens" role="group" aria-label="Shape of their glasses"><canvas id="scPhLensCv" width="720" height="360" role="img" aria-label="${lensPhoto(ph) ? "The photo with" : "A drawing of"} the outline of their lenses"></canvas>`
-        + `<p class="hint">${lensPhoto(ph) && Math.abs(lensTurn(ph.L)) > LENS_MAX_TURN ? "Their face is turned in this photo, so check the outline: one facing the camera works better." : "Drag the outline until it sits on the edge of the lenses. Drag inside one to move both."}</p>`
+        + `<p class="hint">${ph.lensPlain && lensPhoto(ph) ? "No glasses were found in the photo, so this is a plain outline. Drag it to change its shape." : lensPhoto(ph) && Math.abs(lensTurn(ph.L)) > LENS_MAX_TURN ? "Their face is turned in this photo, so check the outline: one facing the camera works better." : "Drag the outline until it sits on the edge of the lenses. Drag inside one to move both."}</p>`
         + `<details${ph.lensMore ? " open" : ""} id="scPhLensMore"><summary>Adjust with sliders</summary>`
         + LENS_SLIDE.map(([k, t, a, b]) => field(t, `<input type="range" id="scPhLens-${k}" min="0" max="100" value="${Math.round(100 * (span[k] - a) / (b - a))}">`)).join("") + `</details>`
-        + (lensPhoto(ph) ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhLensAgain" title="Finds the outline in the photo afresh">Start again from the photo</button></div>` : "") + `</div>`);
+        + (lensPhoto(ph) ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhLensAgain" title="Finds the outline in the photo afresh">${ph.lensPlain ? "Find them in the photo" : "Start again from the photo"}</button></div>` : "") + `</div>`);
   }
   // what the close-up shows: the photo levelled by the eyes, or a plain ground; to and from the eyes' own terms
   const lensView = (ph, cv) => { const q = cv.width / 1.8, x = ph.lensSide || 0; return {q, to: (a, b) => [cv.width / 2 + (a - x) * q, cv.height / 2 + (b - 0.06) * q], from: (X, Y) => [(X - cv.width / 2) / q + x, (Y - cv.height / 2) / q + 0.06]}; };
   function paintLens(set, ph) {
     const cv = set.querySelector("#scPhLensCv"), l = ph.spec?.lens;
     if (!cv || !l) return;
-    if (lensPhoto(ph) && ph.lensFor !== ph.L) lensFind(ph);   // (a saved one opened again: where the pair sits in this photo)
+    if (lensPhoto(ph) && ph.lensFor !== ph.L) { lensFind(ph); ph.lensPlain = false; }   // (a saved one opened again: where the pair sits in this photo)
     const g = cv.getContext("2d"), V = lensView(ph, cv);
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#3a3f45"; g.fillRect(0, 0, cv.width, cv.height);
     if (lensPhoto(ph)) {

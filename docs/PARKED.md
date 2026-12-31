@@ -15,11 +15,12 @@ Everything up to 9.07 (30 Dec 2026) went out with it.
 - New photo Sim: when the photo shows glasses, ticking Glasses and jewellery now picks the game's pair nearest theirs (rimless, thick, thin or round, and sunglasses by shape), not the same plain pair for everyone.
 - Photo Sims: "Glasses in the photo's colour…" makes their pair in the frame's own colour, which they then wear in Studio. New colours of glasses and jewellery you've made are in the menus too.
 - New photo Sim: a man's facial hair is painted on your Sim as in the photo, in its own shape, thickness and colour, and can be changed under Colours. Fewer clean-shaven men are given stubble they don't have.
-- New photo Sim: a beard well below the chin becomes a Solid beard, the game's own full one in the photo's outline. Choose it under Facial hair, and drag the outline on the photo or use the sliders.
+- New photo Sim: a beard well below the chin becomes a Solid beard, the game's own full one in the photo's outline. Choose it under Facial hair, and drag the outline on the photo or use the sliders. Where only the outline shows a beard, a button offers one.
 - New photo Sim: earrings in the photo are picked with Glasses and jewellery: studs and hoops, in gold, silver or the nearest stone. Hanging ones are offered, not put on.
 - Photo Sims: "Shape the glasses to the photo" gives their pair the photo's lenses. The outline is drawn on the photo, to drag into place or change with sliders.
 - Photo Sims have a Necklace menu: the game's own chains, chokers, beads and pendants.
 - Studio draws chandelier, fan and shell earrings with their holes, not as solid plates.
+- Photo Sims: the window says so when a man's facial hair is left off because he goes into the game as a teen or a child.
 - Studio: clothes you've made are listed by the name you gave them, and Make for the game no longer shows Front, Side and Back for glasses and jewellery, which it shows laid flat.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)

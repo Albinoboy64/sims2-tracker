@@ -126,7 +126,7 @@
   }
   // puts the photo's facial hair on them: false when there's none to put (asked: the player chose it, whether or not it was seen)
   function wearBeard(ph, sp = ph.spec, asked = false) {
-    if (!asked && solidWanted(ph) && Object.keys(ph.fhRead?.parts || {}).some(k => k === "h" || k === "j")) wearSolid(ph, sp);   // (P9: over the painted one, which they wear where it can't be)
+    if (!asked && solidWanted(ph) && chinSeen(ph)) wearSolid(ph, sp);   // (P9: over the painted one, which they wear where it can't be)
     const rd = ph.fhRead, parts = asked ? rd?.maybe : rd?.parts;
     if (ph.fhKept) { [sp.fhair, sp.beard] = ph.fhKept; ph.fhKept = null; return true; }
     if (!parts || !Object.keys(parts).length) return false;
@@ -142,13 +142,14 @@
   function beardHtml(ph, sp) {
     const f = sp.fhair;
     if (sp.solid) return solidHtml(ph, sp);
-    if (!f && !sp.beard && !sp.cmk?.beard && ph.fhTurned && beardAges(ph)) return `<p class="hint">Their face is turned too far in the photo to read facial hair. Pick any they have here.</p>`;
-    if (!f || !beardAges(ph)) return "";
+    const offer = solidOffer(ph, sp);
+    if (!f && !sp.beard && !sp.cmk?.beard && ph.fhTurned && beardAges(ph)) return `<p class="hint">Their face is turned too far in the photo to read facial hair. Pick any they have here.</p>` + offer;
+    if (!f || !beardAges(ph)) return offer;
     const most = Math.max(...Object.keys(FH_WORDS).map(k => f[k] || 0)), now = FH_THICK.reduce((b, x) => Math.abs(x[0] - most) < Math.abs(b[0] - most) ? x : b)[0];
     return `<div class="sc-fhair" role="group" aria-label="Facial hair as in the photo"><div class="sc-tools">`
       + Object.entries(FH_WORDS).map(([k, t]) => `<label class="sc-check"><input type="checkbox" id="scPhFh-${k}"${f[k] ? " checked" : ""}> ${t}</label>`).join("") + `</div><div class="sc-mvrow">`
       + field("Thickness", `<select id="scPhFhThick">${FH_THICK.map(([v, t]) => `<option value="${v}"${v === now ? " selected" : ""}>${t}</option>`).join("")}</select>`)
-      + field("Colour", `<input type="color" id="scPhFhRgb" value="${f.rgb}">`) + `</div></div>`;
+      + field("Colour", `<input type="color" id="scPhFhRgb" value="${f.rgb}">`) + `</div></div>` + offer;
   }
   // a change in those: true when it was one
   function beardChange(ph, t) {

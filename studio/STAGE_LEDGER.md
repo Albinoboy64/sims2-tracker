@@ -3843,7 +3843,7 @@ glasses, earrings and a nose piece. Not tried: the game itself.
 
 **Glasses in the photo's shape** (P8, 30 Dec 2026). Five frames given round, square, small and large lenses, looked at from the front and the side on a woman, a man and a boy: clean, square ones keep
 their corners on frames of about 12 points a side, and the bridge stays out of the nose. The first outline was looked at on 29 Commons photos of people in glasses taken near enough face on: right or
-nearly right on about 18, nearly all of them with a rim that can be seen; rimless and half-rimmed ones, glare and dark photos are off, and the player moves the line. Those photos were used in setting it, so this
+nearly right on about 18, nearly all of them with a rim that can be seen; rimless and half-rimmed ones, glare and dark photos are off, and the player moves the line. A rim found finer than 0.015 broke up on the Sim, so none starts finer (2345). Those photos were used in setting it, so this
 isn't a check. Tried in the window: dragging an edge, moving the pair, the sliders, off and on, saved and in a made-up SavedSims folder at four ages with the switch on, where the
 checker passed them. Not tried: the game itself.
 
@@ -3851,5 +3851,7 @@ checker passed them. Not tried: the game itself.
 on nearly all of them; a hand at the chin, a very pale old photograph and a second face beside theirs put it out. How far it ends below the chin parts long beards from the rest: 0.4 of the distance between
 the eyes' outer corners is the line. Checked on photos not used for that: of 46 Pexels men it gave one a solid beard and of 260 FairFace faces one, both rightly, and nobody wrongly. Beards that end just
 below the chin stay painted; the player can choose Solid beard. The game's beard was drawn at six outlines from three sides, and its widths come out within about 0.15 of those asked for (0.2 at the longest). It opens and
-shuts with the mouth. Tried in the window: dragging, sliders, away and back, start again, saved, and in a made-up SavedSims folder at four ages with the switch on (none for a child or teen), where the checker
+shuts with the mouth. **By the outline alone (2344):** without asking for hair read by its colour at the chin or jaw, it would also give one to 11 of the bearded men of Commons and the accessory portraits it was leaving bare, nearly all white
+beards, and wrongly to one with a microphone at his mouth. Of 657 more FairFace faces (about half men) the two readings together gave three, all rightly; the outline alone picked two more men rightly and four wrongly, of whom two were
+in profile. So by itself it's a button, not worn. Tried in the window: dragging, sliders, away and back, start again, saved, and in a made-up SavedSims folder at four ages with the switch on (none for a child or teen), where the checker
 passed them and the records match the game's own bearded Sims'. Not tried: the game itself.

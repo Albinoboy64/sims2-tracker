@@ -1252,7 +1252,8 @@ as Combed, and can be changed under Brows; **Brows in the photo's colour** makes
 their brows in the photo's own brow colour, and **Lipstick**, **Eyeshadow**, **Eyeliner**, **Blush** and **Facial hair in the photo's colour** do the same for
 those, once your Sim wears some. When a man's photo shows **facial hair**, it's painted on your Sim as in the photo: a moustache, the sides of the mouth, under the lip, chin,
 jaw and cheeks each on or off, how thick, and in its colour. Change any of it under Colours, or pick one of the game's own. A beard that ends well
-below the chin gets a **Solid beard** instead: the game's own full one, in the photo's outline, which you can drag into place on the photo or change with sliders. Ticking **Glasses and jewellery** when the photo shows glasses picks the game's pair nearest theirs (rimless, thick, thin or
+below the chin gets a **Solid beard** instead: the game's own full one, in the photo's outline, which you can drag into place on the photo or change with sliders. Where only its outline can be made out, as with some white beards,
+a button offers one. Ticking **Glasses and jewellery** when the photo shows glasses picks the game's pair nearest theirs (rimless, thick, thin or
 round; sunglasses by their shape), and **Glasses in the photo's colour** makes that pair in the frame's own colour. **Shape the glasses to the photo** gives that pair
 the photo's lenses: their outline is found and drawn on the photo close up, to drag into place or change with sliders. It's best from a photo that faces the camera. Earrings seen in the photo
 are picked too: studs and hoops, in gold, silver or the nearest stone. For hanging ones the window offers the game's nearest (there are none for men). They're only

@@ -1118,6 +1118,7 @@
     return gone.length ? `Their ${listOf(gone)} ${gone.length === 1 && ACC_ONE.some(k => gone[0] === ACC_WORDS[k]) ? "was" : "were"} left off.` : "";
   }
   const listOf = xs => xs.length > 1 ? xs.slice(0, -1).join(", ") + " and " + xs.at(-1) : xs[0] || "";
+  const beardWorn = sp => sp?.sex === "m" && !!(sp.beard || sp.fhair || sp.solid || sp.cmk?.beard || sp.cmk?.stubble);
   function photoGameHtml(ph) {
     const g = ph.game;
     if (!g) return "";
@@ -1149,6 +1150,7 @@
       + (ph.accOn && Object.keys(ph.spec?.macc || {}).length && !g.madeAcc ? `<p class="hint">The new colour of their ${Object.keys(ph.spec.macc).map(k => ACC_WORDS[k]).join(" and ")} hasn't had its test in the game yet, so they go in with the game's own colour.</p>` : "")   // (P3: MADE_ACC_IN_GAME)
       + (ph.spec?.fhair && !g.fhair && !ph.spec.solid && ["Adult", "Elder"].includes(age) ? `<p class="hint">Their facial hair in the photo's outline hasn't had its test in the game yet, so they go in with the nearest of the game's: ${esc((BEARDS.find(b => b[0] === ph.spec.beard)?.[1] || "none").toLowerCase())}.</p>` : "")   // (P2: FHAIR_IN_GAME)
       + (ph.spec?.solid && !g.solid && ["Adult", "Elder"].includes(age) ? `<p class="hint">Solid beards haven't had their test in the game yet, so theirs goes in painted on the face.</p>` : "")   // (P9: SOLID_IN_GAME)
+      + (["Child", "Teen"].includes(age) && beardWorn(ph.spec) ? `<p class="hint">${age === "Child" ? "Children" : "Teens"} have no facial hair in the game, so theirs is left off.</p>` : "")   // (2347)
       + (ph.accOn && ph.spec?.acc?.glasses && ph.spec.lens && !g.lens ? `<p class="hint">Glasses shaped to a photo haven't had their test in the game yet, so theirs go in with the game's own shape.</p>` : "")   // (P8: LENS_IN_GAME)
       + (ph.accOn && ph.spec?.acc?.necklace && !g.necklace ? `<p class="hint">Necklaces haven't had their test in the game yet, so theirs is left off.</p>` : "")   // (P7: NECKLACE_IN_GAME)
       + (ph.accOn ? accGameSay(g.necklace ? ph.spec : {...ph.spec, acc: {...ph.spec?.acc, necklace: ""}}, age, wornFor(ph) && !keptOff(ph, age) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
