@@ -111,16 +111,17 @@
     box.hidden = false; box.classList.toggle("side", !!o.side); dlgSide = o.side ? o : null;
     box.querySelector("[data-sc-dlg-close]").onclick = closeAsked;
     wire?.(box.querySelector(".sc-dlg"));   // (0.19: the dialog's own box, so what it listens for goes with it when it closes)
-    (box.querySelector("input, select, .btn.primary") || box.querySelector("button"))?.focus();
+    // (2391: the first that shows: Change… for a photo Sim has some hidden first, and the keyboard stayed behind the window)
+    ([...box.querySelectorAll("input, select, .btn.primary")].find(x => x.offsetWidth && !x.disabled) || box.querySelector("button"))?.focus();
   };
   // the photo Sim window open with a Sim, or changes to one, that isn't saved
   const photoLeft = () => { const ph = PH.open; return !!($("#scDialog #scPhSteps") && ph?.spec && (!ph.id || photoUnsaved(ph))); };
   // (audit of 8.47, item 46) a window opened only for a photo Sim or a song closes with it, rather than leaving an empty Scene
   const shut = () => {
-    const leaving = !!PH.leaving;   // (2358: something else opens in this window next)
+    const leaving = !!PH.leaving, back = S.backTo;   // (2358: something else opens in this window next)
     closeDialog();
     if (leaving) return;
-    if (S.onlyMaker && window.Studio?.inWindow && !S.scene?.sims.length && !S.scene?.items.length) close();
+    if (back || S.onlyMaker && window.Studio?.inWindow && !S.scene?.sims.length && !S.scene?.items.length) { close(); if (back) openPanel({kind: back}); }
   };
   // (8.35) × and Esc on the photo Sim window ask before a Sim that isn't saved is lost
   const closeAsked = () => {
@@ -152,7 +153,7 @@
     return new Promise(ok => { PH.leaving = ok; closeAsked(); });
   };
   const closeDialog = () => {
-    soundStop(); mvStop();
+    soundStop(); mvStop(); S.backTo = "";
     dlgSide?.end?.(); dlgSide = null;
     PH.onlineEnd?.(); PH.onlineEnd = PH.onlineUnkept = null;   // (Phase 4b, 2c: a try ends with the photo window)
     PH.dlgView?.close?.(); PH.dlgView = null;   // (13 Dec 2026: the photo window's 3D view)
@@ -233,6 +234,27 @@
       box.querySelector("#scSaveName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
     });
   }
+  // (2392) another name for a saved scene; nothing else of it is changed, and the one open now stays open
+  function renameDialog(id, was) {
+    dialog("Rename the scene", `<label class="sc-field"><span>Name</span><input type="text" id="scSaveName" maxlength="80" value="${esc(was)}"></label>`
+      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scSaveGo">Rename</button></div>`, box => {
+      const go = async () => {
+        if (saveBusy(box)) return;
+        const name = box.querySelector("#scSaveName").value.trim();
+        if (!name) return nameAsk(box, "#scSaveName", "scene");
+        saveBusy(box, true);
+        try {
+          const r = await api(`/api/studio/scene?id=${id}`);
+          await api("/api/studio/scene", {id, scene: {...r.scene, name}});
+          if (S.id === id) { S.scene.name = name; sideAndTop(); }
+          await openDialog(); toast("Renamed");
+        } catch (e) { toast(couldnt("rename the scene", e.message), true); }
+        saveBusy(box, false);
+      };
+      box.querySelector("#scSaveGo").onclick = go;
+      box.querySelector("#scSaveName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
+    });
+  }
   async function openDialog() {
     let list = [], aside = [];
     try { [list, aside] = await Promise.all([api("/api/studio/scenes").then(r => r.scenes), api("/api/studio/unsaved").then(r => r.scenes || []).catch(() => [])]); }
@@ -251,16 +273,19 @@
         : `<li class="sc-row"><div><b>${esc(s.name)}</b><small>${esc(s.who.join(", ") || "No Sims")}${s.sims > s.who.length ? ` and ${s.sims - s.who.length} more` : ""}`
           + `${s.items ? ` · ${s.items} piece${s.items === 1 ? "" : "s"} of furniture` : ""} · ${s.hood === current ? "" : esc(hoodName(s.hood)) + " · "}${esc(when(s.saved))}</small></div>`
           + `<button type="button" class="btn small primary" data-sc-open="${s.id}">Open</button>`
+          + `<button type="button" class="btn small" data-sc-rename="${s.id}" aria-label="Rename ${esc(s.name)}">Rename</button>`
           + `<button type="button" class="btn small" data-sc-share="${s.id}" title="One file to send to a friend with the tracker">Share</button>`
           + `<button type="button" class="btn small sq" data-sc-del="${s.id}" aria-label="Delete ${esc(s.name)}" title="Delete this saved scene">✕</button></li>`).join("") + `</ul>`
       : `<p class="hint">No saved scenes yet: Save scene keeps the one you're working on.</p>`)
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="scOpenShared" title="A scene, photo Sim or video a friend shared">Open a shared file…</button><button type="button" class="btn" id="scNew">New scene</button></div>`, box => {
       box.querySelectorAll("[data-sc-share]").forEach(b => b.onclick = () => window.Studio?.share("scene", [b.dataset.scShare]));   // (phase 4.3)
+      box.querySelectorAll("[data-sc-rename]").forEach(b => b.onclick = () => renameDialog(b.dataset.scRename, list.find(s => s.id === b.dataset.scRename)?.name || ""));   // (2392)
       box.querySelectorAll("[data-sc-aside]").forEach(b => b.onclick = async () => {   // (8.37, item 25)
         const at = +b.dataset.scAside, x = aside.find(y => y.at === at);
         if (!x) return;
         closeDialog();
-        if (await openDoc(x.scene)) { S.dirty = true; sideAndTop(); api("/api/studio/unsaved", {forget: at}).catch(() => {}); }
+        // (2392: forgotten only once the copy kept every few seconds is this scene: closed again unchanged, it could be in neither)
+        if (await openDoc(x.scene)) { S.dirty = true; S.lastAuto = ""; sideAndTop(); await autosave(true); if (S.lastAuto) api("/api/studio/unsaved", {forget: at}).catch(() => {}); }
       });
       box.querySelectorAll("[data-sc-asidedel]").forEach(b => b.onclick = async () => {
         try { await api("/api/studio/unsaved", {forget: +b.dataset.scAsidedel}); openDialog(); }

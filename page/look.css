@@ -53,7 +53,7 @@
 .lk-mark { color: var(--accent-strong); }
 
 /* ---- search boxes all like the one at the top (283) */
-.search input[type="search"] { border-radius: var(--r-pill); padding: 8px 12px 8px 34px; border: 1px solid var(--line); background: var(--panel-2); }
+.search input[type="search"] { border-radius: var(--r-pill); padding: 8px 12px 8px calc(18px + 1rem); border: 1px solid var(--line); background: var(--panel-2); }
 .search > .ic { width: 1rem; height: 1rem; left: 11px; }
 .help-search { max-width: 420px; margin-bottom: 10px; }
 

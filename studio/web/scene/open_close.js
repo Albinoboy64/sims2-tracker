@@ -21,6 +21,7 @@
     }
     closePanel(true);
     const first = !S.open;
+    if (first && !S.quiet) S.backTo = opts.maker && opts.back && !window.Studio?.inWindow ? opts.back : "";   // (2391: the page its window was opened from, to go back to)
     // (audit of 8.47, item 46) opened only for a photo Sim or a song: its window alone, without the last scene read
     // and drawn first. The last scene stays as it was kept, and comes back when Scene itself is asked for
     if (opts.maker && first && !S.scene) {

@@ -176,7 +176,7 @@ lipstick""".split()), key=len, reverse=True)
 
 # (28 Dec) words in the names of the game's own things that WORDS hadn't got, and THINGS_SAID: runs its file names join, shorten or spell their
 # own way, as they're said ("hcross", an awning's piece). All 6,635 names were read through, before and after.
-THINGS_SAID = dict(x.split("=") for x in re.split(r"[;\n]+", """accessorymp=accessory MP;aflip=A flip;aircubical=air cubical;amberht=amber half T;amberqt=amber quarter T;antfarm=ant farm;aplus=A plus
+THINGS_SAID = dict(x.split("=") for x in re.split(r"[;\n]+", """accessorymp=accessory MP;aflip=A flip;neut=neutral;aircubical=air cubical;amberht=amber half T;amberqt=amber quarter T;antfarm=ant farm;aplus=A plus
 aquaduct=aqueduct;artscrafts=arts and crafts;ashpile=ash pile;ashpilesim=ash pile Sim;awninght=awning half T;awningqt=awning quarter T;bakepan=baking pan
 bartumbler=bar tumbler;becheatedon=be cheated on;bepotty=be potty;bestof=best of;betaughttotalk=be taught to talk;bewareof=beware of;birdcage=bird cage
 blackht=black half T;blackqt=black quarter T;blueht=blue half T;blueqt=blue quarter T;boldlygo=boldly go;bookt=book T piece;bordera=border A

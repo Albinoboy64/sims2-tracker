@@ -199,6 +199,7 @@
   // looked at again, close (a square of about twice the head, drawn bigger)
   async function findFaces(src) {
     const fl = await faceModelOnce(), W = src.width, H = src.height, out = [];
+    let people = 0;   // (2392: everyone the pose model sees, so a group's photo says whose face is used)
     const add = (L, mx, my, mw, mh) => {
       const pts = L.map(p => ({x: mx + p.x * mw, y: my + p.y * mh, z: p.z * mw}));
       const xs = pts.slice(0, 468).map(p => p.x), ys = pts.slice(0, 468).map(p => p.y), box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
@@ -213,6 +214,7 @@
       const crop = document.createElement("canvas"); crop.width = crop.height = 512;
       const g = crop.getContext("2d");
       for (const P of (await pm.detect(src)).landmarks || []) {
+        people++;
         const head = P.slice(0, 11), xs = head.map(p => p.x * W), ys = head.map(p => p.y * H);
         const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 8), side = span * 2.6;
         const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2, x0 = cx - side / 2, y0 = cy - side / 2;
@@ -237,8 +239,12 @@
         o.L = pts; o.box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
       }
     }
-    return out.sort((a, b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]) - (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]));
+    out.sort((a, b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]) - (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]));
+    return Object.assign(out, {people});
   }
+  // (2392) the hairstyles found, those of a costume (a vampire's headdress, a bride's veil or tiara) after the ordinary ones: hair of that
+  // outline is seldom under one, and the first is put on them by itself. They're still in the list
+  const ordinaryFirst = hs => { const odd = x => /vampire|veil|tiara/i.test(x[1]); return [...hs.filter(x => !odd(x)), ...hs.filter(odd)]; };
   const why = (e, dflt = "the tracker didn't answer") => errWhy(e) || dflt;   // (a reason after "Couldn't X: "; D13: the page's own wording)
   const b64 = (s, T) => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); return new T(b.buffer, 0, b.byteLength / T.BYTES_PER_ELEMENT); };
   // a head drawn front on in software (no 3D context): its own axes, x across, y to the front, z up; each point's

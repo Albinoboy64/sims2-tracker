@@ -49,7 +49,7 @@ def recolours_in_game(h, sc, hood_key):
         return {"recolours": []}
     out = [{"file": r["file"], "what": r.get("what"), "made": r.get("made"), "state": r["state"], "kind": r["kind"], "pack": _made_switched_on(r),
             # (plan 321) Share needs how it was made: a moving painting's pictures are never kept, nor was anything before 7.92
-            "noshare": "sizes" if r["kind"] in ("table", "decor") else "photohair" if "PHOTO_HAIR_IN_GAME" in (r.get("uses") or ()) else "" if sharing.recipe_of(os.path.dirname(sc.root), r.get("sha256")) else "moving" if "MOVING_IN_GAME" in (r.get("uses") or ()) else "old",
+            "noshare": sharing.why_not_shared(r) if not sharing.recipe_of(os.path.dirname(sc.root), r.get("sha256")) else "",
             "again": can_make_again(sc, r)}
            for r in m["made"] if r.get("kind") in MADE_KINDS and r.get("place", "downloads") == "downloads" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.folder, r["file"])))]
@@ -658,7 +658,7 @@ def make_items(h, sc, qs, every=False):
             if not key or key not in planner.install.idx.get("gzps", {}) or not (front or side):
                 continue
             views = " and ".join(w for w, x in (("face on", front), ("side", side)) if x)
-            out.append({"key": key, "label": "%s's hairstyle" % sim.get("name", "A photo Sim"), "who": {"f": "women", "m": "men"}.get(sim.get("sex"), ""),
+            out.append({"key": key, "label": "%s's hairstyle" % sim.get("name", "A photo Sim"), "who": who_ages([sim["age"].lower()], sim.get("sex")) if sim.get("age") in ("Child", "Teen", "Elder") else {"f": "women", "m": "men"}.get(sim.get("sex"), ""),
                         "file": "", "what": "hairstyle, made to the photo " + views, "name": sim.get("sname") or "", "sim": sim["id"]})
         items = [x for x in out if not find or any(find in x[f].lower() for f in ("label", "name", "who"))]
         return {"items": items[:MAKE_LIST_MAX], "total": len(items)}
@@ -891,7 +891,7 @@ def make_plan(h, sc, body):
         front, side = _hair_fits(sim)
         return {"kind": kind, "what": "hairstyle", "sex": sex, "ages": [], "textures": [], "parts": len(cols),
                 "colours": [str(recolour.props_of(it).get("name", "")) for _k, it, _r in cols], "views": [bool(front), bool(side)],
-                "tested": HAIRSTYLES_IN_GAME, "from": sim.get("sname") or "the game's hairstyle"}
+                "tested": HAIRSTYLES_IN_GAME, "from": _style_said(sim.get("sname")) or "the game's hairstyle"}
     if kind == "skins":   # (Phase 4b group 3)
         from studio import skins
         ssrc = _skin_source(planner, install)
@@ -977,12 +977,19 @@ def make_plan(h, sc, body):
             "parts": len(pl["parts"]), "tested": True, **({"unread": True} if pl["unread"] else {})}
 
 
+def _style_said(name):
+    """(2390) A photo Sim's hairstyle in words, where its name is the game's file name: 'cmhairshortcenterspike_black' -> 'Short centre spike, black'."""
+    m = re.fullmatch(r"[a-z][mfu]hair([a-z0-9]+)_([a-z]+)", name or "")
+    return "%s, %s" % (_hair_words(m.group(1)), m.group(2)) if m else name
+
+
 def _colour_name(material, base, subset):
     """'sofaclub_fabric_dkcamel' -> 'Dark camel': one of the game's colours for a part, in words."""
     rest = material[len(base) + 1:] if material.startswith(base + "_") else material
     if rest.startswith(subset + "_"):
         rest = rest[len(subset) + 1:]
-    return _words(rest.replace("_", "")) or material
+    said = _words(rest.replace("_", "")) or material
+    return re.sub(r"^[A-Za-z]{1,2} (\d+)$", r"Design \1", said)   # (2390: "Dm 1", one of a painting's pictures, told a player nothing)
 
 
 def _size_of(src, name):

@@ -163,6 +163,15 @@ def load_last_name(root, rel, others):
     return loadorder.later_name(rel, others, lambda r: os.path.exists(os.path.join(root, r)))
 
 
+def _moved_said(rels, most=5):
+    """(2392) Which files had been set aside when something stopped the rest, by name, for the end of a message; "" for none."""
+    if not rels:
+        return ""
+    names = [os.path.basename(r) for r in rels[:most]]
+    more = len(rels) - len(names)
+    return " Set aside: " + ", ".join(names) + (" and %d more" % more if more else "") + "."
+
+
 class Changes:
     """One open change set per game folder (instance id), kept in the data folder."""
 
@@ -296,13 +305,13 @@ class Changes:
         """(2375) A change that failed before anything moved leaves no open set: the page has nothing to undo in one, and
         "Find the problem file" waited for it to be finished."""
         with self.lock:
-            folder = self._open_dir(inst)
             try:
+                folder = self._open_dir(inst)
                 state = self._state(folder) if folder else None
                 if state and not state["actions"] and not state.get("pending") and not state.get("undoing") \
                         and set(os.listdir(folder)) <= {"state.json", "snapshot.json"}:
                     shutil.rmtree(folder)
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError, TypeError):   # (what went wrong first is what's said)
                 pass
 
     @_tells
@@ -315,9 +324,12 @@ class Changes:
         with self.lock:
             folder, state = self._start(inst, downloads, progress and (lambda f: progress(0.9 * f, "Recording every file in Downloads first, so Undo can put it all back")), stop)
             self._game_closed()
-            moved = 0
+            moved, gone = 0, []
             for k, rel in enumerate(rels):
-                self._game_closed(moved, every=1.0)
+                try:
+                    self._game_closed(moved, every=1.0)
+                except InterruptedError as e:
+                    raise InterruptedError(str(e) + _moved_said(gone)) from None
                 if progress:
                     progress(0.9 + 0.1 * k / max(1, len(rels)), "Moving the files")
                 full = ccscan.file_in(downloads, rel)
@@ -326,9 +338,13 @@ class Changes:
                         self._aside(folder, state, full, os.path.relpath(full, os.path.realpath(downloads)), reason)
                     except ValueError as e:   # not enough space for a copy to another drive (7.56)
                         if moved:
-                            raise ValueError(f"{e} {moved} file{'s were' if moved > 1 else ' was'} set aside first: Undo puts {'them' if moved > 1 else 'it'} back.") from None
+                            raise ValueError(f"{e} {moved} file{'s were' if moved > 1 else ' was'} set aside first: Undo puts {'them' if moved > 1 else 'it'} back.{_moved_said(gone)}") from None
+                        raise
+                    except OSError as e:   # (2392: which file it was, and which had moved before it)
+                        e.set_aside, e.stuck = _moved_said(gone), os.path.basename(rel)
                         raise
                     moved += 1
+                    gone.append(rel)
             return moved
 
     def _aside(self, folder, state, full, rel, reason, then=None):

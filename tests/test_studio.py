@@ -7367,7 +7367,7 @@ class SceneUxPage(unittest.TestCase):
         """D2, D5, D6, D7/E22, D8/E10, D9."""
         self.assertIn('box.querySelector("[data-sc-dlg-close]").onclick = closeAsked;', self.scene)
         self.assertIn("if (dlg) return closeAsked();", self.scene)
-        self.assertIn("Close without saving?</b> ${ph.id ? \"Your latest changes aren't saved.\" : \"This Sim isn't saved yet.\"}", self.scene)
+        self.assertIn("Close without saving?\"}</b> ${ph.id ? \"Your latest changes aren't saved.\" : \"This Sim isn't saved yet.\"}", self.scene)
         self.assertIn("Stopped finding the people in ${MV.bgJob.name", self.scene)
         self.assertIn("The story page's ${STORY.shots.length} shots weren't saved.", self.scene)
         self.assertIn("Shots are kept until Scene closes.", self.scene)

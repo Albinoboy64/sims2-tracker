@@ -1666,6 +1666,7 @@ class Face3dTests(unittest.TestCase):
 
         class M:
             v, n, _g = [(0.0, 0.0, -0.3), (0.0, 0.0, 0.2)], [(0.0, 0.0, 1.0)] * 2, {"joints": []}
+            t = []
         moved, _ = face3d.on_joint(M, nodes, "chairdining_rot")
         self.assertEqual([round(p[2], 5) for p in moved], [0.0, 0.5], "drawn on its node: its foot on the floor")
 

@@ -604,7 +604,8 @@ function renderBabyPanel() {
    eyes and hair, and sends a mesh + textures per stage; this draws them with plain WebGL. */
 function f3dHtml(A, B) {
   const st = panel.f3d && panel.f3d.pair === A.guid + B.guid ? panel.f3d : null, d = st?.data;
-  const opts = (d?.styles || []).map(s => `<option value="${esc(s)}"${st.style === s ? " selected" : ""}>${esc(s)}</option>`).join("");
+  const said = s => d.style_words?.[s] || s, all = (d?.styles || []).slice().sort((a, b) => said(a).localeCompare(said(b)));
+  const opts = all.map((s, i) => { const twin = all.slice(0, i).filter(x => said(x) === said(s)).length; return `<option value="${esc(s)}"${st.style === s ? " selected" : ""}>${esc(said(s))}${twin ? ` ${twin + 1}` : ""}</option>`; }).join("");
   const sexSel = `<select id="f3dSex" aria-label="Girl or boy"><option value="">Girl or boy</option><option value="f"${st?.sex === "f" ? " selected" : ""}>Girl</option><option value="m"${st?.sex === "m" ? " selected" : ""}>Boy</option></select>`;
   const more = store.get("f3dMore", false), pinned = Object.values(st?.pins || {}).some(v => v && v !== "-");
   // (Part 7) while the faces are made: a place for each face, each with the progress (f3dBar fills them)

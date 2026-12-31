@@ -11,7 +11,7 @@ import os
 import safefile
 
 FOLDER = "Sims 2 Tracker made"     # (dbpf_write.FOLDER: where made packages go in Downloads)
-MAX_BYTES = 8 * 1024 * 1024         # a record bigger than this isn't one the tracker wrote
+MAX_BYTES = 64 * 1024 * 1024        # a record bigger than this isn't one the tracker wrote
 KINDS = {"recolour": "a colour", "furniture": "furniture", "makeup": "make-up", "eyes": "an eye colour",
          "covering": "a wall or floor", "skin": "a skin tone", "hairstyle": "a hairstyle", "table": "a piece of furniture",
          "decor": "decor", "accessories": "glasses or jewellery", "clothes": "clothes", "petcoat": "a pet coat"}   # (every kind studio_server.MADE_KINDS puts in Downloads; a test keeps them in step)

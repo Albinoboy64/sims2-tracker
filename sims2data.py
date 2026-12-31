@@ -1070,11 +1070,12 @@ def _genes(xml):
     return out
 
 
-def career_guid_of(ver, guid):
+def career_guid_of(ver, guid, own=None):
     """The career GUID stored at 0xBE, or 0. Base-game records (version 0x20: the Legacy Collection's untouched
     premade townies) hold per-Sim running numbers there instead, so anything that isn't a known career counts
-    as no career rather than "Unknown (...)" (55 such townies in N001-N003)."""
-    return 0 if ver <= 0x20 and "%08x" % guid not in CAREERS else guid
+    as no career rather than "Unknown (...)" (55 such townies in N001-N003). (2365) 52 more of the game's own hold the Sim's own
+    GUID there (own), in later records too: no career either, not custom content's."""
+    return 0 if (ver <= 0x20 or guid == own) and "%08x" % guid not in CAREERS else guid
 
 
 def _career(guid, level):
@@ -1619,7 +1620,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                 continue
             nm = names.get(guid, ("", ""))
             first, last = nm
-            career_guid = career_guid_of(ver, _u32(d, O_CAREER))
+            career_guid = career_guid_of(ver, _u32(d, O_CAREER), guid)
             level = _u16(d, O_LEVEL)
             career = job = ""
             lvl = ""

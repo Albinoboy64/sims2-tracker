@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
 # Bump when the decoder starts reading something new, so stored neighborhoods
 # are re-read once on start-up (3 = family trees + life-stage portraits).
-DECODER_VERSION = 32  # 32 = the age in Sim days as the game counts it, every member of the townie pools; 31 = the aspiration meter at the save, permanent platinum, the age in Sim days, want numbers not known to be money left out; 30 = lifetime happiness, the points each want and fear pays, wants of Sims with no lifetime want; 29 = the real age countdown (0xC2) and the stage length; 28 = voice type for Studio's voices; 27 = body flags (fat, pregnant, fit) for the 3D views; 26 = memories, inventories and wants in base-game-format neighborhoods (Pleasantview, Strangetown, Veronaville until played in a newer game); 25 = bios, household and neighborhood stories, born personality, school, inventory (illness, clubs, rewards), the game that last saved; 24 = wants and fears for every Sim (not just one), pregnancies, base-game careers; 23 = raw genes for the game-exact Baby Planner, "passes on no genes"; 22 = skin tone range genes, alien eyes, game skin names; 21 = reputation, grilled cheese; 20 = hidden skills, fitness, influence, witch magic, learned abilities; 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+DECODER_VERSION = 33  # 33 = a premade townie's own number no longer read as a career; 32 = the age in Sim days as the game counts it, every member of the townie pools; 31 = the aspiration meter at the save, permanent platinum, the age in Sim days, want numbers not known to be money left out; 30 = lifetime happiness, the points each want and fear pays, wants of Sims with no lifetime want; 29 = the real age countdown (0xC2) and the stage length; 28 = voice type for Studio's voices; 27 = body flags (fat, pregnant, fit) for the 3D views; 26 = memories, inventories and wants in base-game-format neighborhoods (Pleasantview, Strangetown, Veronaville until played in a newer game); 25 = bios, household and neighborhood stories, born personality, school, inventory (illness, clubs, rewards), the game that last saved; 24 = wants and fears for every Sim (not just one), pregnancies, base-game careers; 23 = raw genes for the game-exact Baby Planner, "passes on no genes"; 22 = skin tone range genes, alien eyes, game skin names; 21 = reputation, grilled cheese; 20 = hidden skills, fitness, influence, witch magic, learned abilities; 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
                      # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
 
 # Fields whose changes are written to the history log.
@@ -655,17 +655,22 @@ class Store:
                 ids.append(cur.lastrowid)
         return ids
 
-    def edit_note(self, hood, note_id, text, pics=None):
+    def edit_note(self, hood, note_id, text, pics=None, since=None):
+        """since (2385): when the note had last been changed as this change began. False, with nothing saved, if it has been changed since
+        in another window or on the phone, unless to the very same words."""
         with self.lock, self.conn:
-            r = self.conn.execute("SELECT subject, text, pics FROM journal WHERE hood=? AND id=?", (hood, note_id)).fetchone()
+            r = self.conn.execute("SELECT subject, text, pics, updated FROM journal WHERE hood=? AND id=?", (hood, note_id)).fetchone()
             if not r:
                 raise KeyError("note not found")
             new_pics = json.dumps(pics) if pics else None
             if r["text"] == text and (r["pics"] or None) == new_pics:
-                return
+                return True
+            if since is not None and abs(r["updated"] - since) > 1e-6:
+                return False
             self.conn.execute("UPDATE journal SET text=?, updated=?, pics=? WHERE id=?", (text, time.time(), new_pics, note_id))
             if r["text"] != text:
                 self._log_note(hood, r["subject"], "note_edited", r["text"], text)
+            return True
 
     def delete_note(self, hood, note_id):
         with self.lock, self.conn:

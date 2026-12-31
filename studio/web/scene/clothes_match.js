@@ -76,7 +76,7 @@
       if (got.error) return toast(got.error, true);
       while (here()) {
         PH.shapeNeeds = await api("/api/studio/photo/clotheslooks.json"); draw();
-        if (PH.shapeNeeds.model) return toast("The model is here. Press Find the closest to the photo, or Look again, under Clothes.");
+        if (PH.shapeNeeds.model) return toast("The model is here. Press Find the closest to the photo, or Look again, under Hair and clothes.");
         if (PH.shapeNeeds.model_job?.state !== "running") return;
         await new Promise(r => setTimeout(r, 1500));
       }

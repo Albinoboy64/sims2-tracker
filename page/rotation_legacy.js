@@ -218,6 +218,13 @@ async function saveOrder(ids, msg) {
   await refresh(true); keepFocus(renderPanel); if (msg) toast(msg);   // (8.35) Move to the end keeps the keyboard on the row's ⋯
   return true;
 }
+/* (2392) a household moved by hand, with Undo as Move to the end has: a slip used to take a drag back to put right. */
+async function rotMoved(id, order) {
+  const r = rot(), own = r.fixed?.length ? r.order || [] : [];
+  if (!await saveOrder(order, null)) return false;
+  undoToast(`${famNameOf(id)} moved`, () => saveOrder(own, "Order put back"));
+  return true;
+}
 function wireRotationDrag(list) {
   if (!list) return;
   const ids = () => [...list.querySelectorAll("[data-rot-fam]")].map(el => +el.dataset.rotFam);
@@ -243,8 +250,8 @@ function wireRotationDrag(list) {
     if (dragId == null || !row || +row.dataset.rotFam === dragId) { clear(); dragId = null; return; }
     const after = row.classList.contains("drop-after"), order = ids().filter(x => x !== dragId);
     order.splice(order.indexOf(+row.dataset.rotFam) + (after ? 1 : 0), 0, dragId);
-    clear(); dragId = null;
-    saveOrder(order, "Order saved");
+    const id = dragId; clear(); dragId = null;
+    rotMoved(id, order);
   });
   list.addEventListener("dragend", () => { clear(); dragId = null; });
   list.addEventListener("keydown", e => {   // (8.37, item 51) Alt+↑ / Alt+↓ on a household moves it, as on Today and the table
@@ -260,7 +267,7 @@ function wireRotationDrag(list) {
     if (j < 0 || j >= order.length) return;
     order.splice(i, 1); order.splice(j, 0, id);
     const dir = b.dataset.rotMove;
-    saveOrder(order, "Order saved").then(ok => ok && refocus(`[data-rot-fam="${id}"] [data-rot-move="${dir}"]:not([disabled])`, `[data-rot-fam="${id}"] [data-rot-move]:not([disabled])`));
+    rotMoved(id, order).then(ok => ok && refocus(`[data-rot-fam="${id}"] [data-rot-move="${dir}"]:not([disabled])`, `[data-rot-fam="${id}"] [data-rot-move]:not([disabled])`));
   });
 }
 /* Households living in an attached area (University, Downtown...): in this rotation, their own, or left out. */
@@ -665,7 +672,7 @@ function chalItemHtml(it, x, d) {
   const aws = it.auto ? (it.awards.length ? `<details><summary>${counted} ${from}${mine ? ", and your count" : ""}</summary><ul class="chal-awards">${it.awards.map(a => chalAwardHtml(a, d)).join("")}</ul></details>` : `<small class="hint">Nothing ${game ? "seen in the game" : "in your saves"} yet</small>`) : "";
   if (it.kind === "twins_final_gen" && !it.awards.length) note = `<small class="hint">Counted once generation ${Math.max(0, ...d.items.filter(i => i.kind === "generations" && i.on).map(i => i.opts.last || 10)) || 10} is born, or when you finish the challenge.</small>`;
   const src = it.kind === "manual_count" ? "You count" : it.kind === "manual_check" ? "You tick" : game ? (mine ? "Seen in the game · your count" : "Seen in the game") : "From your saves";
-  return `<div class="chal-item${x.on === false ? " off" : ""}"><div class="chal-row"><span>${esc(it.label)}${x.on === false ? " (switched off)" : ""} <span class="chal-src">${src}</span></span>${ctl}<b class="chal-pts">${pts}</b></div>${note}${aws}</div>`;
+  return `<div class="chal-item${x.on === false ? " off" : ""}"><div class="chal-row"><span>${esc(it.label)}${x.on === false ? " (switched off)" : ""} <span class="chal-src">${src}</span></span>${ctl}<b class="chal-pts">${pts}</b></div>${note}${note && aws ? " " : ""}${aws}</div>`;
 }
 function chalAwardHtml(a, d) {
   return `<li><label title="Untick to leave this out"><input type="checkbox" data-chal-off="${esc(a.id)}" ${a.off ? "" : "checked"}> ${a.sim ? `<button class="simlink" data-open-sim="${esc(a.sim)}">${esc(a.text)}</button>` : esc(a.text)}</label> `
@@ -701,12 +708,12 @@ function chalEditHtml(c) {
   return `<p class="hint">Change the points (a minus number takes points off), make an item a goal (its points once, when it happens), cap it, or switch it off. Changes save by themselves. <span id="chalSaved" class="chal-saved" role="status">${Date.now() - (panel.chalSavedAt || 0) < 4000 ? "Saved" : ""}</span></p>`
     + `<p class="chal-set"><label>Founder ${chalFounderPick("chalFounderSet", c.fam_id, d.founder)}</label>`
     + (d.items.some(i => i.opts?.per_pack) ? ` <label>Expansion packs <input id="chalPacks" type="number" min="0" max="50" step="1" style="width:64px" value="${d.packs ?? ""}" placeholder="${chal.packs_found ?? 0}"></label> <span class="hint">The money score uses them. The tracker found ${chal.packs_found ?? 0} in your game; leave the box empty to use that.</span>` : "") + `</p>`
-    + `<div class="chal-edit chal-edit-head" aria-hidden="true"><span class="h-name">Name</span><span class="h-mode">Counts as</span><span class="h-num">Points</span><span class="h-num">Cap</span>${adv ? `<span class="h-cat">Category</span>` : ""}<span>On</span><span class="h-x"></span></div>`
+    + `<div class="chal-edit chal-edit-head" aria-hidden="true"><span class="h-mode">Counts as</span><span class="h-num">Points</span><span class="h-num">Cap</span>${adv ? `<span class="h-cat">Category</span>` : ""}<span class="h-on">On</span><span class="h-x"></span></div>`
     + d.items.map(it => `<div class="chal-edit" data-item="${it.id}"><input data-f="label" maxlength="80" value="${esc(it.label)}" aria-label="Item name">`
       + `<select data-f="mode" aria-label="Points or goal: ${esc(it.label)}"><option value="points"${it.mode === "points" ? " selected" : ""}>points each</option><option value="goal"${it.mode === "goal" ? " selected" : ""}>a goal</option></select>`
       + `<input data-f="points" type="number" step="any" min="-100" max="100" value="${it.points}" aria-label="Points for ${esc(it.label)}">`
       + `<input data-f="cap" type="number" step="any" min="0" max="1000" placeholder="no cap" value="${it.cap ?? ""}" aria-label="Cap for ${esc(it.label)}">`
-      + (adv ? `<input data-f="category" maxlength="30" value="${esc(it.category || "")}" placeholder="category" aria-label="Category for ${esc(it.label)}" style="width:120px">` : "")
+      + (adv ? `<input data-f="category" maxlength="30" value="${esc(it.category || "")}" placeholder="category" aria-label="Category for ${esc(it.label)}">` : "")
       + `<label class="h-on"><input type="checkbox" data-f="on" ${it.on ? "checked" : ""} aria-label="${esc(it.label)} on"></label>`
       + `<button class="btn link small" data-chal-del="${it.id}" aria-label="Remove ${esc(it.label)}">✕</button>`
       + `<small class="hint" style="flex-basis:100%;margin:0">${esc(kinds[it.kind]?.label || it.kind)} ${Object.entries(kinds[it.kind]?.opts || {}).map(([n, t]) => optHtml(it, n, t)).join(" ")}</small></div>`).join("")

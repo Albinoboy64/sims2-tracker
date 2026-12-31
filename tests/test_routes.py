@@ -126,6 +126,24 @@ class RouteTable(TempCase):
         self.assertEqual(self.req("POST", path, {"subject": "0000a001", "text": "put back", "created": 1700000000.5}), 200)
         self.assertEqual([n["created"] for n in self.store.journal(self.home)["0000a001"] if n["text"] == "put back"], [1700000000.5])
 
+    def test_a_note_changed_elsewhere_meanwhile_isnt_written_over(self):
+        """2385: an edit begun before the note was changed on the phone took its place without a word."""
+        import time
+        from helpers import sim
+        fams = [{"id": 1, "name": "Roseland", "lot": 11, "funds": 900, "household": True, "members": ["0000a001"], "lot_saved": None, "area": ""}]
+        self.store.ingest({"id": self.home, "stamp": time.time(), "name": "Test Valley", "families": fams, "sims": [sim(guid="0000a001")], "rels": []})
+        path = f"/api/journal/{self.home}"
+        note = lambda: self.store.journal(self.home)["0000a001"][0]   # noqa: E731
+        self.assertEqual(self.req("POST", path, {"subject": "0000a001", "text": "first"}), 200)
+        began = note()["updated"]
+        self.assertEqual(self.req("POST", path, {"subject": "0000a001", "id": note()["id"], "text": "from the phone"}), 200)
+        self.assertEqual(self.req("POST", path, {"subject": "0000a001", "id": note()["id"], "text": "mine", "since": began}), 409)
+        self.assertEqual(note()["text"], "from the phone")
+        self.assertEqual(self.req("POST", path, {"subject": "0000a001", "id": note()["id"], "text": "mine", "since": note()["updated"]}), 200)
+        self.assertEqual(note()["text"], "mine")
+        for bad in ("now", True, [1]):
+            self.assertEqual(self.req("POST", path, {"subject": "0000a001", "id": note()["id"], "text": "x", "since": bad}), 400)
+
     def test_every_route_in_the_server_is_in_this_table(self):
         with open(server.__file__, encoding="utf-8") as f:
             src = f.read()

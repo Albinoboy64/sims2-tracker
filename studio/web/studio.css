@@ -487,7 +487,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-step { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: .8125rem; padding: 3px 10px 3px 4px; border-radius: var(--r-pill, 999px); cursor: pointer; }
 .sc-step b { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--panel-2, var(--line)); font-size: .75rem; }
 .sc-step.on { color: var(--ink); border-color: var(--accent); }
-.sc-step.on b { background: var(--accent); color: var(--on-accent, #fff); }
+.sc-step.on b { background: var(--accent); color: var(--accent-ink, #fff); }
 .sc-step.done b { background: var(--accent-soft, var(--line)); }
 .sc-phbox { position: relative; flex: 1; min-width: 0; max-width: 50%; min-height: 150px; border-radius: 8px; background: var(--panel-2, #0002); border: 1px dashed var(--line); display: flex; }
 .sc-phbox[hidden] { display: none; }

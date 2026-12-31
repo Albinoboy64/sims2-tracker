@@ -24,6 +24,8 @@ function noteCounter(ta) {
   const show = () => { const n = ta.value.length; c.textContent = n > 18000 ? `${n.toLocaleString()} of 20,000 characters` : ""; };
   ta.addEventListener("input", show); show();
 }
+const noteEdits = new Map();   // (2385) notes being changed, by number: {hood, text, since: when the note was last changed as the change began}
+let notesKeep = null;   // (keeps what's typed in the panel shown now, for a redraw that's asked for later: Undo)
 let noteDraft = null;   // (a new note being written, kept while another note's Save or Delete redraws the panel)
 function wireNotes(subject, famId) {
   const ta = $("#noteText");
@@ -33,14 +35,28 @@ function wireNotes(subject, famId) {
     $("#notePicker").querySelectorAll("[data-pic]").forEach(b => { const on = picked.includes(b.dataset.pic); b.classList.toggle("sel", on); b.setAttribute("aria-pressed", String(on)); });
     if ($("#picCount")) $("#picCount").textContent = picked.length ? `${picked.length} picked` : "";
     if ($("#picDone")) $("#picDone").textContent = picked.length ? `Done (${picked.length})` : "Done"; };
-  const dirty = () => { panelDirty = !!ta.value.trim() || picked.length > 0; };
+  const editBox = id => $("#dBody").querySelector(`#edit-${id}`);
+  const keepEdits = () => { for (const [id, x] of noteEdits) { const el = editBox(id); if (el) x.text = el.value; } };
+  const dirty = () => { panelDirty = !!ta.value.trim() || picked.length > 0 || [...noteEdits.keys()].some(editBox); };
+  const editNote = (li, id, text) => {
+    li.innerHTML = `<label class="sr" for="edit-${id}">Edit note</label><textarea id="edit-${id}" maxlength="20000">${esc(text)}</textarea>`
+      + `<div class="meta"><span class="spacer"></span><button class="btn small" data-note-act="cancel">Cancel</button><button class="btn primary small" data-note-act="save">Save</button></div>`;
+    dirty();
+  };
   ta.addEventListener("input", dirty);
   if (noteDraft && noteDraft.subject === subject && noteDraft.hood === current) {   // (audit 20 Dec: it was wiped)
     ta.value = noteDraft.text; picked = noteDraft.picked;
     showPicked(); dirty();
   }
   noteDraft = null;
-  const reload = async msg => { panelDirty = false; toast(msg); await refresh(true); renderPanel(); };
+  // (2385) one being changed is open again as it was typed, when another's Save, Delete or Add drew the panel again
+  for (const [id, x] of [...noteEdits]) {
+    const li = $("#dBody").querySelector(`[data-note="${id}"]`);
+    if (li && x.hood === current && x.again) { x.again = false; editNote(li, id, x.text); } else noteEdits.delete(id);
+  }
+  notesKeep = () => { keepDraft(); keepEdits(); };
+  const redraw = async () => { keepEdits(); for (const x of noteEdits.values()) x.again = true; panelDirty = false; await refresh(true); renderPanel(); };
+  const reload = async msg => { toast(msg); await redraw(); };
   const add = oneAtATime(async () => {
     const text = ta.value.trim();
     if (!text && !picked.length) { ta.focus(); return toast("Write the note first", false); }
@@ -85,18 +101,24 @@ function wireNotes(subject, famId) {
     const note = notesFor(subject).find(n => n.id === id);
     const act = b.dataset.noteAct;
     if (act === "edit") {
-      panelDirty = true;
-      li.innerHTML = `<label class="sr" for="edit-${id}">Edit note</label><textarea id="edit-${id}" maxlength="20000">${esc(note.text)}</textarea>`
-        + `<div class="meta"><span class="spacer"></span><button class="btn small" data-note-act="cancel">Cancel</button><button class="btn primary small" data-note-act="save">Save</button></div>`;
+      noteEdits.set(id, {hood: current, text: note.text, since: note.updated});
+      editNote(li, id, note.text);
       li.querySelector("textarea").focus();
     } else if (act === "cancel" || act === "no") {
-      panelDirty = !!ta.value.trim(); li.outerHTML = noteItem(note);
+      if (act === "cancel") noteEdits.delete(id);
+      li.outerHTML = noteItem(note); dirty();
       $("#dBody").querySelector(`[data-note="${id}"] [data-note-act="${act === "no" ? "delete" : "edit"}"]`)?.focus();   // keep the keyboard's place (PG7)
     } else if (act === "save") {
       const text = li.querySelector("textarea").value.trim();
       if (!text && !note.pics?.length) return toast("A note needs some text or a photo. Delete removes it.", false);
-      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, text, pics: note.pics || []}); keepDraft(); await reload("Saved"); $("#dBody").querySelector(`[data-note="${id}"] [data-note-act="edit"]`)?.focus(); }
-      catch (e) { toast(couldnt("save", e), true); }
+      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, text, pics: note.pics || [], since: noteEdits.get(id)?.since ?? note.updated}); noteEdits.delete(id); keepDraft(); await reload("Saved"); $("#dBody").querySelector(`[data-note="${id}"] [data-note-act="edit"]`)?.focus(); }
+      catch (e) {
+        if (e?.status !== 409) return toast(couldnt("save", e), true);
+        keepDraft(); await redraw();   // (theirs stays in its box; Cancel shows the newer one)
+        const now = notesFor(subject).find(n => n.id === id), mine = noteEdits.get(id);
+        if (now && mine) mine.since = now.updated;
+        toast("Not saved: this note was changed somewhere else while you were editing it. Press Save again to keep yours, or Cancel to see the newer one.", true);
+      }
     } else if (act === "delete") {
       const meta = b.parentElement;
       meta.querySelectorAll("[data-note-act]").forEach(x => x.hidden = true);
@@ -106,7 +128,7 @@ function wireNotes(subject, famId) {
       try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, delete: true}); }
       catch (e) { return toast(couldnt("delete the note", e), true); }
       const near = (li.nextElementSibling || li.previousElementSibling)?.dataset.note;
-      keepDraft(); panelDirty = false; await refresh(true); renderPanel();
+      noteEdits.delete(id); keepDraft(); await redraw();
       // (plan 212) the keyboard goes to the next note, not into the box, where Ctrl+Z would undo typing. With none
       // left it's in the box, and Ctrl+Z still brings the note back until something is typed (start.js)
       const next = near && $("#dBody").querySelector(`[data-note="${near}"] [data-note-act="edit"]`);
@@ -119,7 +141,7 @@ function wireNotes(subject, famId) {
       const hood = current;   // put back where it was, even after switching neighbourhood
       undoToast("Note deleted", async () => {
         await api(`/api/journal/${encodeURIComponent(hood)}`, {subject, text: note.text, pics: note.pics || [], created: note.created});
-        if (current === hood) { await refresh(true); renderPanel(); }
+        if (current === hood) { if ($("#noteText")) notesKeep?.(); await redraw(); }
         toast("Note put back");
       });
     }
@@ -928,7 +950,7 @@ function gmManageHtml(gm, setupShown) {   // setupShown: Live's set-up card abov
          <details style="display:inline-block"><summary class="btn small">More</summary> ${b("doit", "Reinstall the latest…")}</details></p>`;
     h += (setupShown ? "" : gmSilentHtml(br)) + `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.restart ? `<b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game. ` : ""}${br.current === false && !setupShown ? `<b>A newer Live link comes with this tracker.</b> Close the game, then ${b("bridge-on", "Update the Live link")} and start the game again: it only loads the Live link when it starts. ` : ""}${b("bridge-off", "Turn off")}`
       : setupShown ? "off." : `off. ${b("bridge-on", "Add the Live link")}`}
-      <br><small class="hint"><span title="TS2Tracker.lua">A small read-only script</span> for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships as you play; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
+      <br><small class="hint"><span title="TS2Tracker.lua">A small read-only script</span> for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs and mood as you play, with their skills and relationships as they were last saved; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
   } else if (setupShown) {   // (8.37, item 8) Live's set-up card above has the Install button
     h += `<p>${gm.rpc ? "You're using Sims2RPC, which the Live link can't use." : "Not installed."}</p>`;
   } else {

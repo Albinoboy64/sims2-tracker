@@ -1070,11 +1070,11 @@
     btn.disabled = true;
     try {
       if (!st.blob) await songAndSims();
-      const pcm = await new OfflineAudioContext(2, 1, RADIO_RATE).decodeAudioData(await st.blob.arrayBuffer()).catch(() => { throw new Error("its sound couldn't be read"); });
+      const pcm = await new OfflineAudioContext(2, 1, RADIO_RATE).decodeAudioData(await st.blob.arrayBuffer()).catch(() => { throw Object.assign(new Error("no sound in it could be read, so there's no song to put on. A clip with music in it is needed"), {final: true}); });
       if (44 + pcm.length * 4 > RADIO_MAX) throw new Error("as a song for the game it would be bigger than 60 MB");
       const title = String(st.p?.name || "Music video").normalize("NFKD").replace(/[\u0300-\u036f'\u2018\u2019.!]/g, "").replace(/[^A-Za-z0-9 _-]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, 50) || "Music video";
       K().songDialog({file: new File([wavOf(pcm)], title + ".wav", {type: "audio/wav"})});
-    } catch (e) { toast(couldnt("put the song on the radio", e), true); }
+    } catch (e) { toast(e.final ? `Couldn't put the song on the radio: ${e.message}.` : couldnt("put the song on the radio", e), true); }
     finally { btn.disabled = false; }
   }
   // the video, frame by frame: carried on from where the tracker's copy got to, if it matches

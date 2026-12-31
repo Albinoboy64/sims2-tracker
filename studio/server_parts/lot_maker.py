@@ -596,6 +596,24 @@ def roof_faces(x0, x1, y0, y1, base, shape):
     return [(c, [(y, x, z) for x, y, z in f]) for c, f in _ridge_x_faces(y0, y1, x0, x1, base, shape == "hipped")]
 
 
+def _within(f, x0, x1, y0, y1):
+    """(2381) A flat face cut to the tiles x0-x1, y0-y1 seen from above, its heights kept: a roof without its eaves. They hang
+    half a tile past the walls, so an upstairs wall beside a lower roof was taken for one under it, and left out."""
+    for axis, edge, keep in ((0, min(x0, x1), 1), (0, max(x0, x1), -1), (1, min(y0, y1), 1), (1, max(y0, y1), -1)):
+        out = []
+        for p, q in zip(f, [*f[1:], *f[:1]]):
+            a, b = keep * (p[axis] - edge), keep * (q[axis] - edge)
+            if a >= 0:
+                out.append(p)
+            if (a > 0) != (b > 0) and a and b:
+                k = a / (a - b)
+                out.append(tuple(edge if i == axis else u + (v - u) * k for i, (u, v) in enumerate(zip(p, q))))
+        f = out
+        if len(f) < 3:
+            return []
+    return f
+
+
 def lot_view_roofs(planner, pkg, lv, place, tris=None):
     """(stage 3b) A made lot's roofs for the Lot maker's view, from its ROOF record: each roof_faces' covered faces in
     the covering's top texture (laid as lot_stage lays the game's, a tile a cell, its rows along the eave) and its
@@ -620,7 +638,8 @@ def lot_view_roofs(planner, pkg, lv, place, tris=None):
             if tris is not None:
                 if not covered:
                     continue
-                tris += [(f[0], f[i], f[i + 1]) for i in range(1, len(f) - 1)]
+                g = _within(f, xa, xb, ya, yb)
+                tris += [(g[0], g[i], g[i + 1]) for i in range(1, len(g) - 1)]
             key = (tid if covered and tid else "lm-gable", covered)
             V, uv, T, N = groups.setdefault(key, ([], [], [], []))
             (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = f[0], f[1], f[2]

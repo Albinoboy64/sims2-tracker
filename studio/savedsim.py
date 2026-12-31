@@ -640,10 +640,12 @@ def pick_clothes(planner, outfit, sex, stage, bottom=None):
 
 def clothes_kept_off(planner, outfit, sex, stage, bottom=None):
     """(1123, 1124) Why these clothes can't go on them in the game at this age: "" where they can, "bottom" for a top with nothing to go
-    with it, else "age" (not made for this age, or gone)."""
+    with it, "gone" for clothes no longer in the game or Downloads (2388), else "age" (not made for this age)."""
     if pick_clothes(planner, outfit, sex, stage, bottom):
         return ""
     v = planner.install.idx.get("outfits", {}).get(outfit or "")
+    if outfit and not v:
+        return "gone"
     bit = 8 if stage == 3 else face3d.AGE_BITS[stage]
     return "bottom" if v and v[5] == 4 and (v[2] or 0) & bit and (not v[3] or v[3] & face3d.GENDER_BITS[sex]) else "age"
 

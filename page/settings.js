@@ -42,7 +42,7 @@ async function renderGraves(dead) {
         const t = x.tree || {};
         const facts = [t.parents?.length ? `Child of ${list(t.parents)}` : "", t.spouses?.length ? `Partner of ${list(t.spouses)}` : "",
           t.children?.length ? `Parent of ${list(t.children)}` : ""].filter(Boolean);
-        const meta = [x.age && `Died as ${an(x.age).toLowerCase()}`, died.get(x.guid) ? `seen ${when(died.get(x.guid))}` : "",
+        const meta = [(x.age || x.death) && ["Died", x.death || "", x.age ? `as ${an(x.age).toLowerCase()}` : ""].filter(Boolean).join(" "), died.get(x.guid) ? `seen ${when(died.get(x.guid))}` : "",
           x.household && `${x.household} household`, gen.has(x.guid) ? `generation ${gen.get(x.guid)} of the ${founder.last || fullName(founder)} legacy` : ""].filter(Boolean);
         return `<div class="grave">${faceHtml(x)}<div><span class="g-name">${nm(x.guid)}</span><small>${esc(meta.join(" · "))}</small>`
           + (facts.length ? `<small>${facts.join(" · ")}</small>` : "") + `</div></div>`;

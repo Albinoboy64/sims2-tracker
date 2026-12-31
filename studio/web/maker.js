@@ -38,6 +38,8 @@
                   ["Homes", ["furniture", "paintings", "walls", "outdoors", "tables", "decor"]]];
   const LOOKS = new Set(GROUPS[0][1]);   // (made for a Sim's looks: Use on a photo Sim afterwards, P19)
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
+  // (2390) hair's own words where it isn't hair
+  const styleWord = (k, w) => ["walls", "accessories"].includes(M.kind) ? {ombre: "Fade", tips: "Edge"}[k] || w : w;
   const PATTERNS = [["none", "None"], ["stripes", "Stripes"], ["checks", "Checks"], ["dots", "Dots"]];
   const VIEWS = [["Front", 0], ["Side", Math.PI / 2], ["Back", Math.PI]];
   const PREVIEW = 256, QUICK = 128, LAYER_MAX = 1024;
@@ -398,8 +400,8 @@
       + (many ? `<label class="sc-field"><span>${M.kind === "furniture" ? "Part" : "Picture"}</span><select id="mkAt">${M.plan.textures.map((x, k) => `<option value="${k}"${k === M.at ? " selected" : ""}>${esc(cap(x.label))}</option>`).join("")}</select></label>` : "")
       + (M.kind === "furniture" && t.colours?.length > 1 ? `<label class="sc-field"><span>Base it on</span><select id="mkStart">${t.colours.map(([v, w]) => `<option value="${esc(v)}"${(r.start || t.default) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>` : "")
       + (many || M.kind === "furniture" ? `<label class="mk-check"><input type="checkbox" id="mkKeep"${r.keep ? " checked" : ""}> Keep the game's colours${/hat/i.test(t.label) ? " for the hat" : ""}</label>` : "") + (M.plan.unread ? `<p class="hint">One of its pictures couldn't be read, so that part stays as the game has it.</p>` : "")
-      + (r.keep ? "" : `<div class="mk-sect">Colour</div>` + (t.areas ? partsTool(r, t) : "") + (["clothes", "furniture"].includes(M.kind) && r.style === "even" ? "" : `<div class="mk-seg" role="radiogroup" aria-label="Style">${STYLES.map(([k, w]) => `<button type="button" class="chip-btn${r.style === k ? " on" : ""}" role="radio" aria-checked="${r.style === k}" data-mk-style="${k}">${w}</button>`).join("")}</div>`)
-        + `<div class="mk-row">${sw("mkColour", tint(r), r.style === "even" ? "Colour" : "Main colour")}${r.style === "even" ? "" : sw("mkSecond", r.second, r.style === "tips" ? "Tips" : r.style === "ombre" ? "Ends" : "Streaks")}</div>${colourMore()}`
+      + (r.keep ? "" : `<div class="mk-sect">Colour</div>` + (t.areas ? partsTool(r, t) : "") + (["clothes", "furniture"].includes(M.kind) && r.style === "even" ? "" : `<div class="mk-seg" role="radiogroup" aria-label="Style">${STYLES.map(([k, w]) => `<button type="button" class="chip-btn${r.style === k ? " on" : ""}" role="radio" aria-checked="${r.style === k}" data-mk-style="${k}">${styleWord(k, w)}</button>`).join("")}</div>`)
+        + `<div class="mk-row">${sw("mkColour", tint(r), r.style === "even" ? "Colour" : "Main colour")}${r.style === "even" ? "" : sw("mkSecond", r.second, r.style === "tips" ? styleWord("tips", "Tips") : r.style === "ombre" ? "Ends" : "Streaks")}</div>${colourMore()}`
         + (r.style === "even" ? "" : `<label class="sc-field"><span>How much of the second colour</span><input type="range" id="mkAmount" min="5" max="95" step="5" value="${r.amount}"></label>`)
         + `<details class="mk-more"${M.photo ? " open" : ""}><summary>Colour from a photo</summary>${photoTool()}`
         + `<div class="mk-row"><label class="mk-check"><input type="radio" name="mkPickFor" value="colour"${M.pickFor === "colour" ? " checked" : ""}> Main colour</label>`

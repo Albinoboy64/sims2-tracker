@@ -93,7 +93,7 @@ const HELP = [
       <p>The dot beside Live in the side bar says where it stands: green when Sims are coming through, orange when it needs setting up (Live then shows the steps). <b>Playing now</b> in the top bar shows which household you're playing, on which lot, and the game's clock; click it to open Live.</p>`},
     {id: "livelink", t: "How do I set up the Live link?", b: `
       <p>Open <b>Live</b> and follow its steps: it installs TS2 Extender (a free mod) and then the Live link, each on your click, with the game closed. Live is the one place for both: the Save check, the Downloads check and Settings link there.</p>
-      <p>The Live link is a small script for TS2 Extender that only reads the game. With it, the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships, and it sees game events for Challenges. Typing <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) adds it to that household's notes.</p>
+      <p>The Live link is a small script for TS2 Extender that only reads the game. With it, the tracker shows where you're playing right now and, for the Sims on that lot, their needs and mood, with their skills and relationships from your last save, and it sees game events for Challenges. Typing <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) adds it to that household's notes.</p>
       <p>TS2 Extender is downloaded only from its author's own page and checked before it's installed. Every file it replaces is backed up first, and <b>Undo</b> in Live puts the game back as it was. When a new tracker brings a newer Live link, <b>Update the Live link</b> appears in Live; restart the game once to load it.</p>`},
     {id: "rotation", t: "How do I know who to play next?", b: `
       <p>Open <b>Rotation</b> (key R). <b>Up next</b> is the next household that hasn't had its turn, and the rotation moves on by itself: a household counts as played when the game saves its lot.</p>
@@ -147,7 +147,7 @@ const HELP = [
       <p>Below the faces you'll also find the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most).</p>
       <p>The <b>First-Born fix</b> note says whether a mod that fixes First-Born Syndrome (TS2 Extender or Sims2RPC) is in your game's program folder; without one, <b>First-Born mode</b> shows the likely copy of the couple's first child. A reminder can also suggest rolling the pacifier in Create-a-Sim (Settings → Look &amp; comfort).</p>`},
     {id: "partner", t: "How do I find a partner for a single Sim?", b: `
-      <p>Open <b>Find a partner</b> (key P), a tab in Relationships, and choose any single Sim, from your households or a townie (or use the button on a Sim's page). Every single Sim of the right age is listed, close family left out and Sims they already like first.</p>
+      <p>Open <b>Find a partner</b> (key P), a tab in Relationships, and choose any single Sim, from your households or a townie (or use the button on a Sim's page). Every single Sim of the right age is listed, close family left out and the best matches first. Sort by <b>already likes them</b> to see the Sims they get on with first.</p>
       <p>Coloured tags show where each Sim lives: one of your households, the Family Bin or a townie. The list counts topics both Sims like talking about, ✓ marks the turn-on matches the tracker can see (natural hair colour, no job, a skill of 5 or more), and Sims who wouldn't be attracted to each other go further down. It also estimates what their children's hair and eyes could be. The <b>?</b> beside the choices says who the Sim is attracted to and their turn-ons and turn-off.</p>
       <p><b>Chemistry in your game</b> is the game's own chemistry figure from your save, the lightning bolts in its Relationships panel (<b>✗ Negative chemistry</b> is the crossed-out bolt). For everyone else, the ✓ and ✗ lines show the game's attraction rules: zodiac signs, aspirations and personalities. The game also counts outfits, make-up and scent, which aren't in the save, so treat them as a guide.</p>`},
     {id: "storybook", t: "How do I make a story book of a family?", b: `
@@ -241,7 +241,7 @@ const HELP = [
       <p>Views has ready-made ones (My households, Single townies, Heirs, In a challenge, Permanent platinum) and your own. <b>Back to the usual view</b> under Who's listed resets it, and <b>Use the suggested columns</b> under Columns gives a tidy set.</p>`},
     {id: "sort", t: "How do I sort or move columns?", b: `
       <p>Click a column's heading to sort the Sims in each household by it: again to reverse, a third time for rotation order. Drag a heading to move the column (or select it and use <b>Alt</b> + the arrow keys).</p>
-      <p>Households stay in your rotation order. To sort everyone together instead, choose <b>All Sims in one list</b> in a heading's <b>⋯</b> or under <b>Who's listed ▾</b>: a Sim's household is then beside their name when it isn't their surname, with its number in your rotation and any household notes. Right-click a heading, or its <b>⋯</b>, to read what the column is, sort, move or hide it. <b>Columns ▾ → Put the columns back in the usual order</b> undoes moves. <b>Settings → Look &amp; comfort → Table rows</b> makes the rows compact, comfortable or roomy. A small dot marks something that changed in the last save: select it for that Sim's History.</p>`},
+      <p>Households stay in your rotation order. To sort everyone together instead, choose <b>All Sims in one list</b> in a heading's <b>⋯</b> or under <b>Who's listed ▾</b>: a Sim's household is then beside their name when it isn't their surname, with its number in your rotation and any household notes. Right-click a heading, or its <b>⋯</b>, to read what the column is, sort, move or hide it. <b>Columns ▾ → Put the columns back in the usual order</b> undoes moves. <b>Settings → Look &amp; comfort → Table rows</b> makes the rows compact, comfortable or roomy. A small dot marks something that changed in the last save: select it for that Sim's Timeline.</p>`},
     {id: "rowmenu", t: "Is there a quicker way to act on a Sim?", b: `
       <p>Right-click a Sim's row, or press <b>Shift+F10</b> or the menu key while it's selected, for a short menu: open their page, rate their looks, add a note, or open their household. In a legacy family it can also mark or unmark the heir. A household's row has a menu too: open it, add a note, show it in Rotation, or see its Stats.</p>
       <p>The arrow keys move through it, Enter picks, and Esc closes it.</p>`},
@@ -249,7 +249,7 @@ const HELP = [
       <p><b>Esc</b> in a box you're typing in puts back what it had and leaves the box; a second Esc closes the side panel. In Studio's windows Esc steps back (it closes a box, then lets go of what's selected). When there's nothing left to step back from, it asks you to press Esc again to close the window.</p>
       <p><b>Alt+↑</b> and <b>Alt+↓</b> move a part of Today, a household in Rotation, or a column (on its heading). Things you can undo say so with <b>Undo</b> on the message; things that can't be undone ask first.</p>`},
     {id: "looks", t: "How do I rate Sims pretty or ugly?", b: `
-      <p>Click the heart (pretty) or the thumb (ugly) in the <b>Looks</b> column, or beside a Sim's name on their page. Click again to clear it. It's handy for going through townies to find ones you'd like to play with.</p>
+      <p>Click the heart (pretty) or the thumb (ugly) in the <b>Rate looks</b> column, or beside a Sim's name on their page. Click again to clear it. It's handy for going through townies to find ones you'd like to play with.</p>
       <p>On a Sim's page, <b>Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save, so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Who's listed ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>`},
     {id: "notes", t: "How do I write notes on a Sim or household?", b: `
       <p>Click <b>＋ Add note</b> in the Notes column, or open the Sim's <span class="chip">Notes</span> tab: write stories, birthdays or plans for the next round, as many as you like. <b>Ctrl+Enter</b> adds the note.</p>
@@ -310,8 +310,10 @@ function helpOpenHtml(p) {
   const name = Array.isArray(o) ? o[0] : toolName(o) || (o === "switchBtn" ? "Neighbourhoods" : "");
   return name && (Array.isArray(o) || toolThere(o)) ? `<div class="help-open"><button class="btn small" type="button" data-help-open="${esc(p.id)}">Open ${esc(name)}</button></div>` : "";
 }
+// (2390) "(key G)" as the single keys are set: with Alt, or not said at all while they're off
+const helpKeysSaid = t => t.replace(/ \(key ([A-Z])\)/g, (all, k) => ({on: all, alt: ` (Alt+${k})`})[keyMode()] || "");
 function helpPageHtml(p) {
-  return `<section class="help-topic" data-page="${esc(p.id)}"><h3>${esc(p.t)}</h3>${helpOpenHtml(p)}${typeof p.b === "function" ? p.b() : p.b}</section>`;
+  return `<section class="help-topic" data-page="${esc(p.id)}"><h3>${esc(p.t)}</h3>${helpOpenHtml(p)}${helpKeysSaid(typeof p.b === "function" ? p.b() : p.b)}</section>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-help-open]"), o = b && HELP_OPEN[b.dataset.helpOpen];

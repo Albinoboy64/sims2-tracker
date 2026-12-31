@@ -1109,7 +1109,8 @@
   // (1123, 1124) why they don't go on them in the game at this age ("" where they do): into_the_game.py's clothes_in_game
   const keptOff = (ph, age) => ph.spec?.outfit && ph.body?.kept_for === ph.spec.outfit && ph.body.kept_off?.[age] || "";
   const gameAge = ph => ph.game?.age || (PHOTO_AGES.includes(ph.spec?.age) ? ph.spec.age : ph.age || "Adult");
-  const keptOffSay = (why, wear, age) => why === "off" ? "The tracker isn't putting clothes for that in the game for now, so they wear the game's choice."
+  const keptOffSay = (why, wear, age) => why === "gone" ? "The clothes you chose aren't in the game or Downloads any more, so in the game they wear the game's choice."
+    : why === "off" ? "The tracker isn't putting clothes for that in the game for now, so they wear the game's choice."
     : why === "bottom" ? `Nothing goes with that top${wear ? ` as ${wearWord(wear)}: the game's own bottoms are all for every day` : ""}. In the game they wear the game's choice, unless you choose a full outfit${wear ? " or a bottom from Downloads" : ""}.`
     : `The clothes you chose aren't made for ${/^[AE]/.test(age) ? "an" : "a"} ${age.toLowerCase()}, so in the game they wear the game's choice.`;
   const wornForSay = (ph, age = gameAge(ph)) => keptOff(ph, age) ? keptOffSay(keptOff(ph, age), wornFor(ph), age)
@@ -1166,7 +1167,7 @@
           + `<button type="button" class="btn small${photoUnsaved(ph) ? "" : " primary"}" id="scPhGameGo" title="Saves them for Create-a-Family; the game must be closed"${g.busy ? " disabled" : ""}>Put in the game</button></div>`)
       + `<div id="scPhGameMsg" aria-live="polite">${g.msg || ""}</div>`
       + (!photoUnsaved(ph) && ph.L && ((ph.spec?.style && ph.codes?.hair) || photoEyeSeen(ph) || ph.browRead?.rgb || photoLipOn(ph) || photoBeardOn(ph) || MK_MADE.some(k => photoMkOn(ph, k)) || photoFrameOn(ph))
-        ? `<p class="hint">Their eyes, brows, make-up, glasses or hairstyle can also go in the game in the photo's own colours, to pick in Create-a-Sim. For their clothes, see In the photo's colours under Clothes.</p><div class="sc-tools">`
+        ? `<p class="hint">Their eyes, brows, make-up, glasses or hairstyle can also go in the game in the photo's own colours, to pick in Create-a-Sim. For their clothes, see In the photo's colours under Hair and clothes.</p><div class="sc-tools">`
           + (photoEyeSeen(ph) ? `<button type="button" class="btn small" id="scPhRecEye" title="A new eye colour from the photo, which they then wear">Eyes in the photo's colour…</button>` : "")
           + (ph.browRead?.rgb ? `<button type="button" class="btn small" id="scPhRecBrow" title="Their brows in the photo's brow colour, which they then wear">Brows in the photo's colour…</button>` : "")
           + (photoLipOn(ph) ? `<button type="button" class="btn small" id="scPhRecLip" title="A new lipstick in the photo's lip colour, which they then wear">Lipstick in the photo's colour…</button>` : "")

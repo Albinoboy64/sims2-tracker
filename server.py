@@ -2747,6 +2747,8 @@ class Handler(BaseHTTPRequestHandler):
                                    carrier="a" if carrier == a["guid"] else "b" if carrier == b["guid"] else None,
                                    pin=pin, twins=twins == "1", copy_of=self._copy_of(hood_dir, kid), whole=whole == "whole", stance=stance,
                                    anim=anim, only=only, **({"studio": True} if kids_studio else {}))
+            if isinstance(out, dict) and out.get("styles") and (words := getattr(_studio_mod, "_hair_words", None)):   # (2390: the list had the game's file names)
+                out = {**out, "style_words": {x: words(x) for x in out["styles"]}}
         except ValueError as e:   # something the player can act on (a Sim the game hasn't saved a face for...)
             log.warning("3D faces for %s + %s: %s", a.get("first"), b.get("first"), e)
             # (8.35) the reason only: the page says "Couldn't make their children in 3D: " before it
@@ -3897,7 +3899,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e), **self._mods_status(inst_id)})
         except OSError as e:
             log.exception("Putting custom content aside failed")
-            return self._send(500, {"error": f"Couldn't move a file: {win_reason(e)}. Close anything using it and try again."})
+            before = getattr(e, "set_aside", "")
+            return self._send(500, {"error": f"Couldn't move {getattr(e, 'stuck', 'a file')}: {win_reason(e)}. Close anything using it and try again."
+                                             + (before + " Undo puts them back." if before else ""), **self._mods_status(inst_id)})
         return self._send(200, {"moved": moved, **self._mods_status(inst_id)})
 
     def _game_index(self):
@@ -5293,7 +5297,9 @@ class Handler(BaseHTTPRequestHandler):
         """Areas attached to a neighbourhood (University, Downtown...), from the files next to its main file."""
         if not folder:
             return None
-        return [{"kind": a["kind"], "name": a["name"], "lots": a["lots"]} for a in sims2data.attached_areas(folder, h["folder"])]
+        # (2390: the hidden areas by the names the Map and the menus have for them, not the game's own "Hobbies" and "Magic")
+        said = lambda a: self.AREA_LABEL[a["kind"]] if a["kind"] in ("secret", "magic") else a["name"]   # noqa: E731
+        return [{"kind": a["kind"], "name": said(a), "lots": a["lots"]} for a in sims2data.attached_areas(folder, h["folder"])]
 
     def _drives(self, insts):
         """Free space on the drive with the tracker's data and each drive with game saves."""
@@ -6061,7 +6067,11 @@ class Handler(BaseHTTPRequestHandler):
             if not text and not pics:
                 return self._send(400, {"error": "The note is empty."})
             if note_id:
-                self.store.edit_note(hood, int(note_id), text, pics)
+                since = body.get("since")
+                if since is not None and (isinstance(since, bool) or not isinstance(since, (int, float))):
+                    return self._send(400, {"error": "bad date"})
+                if not self.store.edit_note(hood, int(note_id), text, pics, since):
+                    return self._send(409, {"error": "this note was changed somewhere else while you were editing it"})
                 return self._send(200, {"ok": True, "id": int(note_id)})
             return self._send(200, {"ok": True, "id": self.store.add_note(hood, key, text, pics, created)})
         except KeyError as e:

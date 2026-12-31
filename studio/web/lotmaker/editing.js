@@ -338,7 +338,7 @@
     Object.assign(G, {img: null, blob: null, keptSig: "", name: "", picks: null, found: null, said: "", box: null, err: "", busy: false, n: (G.n || 0) + 1});
   }
   function freshLot(start) {
-    Object.assign(L, {start, step: "", err: "", check: null, picture: "", planId: "", w: 0, d: 0, name: "", desc: "", worth: null, note: "", tool: "room", level: 0, sup: null,
+    Object.assign(L, {start, step: "", err: "", check: null, picture: "", planId: "", w: 0, d: 0, name: "", desc: "", worth: null, note: "", tool: "room", level: 0, sup: null, base: "",
                       up: newStoreys(), roofs: [], things: [], hist: [], fut: [], sel: null, cur: null, kbd: false, hover: null, drag: null, zoom: 1, run: (L.run || 0) + 1});
     noPicture();
     Object.assign(F, {img: null, corners: [], flat: null, boxes: [], say: "", drag: null});

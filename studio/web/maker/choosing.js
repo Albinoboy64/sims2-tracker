@@ -44,7 +44,7 @@
       + (all.length ? all.map(k => `<h4>${k.title}</h4><ul class="sc-songs mk-made">${M.made[k.key].map((r, i) => `<li>${k.key === "recolours" ? `<img class="mk-pic" data-mk-madepic="${esc(r.file)}" alt="" width="40" height="40"${M.madePics.get(r.file) ? ` src="${M.madePics.get(r.file)}"` : ""}>` : ""}<span class="mk-madename">${esc(cap(k.name(r).replace(/^the /, "")))}`
           + `${r.made ? ` <span class="hint">${esc(when(r.made))}</span>` : ""}${r.state === "saved" ? "" : ` <span class="hint">(not saved properly: Undo takes it out)</span>`}`
           + `${r.old ? ` <span class="hint">(can't be clicked on in the game: make it again)</span>` : ""}`   // (8.47: tables and decor made before it)
-          + (k.key === "recolours" && r.noshare ? ` <span class="hint">(can't be shared: ${r.noshare === "moving" ? "a moving painting's pictures aren't kept" : r.noshare === "photohair" ? "hair from a photo stays on this PC" : r.noshare === "sizes" ? "furniture from sizes or a photo stays on this PC" : "make it again first"})</span>` : "")   // (plan 321)
+          + (k.key === "recolours" && r.noshare ? ` <span class="hint">(can't be shared: ${r.noshare === "moving" ? "a moving painting's pictures aren't kept" : r.noshare === "photohair" ? "hair from a photo stays on this PC" : r.noshare === "sizes" ? "furniture from sizes or a photo stays on this PC" : r.noshare === "skin" ? "a skin tone stays on this PC" : r.noshare === "shape" ? "a new shape stays on this PC" : "make it again first"})</span>` : "")   // (plan 321)
           + `</span>`
           + (r.again && r.state === "saved" ? ` <button type="button" class="btn small" data-mk-again="${i}" title="Opens it as you made it, to change"${M.busy ? " disabled" : ""}>Change it again…</button>` : "")   // (E14)
           + (k.key === "recolours" && !r.noshare ? ` <button type="button" class="btn small" data-mk-share="${i}" title="One file to send to a friend with the tracker">Share</button>` : "")
@@ -115,11 +115,14 @@
       const k = x.age ? [x.label, x.for, x.file, x.what].join("|") : null;
       let c = k && by.get(k);
       if (!c) { c = {first: x, at: i, ages: []}; out.push(c); if (k) by.set(k, c); }
-      if (x.age) c.ages.push({age: x.age, at: i, key: x.key});
+      if (x.age) c.ages.push({age: x.age, at: i, key: x.key, young: x.age === "adult" && /^(casie_)?y[mfu]/.test(x.name || "")});
     });
     for (const c of out) {
+      // (2392: two for the same age: a young adult's own is called that, and any other is numbered)
+      const seen = {}, two = c.ages.filter(a => a.age === "adult").length > 1;
+      for (const a of c.ages) { const w = two && a.young ? "Young adult" : AGE_WORDS[a.age] || a.age, n = seen[w] = (seen[w] || 0) + 1; a.said = n > 1 ? `${w} ${n}` : w; }
       c.ages.sort((a, b) => Object.keys(AGE_WORDS).indexOf(a.age) - Object.keys(AGE_WORDS).indexOf(b.age));
-      const adult = c.ages.find(a => a.age === "adult") || c.ages[0];
+      const adult = c.ages.find(a => a.age === "adult" && a.said === "Adult") || c.ages.find(a => a.age === "adult") || c.ages[0];
       if (adult) { c.at = adult.at; c.first = list[adult.at]; }
     }
     return out;
@@ -133,7 +136,7 @@
     const who = !many ? x.who : young ? YOUNG_WHO[x.for]?.[+only] || (only ? "children" : x.for) : x.for;
     return `<li class="mk-card${pic ? " with-pic" : ""}${M.kind === "furniture" ? " piece" : ""}"><button type="button" class="mk-item" data-mk-item="${esc(x.key)}" data-mk-pick="${c.at}">${pic}<b>${esc(x.label)}</b>`
       + `<small>${esc([x.cost ? `§${x.cost.toLocaleString("en-GB")}` : "", who, x.what !== "hair" && x.what !== "furniture" && x.what !== "painting" ? x.what : "", x.file ? "Downloads: " + x.file : ""].filter(Boolean).join(" · "))}</small></button>`
-      + (many ? `<span class="mk-ages" role="group" aria-label="Ages">${c.ages.map(a => `<button type="button" class="chip-btn" data-mk-item="${esc(a.key)}" data-mk-pick="${a.at}" title="Start from the ${esc(a.age)} one">${AGE_WORDS[a.age] || esc(a.age)}</button>`).join("")}</span>` : "")
+      + (many ? `<span class="mk-ages" role="group" aria-label="Ages">${c.ages.map(a => `<button type="button" class="chip-btn" data-mk-item="${esc(a.key)}" data-mk-pick="${a.at}" title="Start from the ${esc(a.said.toLowerCase())} one">${esc(a.said)}</button>`).join("")}</span>` : "")
       + `</li>`;
   }
   const CARD_KINDS = new Set(["pets", "hair", "clothes", "walls", "furniture", "makeup", "eyes", "accessories", "skins", "hairstyles"]);

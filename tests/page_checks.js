@@ -1355,7 +1355,7 @@
         ok(/Back/.test(q("#dActions [data-chal-list]")?.textContent || "") && q("#dActions .menu-panel [data-chal-end]") && q("#dActions .menu-panel [data-chal-delete]"), "Back, or Finish and Delete under ⋯, is missing");
         eq(qa("#dBody .chal-src").map(x => x.textContent), ["From your saves", "You count"], "where each item's count comes from");
         panel.tab = "edit"; renderPanel();
-        ok(/Name.*Counts as.*Points.*Cap/.test(q("#dBody .chal-edit-head")?.textContent || ""), "the edit tab has no headings");
+        ok(/Counts as.*Points.*Cap.*On/.test(q("#dBody .chal-edit-head")?.textContent || ""), "the edit tab has no headings");
         panel.tab = "score"; renderPanel();
         ok(/\b4\b/.test(q("#dBody .chal-total").textContent), "the total: " + q("#dBody .chal-total").textContent);
         q('#dBody [data-chal-count="00000002"][data-d="1"]').click();

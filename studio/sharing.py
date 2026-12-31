@@ -322,19 +322,33 @@ def _offer_sounds(plan, sc, ids):
         plan.offer("sounds", "Include your own music and sounds", names)
 
 
+# (2387) made items that stay on this PC, and why, as the made list's hint and the sharing window say it: making one again never helps
+STAYS = {"sizes": "furniture from sizes or a photo", "photohair": "hair from a photo", "moving": "moving paintings", "skin": "skin tones", "shape": "new shapes"}
+
+
+def why_not_shared(rec):
+    """Why a made item with no recipe kept can't be shared: a key of STAYS, or "old" (made before 7.92: made again, it can)."""
+    uses = rec.get("uses") or ()
+    return ("sizes" if rec.get("kind") in ("table", "decor") else "photohair" if "PHOTO_HAIR_IN_GAME" in uses else "moving" if "MOVING_IN_GAME" in uses
+            else "skin" if rec.get("kind") == "skin" else "shape" if "SHAPES_IN_GAME" in uses else "old")
+
+
 def _add_made(plan, data_dir, made_rows, said=True):
     """Made items into the plan as recipes (made/recipes.json). One made before 7.92 has no recipe kept, so it's left
     out and said so; one painted with the player's own picture is offered separately."""
-    plain, pictured, old = [], [], []
+    plain, pictured, old, stays = [], [], [], {}
     for rec in made_rows:
         r = recipe_of(data_dir, rec.get("sha256", ""))
         if not r:
-            old.append(rec.get("what") or rec.get("file") or "a made item")
+            why = why_not_shared(rec)
+            (old if why == "old" else stays.setdefault(why, [])).append(rec.get("what") or rec.get("file") or "a made item")
             continue
         r = dict(r, what=str(rec.get("what") or "")[:160])
         (pictured if has_picture(r) else plain).append(r)
     if old:
         plan.left_out.append("Made items from before 7.92 (%s): make them again to share them" % ", ".join(str(x) for x in old[:4]))
+    for why, names in stays.items():
+        plan.left_out.append("%s (%s): they stay on this PC" % (STAYS[why][:1].upper() + STAYS[why][1:], ", ".join(str(x) for x in names[:4])))
     if plain or pictured:
         plan.add("made/recipes.json", _dumps(plain))
         if pictured:
@@ -435,7 +449,7 @@ def plan_for(sc, data_dir, kind, ids, made_rows=()):
             plan = Plan("made", "")
             _add_made(plan, data_dir, made_rows)
             if not plan.counts.get("made"):
-                raise share.ShareError("made items from before 7.92 can't be shared: make them again first")
+                raise share.ShareError(plan.left_out[0][:1].lower() + plan.left_out[0][1:] if plan.left_out else "made items from before 7.92 can't be shared: make them again first")
             plan.title = str(made_rows[0].get("what") or "Made items")[:120] if len(made_rows) == 1 else "%d made items" % len(made_rows)
             return plan
         if kind == "lot":

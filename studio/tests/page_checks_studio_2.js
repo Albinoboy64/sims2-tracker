@@ -1108,3 +1108,28 @@
         StudioScene.photoOpen.run++; StudioScene.photoOpen.spec = null;
       } finally { shut(); await closeScene(); }
     });
+
+    await check("2391, 2392: a saved scene renamed, an unsaved one opened is kept at once, and the arrows move in Scene's menus", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      const S = StudioScene.state, body = name => ({...StudioScene.blank(), hood: current, name, sims: [{guid: sim("Arthur").guid, name: "Arthur", place: {x: 0, y: 0, z: 0, turn: 0}}]});
+      const listed = async () => (await api("/api/studio/scenes")).scenes.map(x => x.name); let id = "";
+      try {
+        id = (await api("/api/studio/scene", {id: "", scene: body("Old name")})).id;
+        q("#scOpen").click(); (await until(() => q(`[data-sc-rename="${id}"]`), "Rename")).click();
+        await until(() => q("#scSaveGo")?.textContent === "Rename", "its name asked for"); eq(q("#scSaveName").value, "Old name");
+        q("#scSaveName").value = "New name"; q("#scSaveGo").click(); await until(() => q(`[data-sc-rename="${id}"]`), "the list again");
+        ok((await listed()).includes("New name") && !(await listed()).includes("Old name"), "renamed");
+        eq((await api("/api/studio/scene?id=" + id)).scene.sims.length, 1, "and nothing else of it changed");
+        await api("/api/studio/autosave", {scene: body("Set aside")}); await api("/api/studio/autosave", {scene: body("Another"), aside: true});
+        const x = (await api("/api/studio/unsaved")).scenes.find(y => y.scene.name === "Set aside"); ok(x, "one set aside");
+        q("#scDialog [data-sc-dlg-close]").click(); q("#scOpen").click(); (await until(() => q(`[data-sc-aside="${x.at}"]`), "the unsaved one")).click();
+        await until(() => S.scene?.name === "Set aside" && S.dirty && S.lastAuto, "opened");
+        let left = true; for (let i = 0; i < 50 && left; i++) { await sleep(100); left = (await api("/api/studio/unsaved")).scenes.some(y => y.at === x.at); }
+        ok(!left, "and only then forgotten");
+        eq([(await api("/api/studio/autosave")).scene.name, S.dirty], ["Set aside", true], "the copy kept is this one");
+        const press = k => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true, cancelable: true}));
+        await until(() => !S.busy && !S.held, "drawn"); q("#scTop .sc-menu [data-sc-menu]").click(); const pop = await until(() => q("#scTop .sc-menu-pop:not([hidden])"), "a menu open"), bs = [...pop.querySelectorAll("button")].filter(b => b.offsetWidth && !b.disabled);
+        bs[0].focus(); press("ArrowDown"); ok(document.activeElement === bs[1], "down: " + document.activeElement.textContent);
+        press("ArrowUp"); ok(document.activeElement === bs[0], "and up again"); press("End"); ok(pop.contains(document.activeElement) && document.activeElement !== bs[0], "End");
+      } finally { if (id) await api("/api/studio/scene/delete", {id}); if (q("#scDialog")?.hidden === false) q("#scDialog [data-sc-dlg-close]")?.click(); await closeScene(); }
+    });

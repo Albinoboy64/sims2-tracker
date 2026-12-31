@@ -292,4 +292,42 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       eq(sent.filter(x => x.first).map(x => x.first), ["ok"]);
     } finally { window.fetch = realFetch; store.set("syncHidden", hid); FIRST = was; showFirst({backup: null, synced: null}); await closeAll(); }
   });
+
+  await check("2385: two notes changed at once keep both, and one changed elsewhere meanwhile isn't written over", async () => {
+    const g = "0000a002", put = body => api(`/api/journal/${encodeURIComponent(current)}`, {subject: g, ...body});
+    const at = (id, act) => q(`#dBody [data-note="${id}"] [data-note-act=${act}]`), box = id => q("#edit-" + id);
+    let ids = [];
+    try {
+      await put({text: "Note one"}); await put({text: "Note two"}); await refresh(true);
+      openPanel({kind: "sim", guid: g, tab: "notes"}); await until(() => q("#noteText"), "the notes tab");
+      ids = notesFor(g).filter(n => /^Note (one|two)$/.test(n.text)).map(n => n.id); const [a, b] = ids;
+      at(a, "edit").click(); at(b, "edit").click(); box(a).value = "half typed"; box(b).value = "Note two, changed";
+      at(b, "save").click(); await until(() => !box(b), "the second saved");
+      eq(box(a)?.value, "half typed", "the other edit is still open");
+      await put({id: a, text: "from the phone"}); at(a, "save").click();
+      await until(() => [...document.querySelectorAll("#toast .toast")].some(t => /changed somewhere else/.test(t.textContent)), "said");
+      eq([box(a)?.value, notesFor(g).find(n => n.id === a).text], ["half typed", "from the phone"], "nothing written, and the edit kept");
+      await until(() => !at(a, "save").disabled, "Save again"); at(a, "save").click(); await until(() => !box(a), "saved on the second press");
+      eq([notesFor(g).find(n => n.id === a).text, panelDirty], ["half typed", false]);
+    } finally { for (const id of ids) await put({id, delete: true}); panelDirty = false; await refresh(true); await closeAll(); }
+  });
+
+  await check("2390: Help gives a key only as it's set", async () => {
+    const was = store.get("keysOn", "off"), said = v => { store.set("keysOn", v); openPanel({kind: "help"}); return q("#dBody").textContent; };
+    try {
+      ok(/\(key [A-Z]\)/.test(said("on")), "single keys"); ok(/\(Alt\+[A-Z]\)/.test(said("alt")), "with Alt");
+      ok(!/\((key |Alt\+)[A-Z]\)/.test(said("off")), "off: none");
+    } finally { store.set("keysOn", was); await closeAll(); }
+  });
+
+  await check("2392: a household moved by hand in Rotation can be put back with Undo", async () => {
+    const real = window.saveOrder, sent = [], r = rot(), own = r.fixed?.length ? r.order || [] : [];
+    try {
+      window.saveOrder = async (o, said) => { sent.push([o, said]); return true; };
+      eq(await rotMoved(1, [2, 1]), true); await until(() => [...document.querySelectorAll("#toast .toast-act")].some(b => b.textContent === "Undo"), "Undo");
+      [...document.querySelectorAll("#toast .toast-act")].filter(b => b.textContent === "Undo").at(-1).click();
+      eq(sent, [[[2, 1], null], [own, "Order put back"]]);
+      window.saveOrder = async () => false; eq(await rotMoved(1, [2, 1]), false, "not saved: no Undo offered");
+    } finally { window.saveOrder = real; }
+  });
 };

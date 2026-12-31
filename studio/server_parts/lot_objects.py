@@ -362,7 +362,7 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
-            parts.append({"mesh": dict(piece, **face3d._run_on(tid in clamped, uv)), "tex": tid})
+            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha), **face3d._run_on(tid in clamped, uv)), "tex": tid})
     for (tid, blended, alpha), (V, uv, T, N, B) in moving.items():
         top = max(B) + 1
         rig = {"idx": b64.b64encode(bytes(c for b in B for c in (b, 0, 0, 0))).decode(),
@@ -371,7 +371,7 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
-            parts.append({"mesh": dict(piece, **face3d._run_on(tid in clamped, uv)), "tex": tid})
+            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha), **face3d._run_on(tid in clamped, uv)), "tex": tid})
     if not counts["drawn"]:
         return None
     flicker = any("uvanim" in pt["mesh"] for pt in parts + more)
@@ -516,7 +516,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0, dress=None):
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
-            parts.append({"mesh": dict(piece, **face3d._run_on(tid in getattr(planner, "_clamped", ()), uv)), "tex": tid})
+            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha), **face3d._run_on(tid in getattr(planner, "_clamped", ()), uv)), "tex": tid})
     key = lot_thing_key(model)
     slots, use, tub = [], "", {}
     if key and model in {b for b, _ in object_models(planner, key)}:
@@ -584,7 +584,7 @@ CRIB_SLOT_Z = 0.5
 # are measured with these): its hips moved across the floor to where that pose has them. The game's own seated
 # idles ("a-idle-knit-sittingliving...") start from another place on the seat (behind the sofa's back, unmoved).
 USE_BASE = {"sit": "a-idle-outdoor-chairliving-deepbreath_anim", "dine": "a-idle-outdoor-chairdining-deepbreath_anim",
-            "bed": "a2o-bed-relax-loop-breathe_anim"}
+            "bed": "a2o-bed-relax-loop-breathe_anim"}   # (a bed's: for a clip of the upper body only; none is moved, 2379)
 # (0.36) and a child's: the game's own child idles on the same pieces, so a child's poses land on the seat as an
 # adult's do (found in _use_files' index, as they aren't among face3d's body poses)
 USE_BASE_CHILD = {"sit": "c-idle-outdoor-chairliving-deepbreath_anim", "dine": "c-idle-outdoor-chairdining-deepbreath_anim",
@@ -805,7 +805,7 @@ def _posed_prop(planner, model, osk, W, bone_frame):
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(tris) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
-            parts.append({"mesh": dict(piece, **face3d._run_on(tid in getattr(planner, "_clamped", ()), [mesh.uv[j] for j in used])), "tex": tid})
+            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha), **face3d._run_on(tid in getattr(planner, "_clamped", ()), [mesh.uv[j] for j in used])), "tex": tid})
     return {"parts": parts, "more": more or None} if parts or more else None
 
 
@@ -1146,7 +1146,9 @@ def _use_pose(planner, age, sex, key, entry, shape=(0.0, 0.0)):
                 if key in USE_HELD:   # (E8)
                     pieces = held_things(planner, files, USE_HELD[key], psk, local)
                     prop = {"pieces": pieces, "label": HELD_LABELS[key]} if pieces else None
-            if b0 and "pelvis" in sk and "root_trans" in local:
+            # (2379) not in a bed: the game plays every one of a bed's clips from the same place, and asleep on their side the hips
+            # are 0.35 m further down it than sitting up, so moved to those hips the head went through the headboard
+            if b0 and entry[2] != "bed" and "pelvis" in sk and "root_trans" in local:
                 bl = {}
                 face3d.pose_skeleton(psk, b0, face3d._stance_moment(b0) or 0.0, None, bl)
                 want, got = face3d._skeleton_world(psk, bl)["pelvis"][1], face3d._skeleton_world(psk, local)["pelvis"][1]

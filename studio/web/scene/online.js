@@ -259,7 +259,7 @@
       + `<div class="sc-phbox" id="scPhPhotoBox"${edit ? " hidden" : ""}><canvas id="scPhPhoto" aria-label="The photo"></canvas><p class="sc-phempty">Your photo shows here<small>A clear photo, face on, works best. Or drop one here. A second one from the side helps a lot.</small></p></div>`
       + `<div id="scPhMore"></div>`
       + `<label class="sc-check" id="scPhKeepRow"${edit?.photo ? "" : " hidden"}><input type="checkbox" id="scPhKeep"${(edit ? edit.photo : store.get("scPhKeep", true)) ? " checked" : ""}> Keep the photos with them, to change them from these later</label>`
-      + (edit ? "" : `<p class="hint">The photos stay on this PC. Untick it to keep only the face's slider amounts and colours.</p>`)
+      + (edit ? "" : `<p class="hint">The photos stay on this PC.<span id="scPhKeepSay" hidden> Untick it to keep only the face's slider amounts and colours.</span></p>`)
       + `</div><div class="sc-ph2-view">`
       + `<div class="sc-phbox sc-ph3dbox" id="scPhSimBox"><canvas id="scPh3d" tabindex="0" aria-label="Their Sim: drag, or use the arrow keys, to turn them"></canvas><canvas id="scPhSim" hidden></canvas>`
       + `<p class="sc-phempty">Their Sim shows here<small>It's made from the photo in a few seconds.</small></p><div class="sc-ph3dwait" id="scPhWait" role="status" hidden></div></div>`
@@ -1137,7 +1137,7 @@
           ph.madeFor = now; ph.whole = null; ph.anew = !!turn && !back;
           if (back) { backAs(back, ph.spec, other); lost = false; } else if (turn && (had?.style || had?.outfit) && (had.sex !== ph.spec.sex || (had.age || "Adult") !== (ph.spec.age || "Adult"))) lost = true;
           const turned = (ph.more || []).some(m => m.L && (m.kind === "side" || m.kind === "angled"));
-          prog.textContent = (ph.faces.length > 1 ? `${ph.faces.length} faces found: choose another under Face, or click it on the photo. ` : "")
+          prog.textContent = (ph.faces.length > 1 ? `${ph.faces.length} faces found: choose another under Face, or click it on the photo. ` : ph.faces.people > 1 ? "Of the people in this photo, one face is clear enough to use: it's marked on the photo. " : "")
             + (col.grey && ph.age !== "Elder" && box.querySelector("#scPhAge") ? "The hair looks grey: choose Elder under Age for an older face and grey hair. " : "")
             + (back ? "Made again, with the hairstyle, clothes and choices they had before."
                : other ? "Made from this face, with nothing carried over from the other one. Choose that face again and its choices return."
@@ -1176,7 +1176,7 @@
         ph.spec = nameAfter(ph.spec, ph.raw);
         ph.src = src; ph.cv = cv; ph.faces = null; ph.raw = f.name.replace(/\.[^.]+$/, "").slice(0, 60); ph.ref = null; ph.refPick = false; ph.markPick = null; ph.q = null;
         ph.chose = null; ph.choseFit = null; ph.hairFrom = ""; ph.looks = ph.madeFor = ph.whole = null; ph.more = [];   // (a new first photo: someone new, so nothing of theirs to keep, their other photos included)
-        box.querySelector("#scPhKeepRow").hidden = false;   // (0.49: a photo to keep, if they want)
+        for (const k of ["Row", "Say"]) box.querySelector("#scPhKeep" + k).hidden = false;   // (0.49: a photo to keep, if they want)
         drawFaces(); photosHtml(); run();
       };
       // (13 Dec 2026) the other photos, listed under the first: a small picture of each, its angle (found from the face,
@@ -1289,8 +1289,9 @@
       // again (a side photo added, Age or Sex changed). Colours are kept always; a hairstyle, clothes, brows, make-up and
       // moved sliders only for the same age and sex, as the game has them per age and sex. True when some were let go.
       const CHOICE = [[/^scPhTone$/, "tone"], [/^scPhEye$/, "eye"], [/^scPhHair$/, "hair"], [/^scPhBrow$/, "brow"], [/^scPh(Beard$|Fh|Solid)/, "beard"],
-        [/^scPhAcc|^scPhLens$/, "acc"], [/^scPhMk-/, "makeup"], [/^scPhMark-/, "marks"], [/^scPhAge(On|L)$/, "agel"], [/^scPhBody$/, "body"],
+        [/^scPhAcc|^scPhLens($|-)/, "acc"], [/^scPhMk-/, "makeup"], [/^scPh(Mark-|Ue)/, "marks"], [/^scPhAge(On|L)$/, "agel"], [/^scPhBody$/, "body"],
         [/^scPhOutfit$/, "outfit"], [/^scPhStyle$/, "style"]];
+      const chosen = g => { (ph.chose ??= new Set()).add(g); };   // (2384: one made by a button, a click on their face or a drag: it was forgotten when the face was made again)
       const choiceOf = id => CHOICE.find(([re]) => re.test(id))?.[1] || "";
       const SAME_LOOK = new Set(["brow", "beard", "makeup", "outfit", "style"]);
       const KEYS = {tone: ["tone", "skin"], eye: ["eye", "eyeg"], hair: ["hair", "hairg"], brow: ["brow"], beard: ["beard", "fhair", "solid"], acc: ["acc", "macc", "lens"],
@@ -1381,10 +1382,10 @@
             ph.hairAge = ph.age || "Adult";
             const hs = await closestHair(hairPh(), await headMap(sp.sex, ph.hairAge), pct => bar(pct, "Looking for their hairstyle"));
             if (!still()) return;
-            ph.styles = hs.slice(0, 5);
+            ph.styles = ordinaryFirst(hs.slice(0, 5));
             if (!hs.length) said.no.push("hairstyle");
             else if (free("style", "style")) {
-              sp.style = hs[0][0]; sp.sname = hs[0][1].slice(0, 120);
+              sp.style = ph.styles[0][0]; sp.sname = ph.styles[0][1].slice(0, 120);
               if (!still()) return;
               said.on.push("hairstyle"); show();
             } else said.listed.push("hairstyle");
@@ -1405,7 +1406,7 @@
           } catch (er) { if (er === over || !still()) return; console.warn("outfits:", er); said.no.push("clothes"); }
           const and = l => l.join(" and ");
           lookSay([said.on.length ? `The closest ${and(said.on)} ${said.on.length > 1 || said.on[0] === "clothes" ? "are" : "is"} on them; others are under Hair and clothes.` : "",
-            said.listed.length ? `The closest ${and(said.listed)} ${said.listed.length > 1 || said.listed[0] === "clothes" ? "are" : "is"} listed under Hair and clothes, and yours kept.` : "",
+            said.listed.length ? `The closest ${and(said.listed)} ${said.listed.length > 1 || said.listed[0] === "clothes" ? "are" : "is"} listed under Hair and clothes${said.listed.every(k => k === "clothes" ? sp.outfit || ph.chose?.has("outfit") : sp.style || ph.chose?.has("style")) ? ", and yours kept" : ""}.` : "",
             said.unseen ? "The photo doesn't show enough of their clothes to match, so choose some under Hair and clothes." : "",
             said.no.length ? `Couldn't find their ${and(said.no)} in the photo. Choose under Hair and clothes.` : ""].filter(Boolean).join(" "));
         } finally { if (ph.looking === me) ph.looking = null; }
@@ -1435,18 +1436,18 @@
       box.querySelector("#scPhSex")?.addEventListener("change", e => { ph.sexTouched = true; e.target.title = ""; run(); });
       if (!MAKEUP) makeupTable().then(() => { if (MAKEUP && ph.spec && box.isConnected) settings(); });
       if (!ACC) accTable().then(() => { if (ACC && ph.spec && box.isConnected) settings(); });   // (0.70c: the glasses and jewellery menus)   // (0.70: the make-up menus, once their list is in)
-      box.querySelector("#scPhAge")?.addEventListener("change", e => { ph.age = PHOTO_AGES.includes(e.target.value) ? e.target.value : "Adult"; run(); });
+      box.querySelector("#scPhAge")?.addEventListener("change", e => { ph.age = PHOTO_AGES.includes(e.target.value) ? e.target.value : "Adult"; if (ph.game) ph.game.age = ""; run(); });
       // (the photo with each face found boxed and numbered; a click on another face uses that one)
       const drawFaces = () => {
         const cv = ph.cv, g = cv?.getContext("2d");
         if (!g || !ph.src) return;
         g.drawImage(ph.src, 0, 0);
-        if (!ph.faces || ph.faces.length < 2) return;
+        if (!ph.faces || ph.faces.length < 2 && !(ph.faces.people > 1)) return;
         ph.faces.forEach((fc, k) => {
           const [x0, y0, x1, y1] = fc.box.map((c, j) => c * (j % 2 ? cv.height : cv.width));
           g.lineWidth = Math.max(2, cv.width / 300); g.strokeStyle = k === ph.pick ? "#4fc3f7" : "rgba(255,255,255,0.8)";
           g.strokeRect(x0, y0, x1 - x0, y1 - y0);
-          g.font = `bold ${Math.max(14, cv.width / 40)}px system-ui, sans-serif`; g.fillStyle = g.strokeStyle; g.fillText(String(k + 1), x0 + 4, y0 - 6);
+          g.font = `bold ${Math.max(14, cv.width / 40)}px system-ui, sans-serif`; g.fillStyle = g.strokeStyle; if (ph.faces.length > 1) g.fillText(String(k + 1), x0 + 4, y0 - 6);
         });
       };
       box.querySelector("#scPhPhoto")?.addEventListener("click", e => {
@@ -1458,7 +1459,7 @@
           photoMarkAt(ph, kind, x, y).then(m => {
             if (ph.spec !== sp) return;
             if (!m) { settings(); return toast("Couldn't add a mark there: it isn't on the face. Click on the face's skin.", true); }
-            sp.marks = [...(sp.marks || []), m].slice(0, 40); show(); settings();
+            sp.marks = [...(sp.marks || []), m].slice(0, 40); chosen("marks"); show(); settings();
           }, er => { console.warn("add a mark:", er); settings(); toast(couldnt("add the mark", er), true); });
           return;
         }
@@ -1494,8 +1495,8 @@
         const all = [{src: ph.src, L: ph.L, q: ph.q}, ...(ph.more || []).filter(m => m.L && m.kind !== "back")];
         return all.reduce((b, m) => leadScore(m.q) > leadScore(b.q) + LEAD_MARGIN ? m : b);
       };
-      lensDrag(set, ph, () => show());   // (P8: the shape of their glasses)
-      solidDrag(set, ph, () => show());   // (P9: and of their solid beard)
+      lensDrag(set, ph, () => { chosen("acc"); show(); });   // (P8: the shape of their glasses)
+      solidDrag(set, ph, () => { chosen("beard"); show(); });   // (P9: and of their solid beard)
       set.addEventListener("click", e => {   // (Phase 4b: the white point)
         if (e.target.closest("#scPhRef")) { ph.refPick = true; settings(); return; }
         if (e.target.closest("#scPhRefNo")) { ph.refPick = false; settings(); return; }
@@ -1587,7 +1588,7 @@
         if (t.id === "scPhHandCol") { if (/^#[0-9a-f]{6}$/.test(t.value)) { ph.handCol = t.value; ph.handColSet = true; settings(); } return; }
         if (t.id === "scPhAgeOn") { if (t.checked) sp.agel = +(set.querySelector("#scPhAgeL")?.value || 1); else delete sp.agel; show(); settings(); }   // (Phase 4b, item 12)
         if (t.id === "scPhAgeL") { sp.agel = +t.value; show(); }
-        if (t.id === "scPhByShape") { ph.byShape = t.checked; store.set("scPhByShape", ph.byShape); redoBox("scPhClothesBox"); }   // (P1)
+        if (t.id === "scPhByShape") { ph.byShape = t.checked; store.set("scPhByShape", ph.byShape); redoBox("scPhClothesBox"); if (ph.outfits) set.querySelector("#scPhOutfitFind:not(:disabled)")?.click(); }   // (P1; 2392: looked for again at once, as nothing said Look again was needed)
         if (t.id === "scPhBody") { if (t.value === "fit" || t.value === "fat") sp.body = t.value; else delete sp.body; setView("body"); show(); }   // (8.38: clothes and build are drawn at once, full length)
         if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); const had = sp.bottom; wearFound(sp, t.value, t.value ? (x ? x[1] : sp.oname || "") : "", x?.[4], x?.[5]); if (sp.bottom && sp.bottom !== had) settings(); if (!sp.bottom) set.querySelector("#scPhWornWith")?.remove(); setView("body"); show(); }
         if (t.id === "scPhStyle") {
@@ -1633,7 +1634,7 @@
         const skin = pictureSkin(v.cv, x, y), hex = ph.handColSet && /^#[0-9a-f]{6}$/.test(ph.handCol || "") ? ph.handCol : hexOf(skin.map((c, i) => c * HAND_TINT[kind][i]));
         const m = handMarkAt(v, kind, x, y, {face, scale, hex, where});
         if (!m) { ph.handSay = "That's not on their face. Click on their skin."; ph.handFocus = kb; return settings(); }
-        sp.marks = [...(sp.marks || []), m].slice(0, 40);
+        sp.marks = [...(sp.marks || []), m].slice(0, 40); chosen("marks");
         if (!ph.handColSet) ph.handCol = hex;
         ph.handSay = `Added: ${markName(m).toLowerCase()}.`; ph.handFocus = kb;
         show(); settings(); refreshHand();
@@ -1651,14 +1652,14 @@
         if (e.target.closest("#scPhMarkNo")) { ph.markPick = null; settings(); return; }
         if (e.target.closest("#scPhHand")) { ph.hand = true; ph.handSay = "Drawing their face…"; ph.handAim = null; settings(); refreshHand(); return; }   // (16 Dec 2026)
         if (e.target.closest("#scPhSolidAgain")) { ph.solidOf = null; const sp = ph.spec; solidOf(ph).then(() => { if (ph.spec === sp && sp.solid) { wearSolid(ph, sp); settings(); show(); } }); return; }   // (P9)
-        if (e.target.closest("#scPhSolidWear")) { takeSolid(ph, ph.spec); settings(); show(); return; }   // (2344)
+        if (e.target.closest("#scPhSolidWear")) { takeSolid(ph, ph.spec); chosen("beard"); settings(); show(); return; }   // (2344)
         if (e.target.closest("#scPhLensAgain")) { ph.spec.lens = lensFind(ph, true); settings(); show(); return; }   // (P8)
         if (e.target.closest("#scPhHandDone")) { ph.hand = false; ph.handView = null; ph.handSay = ""; settings(); return; }
         if (e.target.closest("#scPhHandAuto")) { ph.handColSet = false; settings(); return; }
         if (e.target.id === "scPhHandCv") { const r = e.target.getBoundingClientRect(); ph.handAim = null; placeHand((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); return; }
         { const del = e.target.closest("[data-ph-mark-del]");
           if (del) { const i = +del.dataset.phMarkDel, sp = ph.spec, m = sp.marks?.[i];
-            if (m) { sp.marks = sp.marks.filter((_, j) => j !== i); if (!sp.marks.length) delete sp.marks; ph.handSay = `Removed: ${markName(m).toLowerCase()}.`; show(); settings(); if (ph.hand) refreshHand(); }
+            if (m) { chosen("marks"); sp.marks = sp.marks.filter((_, j) => j !== i); if (!sp.marks.length) delete sp.marks; ph.handSay = `Removed: ${markName(m).toLowerCase()}.`; show(); settings(); if (ph.hand) refreshHand(); }
             return; } }
         if (e.target.closest("#scPhMarksFind") && ph.L && !ph.finding) {   // (Phase 2, 2.5)
           ph.finding = true; settings();
@@ -1720,7 +1721,7 @@
             const instead = ph.byShape && seen.shapeSaid || "";
             ph.outfits = got.slice(0, 5);
             if (ph.outfits.length) { const [k, nm, , , part, low] = ph.outfits[0]; wearFound(ph.spec, k, nm, part, low); setView("body"); show(); }
-            prog.textContent = ph.outfits.length ? instead + `The closest is on them${ph.spec.bottom ? LOW_FOUND.get(ph.spec) === ph.spec.bottom ? ", top and bottom" : ", with the bottom you chose" : ""}; the others are under Clothes.` : "Couldn't find an outfit to compare: none of them could be read.";
+            prog.textContent = ph.outfits.length ? instead + `The closest is on them${ph.spec.bottom ? LOW_FOUND.get(ph.spec) === ph.spec.bottom ? ", top and bottom" : ", with the bottom you chose" : ""}; the others are listed under it.` : "Couldn't find an outfit to compare: none of them could be read.";
           } catch (er) { if (still()) prog.textContent = couldnt("find the closest outfits", errWhy(er) || "the photo model didn't start", "Close this window and open it again."); console.warn("outfits:", er); }
           finally { ph.finding = false; if (box.isConnected) settings(); }
           return;
@@ -1744,7 +1745,7 @@
         if (e.target.closest("#scPhShapeModel")) return shapeModelGet(() => box.isConnected, () => redoBox("scPhClothesBox"));
         if (e.target.closest("#scPhHairModel")) return hairModelGet(() => box.isConnected, () => redoBox("scPhHairBox"));
         const drop = e.target.closest("#scPhEarDrop");   // (P5: the hanging earrings offered)
-        if (drop) { ph.spec.acc = {...(ph.spec.acc || {}), earrings: drop.dataset.look}; settings(); show(); return; }
+        if (drop) { ph.spec.acc = {...(ph.spec.acc || {}), earrings: drop.dataset.look}; chosen("acc"); settings(); show(); return; }
         if (e.target.closest("#scPhStyleFind") && ph.L && !ph.finding) {   // (0.48)
           stopLooking(); ph.finding = true; settings();
           const src = ph.src, L = ph.L, still = () => ph.src === src && ph.L === L && box.isConnected;   // (the photo and face as they were: a slider moved meanwhile doesn't matter)
@@ -1754,7 +1755,7 @@
             waitText(prog, "Finding the hair in the photo…");
             const got = await closestHair(hairPh(), map, pct => { if (still()) waitText(prog, `Comparing the hairstyles: ${pct}%`); });
             if (!still()) return;
-            ph.styles = got.slice(0, 5);
+            ph.styles = ordinaryFirst(got.slice(0, 5));
             if (ph.styles.length) {
               ph.spec.style = ph.styles[0][0]; ph.spec.sname = ph.styles[0][1].slice(0, 120);
               if (!still()) return;
@@ -1878,6 +1879,7 @@
           ph.faces = faces; ph.pick = Math.min(edit.pick || 0, Math.max(0, faces.length - 1));
           ph.L = faces[ph.pick]?.L || null;
           if (ph.L) { try { const c = await photoColours(src, ph.L, null, {look: false}); ph.codes = c.codes; ph.look = {...c.look, ...(edit.look?.hair ? {hair: edit.look.hair} : {})}; } catch {} }   // (0.77: the photo's colours, for a recolour in them)
+          if (ph.L && ph.spec?.sex) ph.browRead = await photoBrow(ph).catch(er => { console.warn("brows:", er); return null; });   // (2356: Brows in the photo's colour, for a Sim opened again too)
           if (!box.isConnected || ph.src !== src) return;
           for (const k of [...(ph.let || []), ...ph.unread]) {   // (13 Dec 2026: their other kept photos)
             try {

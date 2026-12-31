@@ -270,7 +270,7 @@ let navStack = [], navBack = false;
 const NAV_NAME = {legacy: "Legacy", sim: "the Sim", family: "the household", today: "Today", rotation: "Rotation", recent: "the Timeline",
   challenge: "the challenge", rels: "Relationships", baby: "Babies", faces: "Faces", match: "Find a partner", pictures: "the Album",
   guides: "Careers & Iconic Sims", graves: "the Graveyard", lots: "Lots", health: "the Save check", versions: "Versions & backups", changes: "Tracker's changes", settings: "Settings", help: "Help",
-  map: "the map", tree: "the family tree", stats: "Stats", cc: "the Downloads check"};
+  map: "the map", tree: "the family tree", stats: "Stats", cc: "the Downloads check", photos: "Photo Sims", studio: "Studio", live: "Live"};
 function navName(p) {
   const k = p.panel ? p.panel.kind : p.view, pn = p.panel || {};
   try {

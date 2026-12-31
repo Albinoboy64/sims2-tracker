@@ -129,6 +129,7 @@ class Careers(unittest.TestCase):
         self.assertEqual(sims2data.career_guid_of(0x20, 0xE0A7C012), 0)
         self.assertEqual(sims2data.career_guid_of(0x20, science), science)   # a real career is still a career
         self.assertEqual(sims2data.career_guid_of(0x36, 0xE0A7C012), 0xE0A7C012)   # newer records: as stored
+        self.assertEqual(sims2data.career_guid_of(0x36, 0xE0A7C012, 0xE0A7C012), 0)   # (2365) but the Sim's own number isn't one
 
 
 class BackupFolders(TempCase):

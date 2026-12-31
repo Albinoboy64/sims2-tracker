@@ -346,7 +346,7 @@
 
     {id: "videos", part: "videos", t: "How do I put clips together into a video?", b: `
       <p>Open <b>Videos</b> in the side bar and press <b>Add…</b>: saved scenes, music videos, video files from this PC, pictures, titles, title cards from the Timeline, and music or sounds, your own files too. Each goes in at the red line. When it's ready, <b>Make the video</b> makes one MP4 and saves it straight away.</p>
-      <p>The video is kept as you work, so there's no Save button; <b>File</b> has New video, Open a video, Rename and Delete. A video you delete is kept until you press <b>Clear them</b> under Open a video. From Scene, <b>Videos…</b> under the scene's name opens the editor, and <b>Save picture or video → Add to my video</b> adds a clip. Videos with a Scene clip of a Sim show on that Sim's page, under <b>Studio videos</b>. <b>Help</b> in the video editor gives a short tour.</p>`},
+      <p>The video is kept as you work, so there's no Save button; <b>File</b> has New video, Open a video, Rename and Delete. A video you delete is kept until you press <b>Clear them</b> under Open a video. From Scene, <b>Videos…</b> under the scene's name opens the editor, and <b>Save picture or video → Add to my video</b> adds a clip. Videos with a Scene clip of a Sim show on that Sim's page, under <b>Studio videos</b>. <b>Guide</b> in the video editor gives a short tour.</p>`},
     {id: "videos-edit", part: "videos", t: "How do I trim clips and add cross-fades?", b: `
       <p>Drag a clip's ends to trim it, or drag the clip to move it (Alt and the arrow keys too); ends snap to the red line and to other clips' ends (hold Alt to place freely), and titles stay with the clip under them. <b>[</b> and <b>]</b> trim the selected clip to start or end at the red line, and <b>Split</b> (S) cuts it there, naming the clip it will cut. Shift+click selects several to remove together; Ctrl and the mouse wheel zoom, and <b>Whole video</b> fits it all in view. To change how two clips join, click the small square between them: cut, cross-fade, through black or white, or slide, and how long.</p>
       <p>Select a clip for its panel: the part used, its length, a slow camera move, how it joins the clip before, and its own sound. <b>Use for every join</b> sets all the joins at once. With nothing selected, the panel sets the video's size (720p or 1080p) and the joins new clips get.</p>`},
@@ -412,6 +412,8 @@
     if (plan.error) return toast(plan.error, true);
     const ticks = plan.private.map((p, i) => `<label class="sh-tick"><input type="checkbox" data-sh-key="${esc(p.key)}"${p.ticked ? " checked" : ""}> <span>${esc(p.label)}${p.size ? ` <span class="hint">(${shSize(p.size)})</span>` : ""}</span></label>`).join("");
     const html = `<p>${SH_WHAT[kind] || ""}</p>` + shList("In the file", plan.lines) + shList("Left out", plan.left_out)
+      + (plan.needs?.length ? shList("Your friend needs these too", [...new Set(plan.needs.map(x => x.what))].map(w => { const n = new Set(plan.needs.filter(x => x.what === w).map(x => x.name)).size; return n > 1 ? `${n} of: ${w}` : `A ${w}`.replace(/^A (custom (clothes|glasses|earrings|eyebrows|brows))/, "$1").replace(/^c/, "C"); }))
+        + `<p class="hint">They come from your Downloads folder and aren't in the file. Without them your friend sees the game's choice instead.</p>` : "")
       + (ticks ? `<h3 class="sh-h">${kind === "all" ? "Your own photos and video" : "Photos and video of real people"}</h3>${ticks}`
         + `<p class="hint">${kind === "all" ? "This file is for you. It can hold your own photos, so use Share to send things to others." : `Left out unless you tick them. ${esc(plan.hint)}`}</p>` : "")
       + `<p class="hint" id="shSize">About ${shSize(plan.size + plan.private.reduce((n, p) => n + (p.ticked ? p.size : 0), 0))}.</p>`;
@@ -495,7 +497,7 @@
     $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("person")}</span><div class="d-title"><h2 id="dName">Photo Sims</h2><p>Sims made from photos, kept in Studio</p></div>` + closeBtn;
     $("#dActions").innerHTML = `<button class="btn small primary" type="button" id="phNew">New photo Sim…</button><button class="btn small" type="button" id="phOpen">Open a shared file…</button><button class="btn small" type="button" data-studio-guide="photo" title="How to make, change and share photo Sims">Guide</button>`;
     setTabs([]);
-    $("#phNew").onclick = () => Studio.scene({maker: "photo"});
+    $("#phNew").onclick = () => Studio.scene({maker: "photo", back: "photos"});
     $("#phOpen").onclick = () => Studio.openShared(() => { if (panel?.kind === "photos") renderPanel(); });
     if (!shown.list) $("#dBody").innerHTML = loadingHtml("Reading your photo Sims");
     let list, inGame;
@@ -511,7 +513,7 @@
       return;
     }
     const name = h => (typeof hoods !== "undefined" && hoods.find(x => x.id === h)?.name) || "this neighbourhood";
-    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. Ones marked “In the game” are in ${esc(name(hood))}'s Sim Bin.</p><p class="hint" id="phWait" role="status" hidden></p>`
+    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. Ones marked “In the game” are in Create-a-Sim's Sim Bin.</p><p class="hint" id="phWait" role="status" hidden></p>`
       + `<div class="ph-list">` + sims.map(x => {
         const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];
         // one line a Sim: their face, who they are, the two things done most, and the rest under ⋯
@@ -577,13 +579,22 @@
   const PHOTOS = window.BroadcastChannel ? new BroadcastChannel("studio-photos") : null;
   if (PHOTOS) PHOTOS.onmessage = photosAgain;
   Studio.photosChanged = () => { PHOTOS?.postMessage(1); };
+  // (2391) Scene's and Videos' menus take the arrow keys, as the tracker's own do. Before Scene hears them: there they move a Sim
+  document.addEventListener("keydown", e => {
+    const at = e.target, menu = !e.altKey && !e.ctrlKey && !e.metaKey && /^(ArrowDown|ArrowUp|Home|End)$/.test(e.key) && at.closest?.(".sc-menu"), pop = menu && menu.querySelector(".sc-menu-pop:not([hidden])");
+    if (!pop || at.matches("select, input:not([type=checkbox]), textarea")) return;
+    const items = [...pop.querySelectorAll("button:not([disabled]), a[href], summary, input, select")].filter(x => x.offsetWidth), i = items.indexOf(at), n = items.length;
+    if (!n) return;
+    e.preventDefault(); e.stopPropagation();
+    items[e.key === "Home" ? 0 : e.key === "End" ? n - 1 : e.key === "ArrowDown" ? (i + 1) % n : (i < 1 ? n : i) - 1].focus();
+  }, true);
   document.addEventListener("click", async e => {
     if (panel?.kind !== "photos") return;
     const t = e.target.closest("[data-ph-new],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose],[data-ph-partner],[data-ph-kids],[data-ph-all],[data-ph-with]");
     if (!t || !$("#dBody").contains(t)) return;
     const id = t.closest("[data-ph]")?.dataset.ph;
-    if (t.hasAttribute("data-ph-new")) return Studio.scene({maker: "photo"});
-    if (t.hasAttribute("data-ph-edit") || t.hasAttribute("data-ph-game")) return Studio.scene({maker: {photo: id, game: t.hasAttribute("data-ph-game")}});
+    if (t.hasAttribute("data-ph-new")) return Studio.scene({maker: "photo", back: "photos"});
+    if (t.hasAttribute("data-ph-edit") || t.hasAttribute("data-ph-game")) return Studio.scene({maker: {photo: id, game: t.hasAttribute("data-ph-game")}, back: "photos"});
     if (t.hasAttribute("data-ph-share")) return Studio.share("photo", [id]);
     if (t.hasAttribute("data-ph-pose")) return Studio.scene({photos: [id]});
     if (t.hasAttribute("data-ph-partner")) return openPanel({kind: "photos", partner: id});
@@ -837,6 +848,8 @@
     };
     wire(selA, "a", "pa"); wire(selB, "b", "pb");
     if (!panel.pa && !panel.pb) return false;
+    // (2392) the couple the tracker picked for itself isn't theirs: no chip is lit for it, one clicked puts both its Sims in
+    $("#dBody").querySelectorAll("[data-baby]").forEach(b => { b.classList.remove("on"); b.addEventListener("click", () => { panel.pa = panel.pb = ""; }, true); });
     if (panel.pa) selA.value = "p" + panel.pa;
     if (panel.pb) selB.value = "p" + panel.pb;
     // each side: a photo Sim {photo, id, name, sex} or a Sim from the save

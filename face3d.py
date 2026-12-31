@@ -330,6 +330,12 @@ def _txmt_blended(d):
     return _txmt_value(d, "stdMatAlphaBlendMode").lower() not in ("", "none")
 
 
+def cut_at(alpha):
+    """(2380) Where a solid part's picture is left out, as the page's shader takes it (0 to 1), from its material's
+    alpha test (_txmt_alpha_test): leaves and branches on trees and bushes were drawn as whole plates without it."""
+    return {"cut": alpha / 255} if alpha else {}
+
+
 def _run_on(clamped, uv):
     """(2312) {"repeat": 1} for a solid piece whose texture places run past its picture, which the game then lays again (unless its material
     says "clamp"); {} for every other."""
@@ -4177,7 +4183,39 @@ def mesh_joint(model, gmdc_name):
     return g[len(model) + 1:-5] or None
 
 
+APART = 0.002
+
+
+def drawn_apart(mesh, V, N):
+    """(2382) V, with each face the mesh holds twice (the same corners, one facing out and one in, as a bed's covers) moved 2 mm
+    out along its own way. The game draws only the side that faces you; drawn both ways, the two fought over the same place
+    and the light on the inner one showed through in speckles. V itself when there's none."""
+    if len(N) != len(V):
+        return V
+    faces, twice = {}, set()
+    at = [tuple(round(c, 4) for c in v) for v in V]
+    for t in mesh.t:
+        if max(t) >= len(V):
+            return V
+        i = min(range(3), key=lambda k: at[t[k]])
+        a, b, c = t[i], t[i - 2], t[i - 1]   # (from its lowest corner, the way round it turns)
+        faces.setdefault((at[a], at[b], at[c]), []).append((a, b, c))
+    for (pa, pb, pc), own in faces.items():
+        for u in faces.get((pa, pc, pb), ()) if pb < pc else ():
+            for t in own:
+                if all(i != j and sum(x * y for x, y in zip(N[i], N[j])) < 0 for i, j in ((t[0], u[0]), (t[1], u[2]), (t[2], u[1]))):
+                    twice.update(t, u)
+    if not twice:
+        return V
+    return [tuple(c + APART * n for c, n in zip(v, N[k])) if k in twice else v for k, v in enumerate(V)]
+
+
 def on_joint(mesh, nodes, joint):
+    V, N = _on_joint(mesh, nodes, joint)
+    return drawn_apart(mesh, V, N), N
+
+
+def _on_joint(mesh, nodes, joint):
     """(Studio 1.05, C) A mesh with no joint list of its own, as the game draws it: on its node (object_nodes), so
     a dining chair stands on the floor rather than 0.30 m into it. Returns (points, normals) moved, or the mesh's
     own when it carries joints, the node isn't there or it sits at the piece's origin unturned."""
@@ -6131,7 +6169,7 @@ class Planner:
                 if mat[1]:
                     more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(tris) * 3, mat[2]]]} if mat[2] else {})), "tex": tid})
                 else:
-                    parts.append({"mesh": dict(piece, **_run_on(mat[3], [mesh.uv[j] for j in used])), "tex": tid})
+                    parts.append({"mesh": dict(piece, **cut_at(mat[2]), **_run_on(mat[3], [mesh.uv[j] for j in used])), "tex": tid})
         if not parts and not more:
             cache[ck] = None
             return None

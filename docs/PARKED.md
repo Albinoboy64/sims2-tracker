@@ -7,7 +7,15 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 9.10 (31 Dec 2026).
+
+- Restoring, deleting and copying backups is safer: a second copy on another drive, or another tracker's backups, can no longer be cleared by mistake.
+- Notes: two notes can be changed at once, and a note changed on the phone meanwhile is never written over without asking.
+- Moving a household in Rotation has an Undo.
+- In Studio, a saved scene can be renamed, and an unsaved one you open again can't be lost.
+- Photo Sims keep every choice you make by hand when they're matched again, and sleeping Sims in Scene have their eyes shut.
+- The Lot maker's 3D view shows walls and roofs in their right colours.
+- Text at the largest sizes no longer overlaps or runs off the panel.
+- Many smaller mends to wording, the keyboard and messages.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 

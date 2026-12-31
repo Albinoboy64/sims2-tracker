@@ -83,7 +83,7 @@ class PickClothes(unittest.TestCase):
         p._index_changed(p.install.idx)
         why = lambda key, stage, low=None: ss.clothes_kept_off(p, key, "f", stage, low)   # noqa: E731
         self.assertEqual((ss.pick_clothes(p, "a:1", "f", 3), why("a:1", 3), why("a:1", 4)), (None, "bottom", "age"))
-        self.assertEqual((why("a:3", 3), why("a:3", 2), why("gone", 3), ss.clothes_kept_off(p, "a:3", "m", 3)), ("", "age", "age", "age"))
+        self.assertEqual((why("a:3", 3), why("a:3", 2), why("gone", 3), ss.clothes_kept_off(p, "a:3", "m", 3)), ("", "age", "gone", "age"))
         p.install.idx = {"outfits": {**outfits, "a:4": ["my pj trousers", 1, 8, 1, 16, 16, 0], "a:5": ["some shorts", 1, 8, 1, 7, 16, 0]}, "cc_from": 1}
         p._index_changed(p.install.idx)
         self.assertEqual((ss.pick_clothes(p, "a:1", "f", 3), why("a:1", 3)), ([(0x100004, "a:1"), (0x100010, "a:4")], ""), "one from Downloads, whatever it's called")

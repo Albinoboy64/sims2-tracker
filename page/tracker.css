@@ -49,6 +49,7 @@
 :root[data-theme="dark"][data-cb], :root[data-theme="contrast"][data-cb] { --male: #56b4e9; --female: #e69f00; --warn: #e69f00; --danger: #ff7aa8; }
 html { font-size: calc(100% * var(--ts, 1)); }   /* the text-size setting: 100 / 115 / 130 / 150 % */
 * { box-sizing: border-box; }
+::placeholder { color: var(--muted); opacity: 1; }   /* (2391: the browser's own grey was too faint to read) */
 [hidden] { display: none !important; }
 html, body { height: 100%; }
 /* App layout: header on top, the table fills the rest of the window and scrolls on its own,
@@ -276,7 +277,7 @@ td.looks { white-space: nowrap; }
 .nextchip { font-weight: 600; color: var(--accent-strong); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .nextchip:empty { display: none; }
 .search { position: relative; flex: 0 1 230px; min-width: 150px; }
-.search input { width: 100%; padding: 8px 12px 8px 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.search input { width: 100%; padding: 8px 12px 8px calc(18px + 1rem); border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .search input:focus { border-color: var(--accent); }
 .search:not(:has(svg)) input { padding-left: 12px; }   /* (8.43) no room left for an icon that isn't there */
 .d-body > .hint + .search { margin-top: 10px; }
@@ -617,8 +618,8 @@ th.sk { text-align: center; }
 .rel-row .face { width: 2.25rem; height: 2.25rem; }
 .rel-row .who2 { flex: 1; min-width: 0; }
 .rel-row small { display: block; color: var(--muted); }
-.meters { display: grid; gap: 3px; width: 164px; flex: none; }
-.meter { display: grid; grid-template-columns: 46px 1fr 28px; gap: 6px; align-items: center; font-size: 0.75rem; color: var(--muted); }
+.meters { display: grid; gap: 3px; width: 10.25rem; flex: none; }   /* (2389: these widths grow with the text) */
+.meter { display: grid; grid-template-columns: 2.875rem 1fr 1.75rem; gap: 6px; align-items: center; font-size: 0.75rem; color: var(--muted); }
 #diedWhen { font-style: normal; }
 .meter-n { text-align: right; font-variant-numeric: tabular-nums; }
 .meter .track { position: relative; height: 7px; background: var(--hh); border-radius: 999px; }
@@ -655,7 +656,7 @@ th.sk { text-align: center; }
 .rot .mv .btn { padding: 3px 5px; white-space: nowrap; }
 .rot .faces { flex: none; }
 @media (max-width: 560px) { .rot .faces { display: none; } }
-.bk-keep { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.bk-keep { max-width: 100%; min-width: 0; flex: 1 1 14rem; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
 .bk-keep option { background: var(--panel); color: var(--ink); }
 .bk-list { list-style: none; padding: 0; margin: 10px 0 0; }
 .bk-list li { display: flex; justify-content: space-between; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 4px; background: var(--panel-2); }
@@ -734,7 +735,9 @@ p > .sim-find, label + .sim-find { width: 11rem; }
 .chip-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .baby-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
 .parents { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.parent { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 160px; }
+.parent { display: flex; gap: 8px; align-items: center; flex: 1; min-width: min(100%, 11rem); }
+.parent > div { min-width: 0; }
+.parent .where { white-space: normal; }
 .parent small { display: block; color: var(--muted); }
 .plus { font-size: 1.25rem; color: var(--muted); }
 .odds { margin: 8px 0 12px; }
@@ -983,7 +986,7 @@ body.set-open .drawer { width: min(860px, 100vw); }   /* (7.64) Settings opens w
 .fullview { position: fixed; inset: 0; z-index: 8; background: var(--bg); display: none; flex-direction: column; }
 .fullview.show { display: flex; }
 .fv-body { flex: 1; overflow: auto; padding: 20px 20px 60px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(150px, 22%), 1fr)); gap: 10px; margin-bottom: 18px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(9.375rem, 22%)), 1fr)); gap: 10px; margin-bottom: 18px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .tile b { display: block; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
 .tile span { display: block; font-size: 1.5rem; font-weight: 700; }
@@ -1258,8 +1261,9 @@ button.tile:hover { border-color: var(--accent); }
 .chal-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); padding: 6px 0; }
 .chal-edit input, .chal-edit select, #chalKind, #chalPreset, #chalFounder, #miniName, #miniPts { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .chal-edit input[type=checkbox] { padding: 0; }
-.chal-edit input[type=number] { width: 72px; }
-.chal-edit input[data-f=label] { flex: 1; min-width: 160px; }
+.chal-edit input[type=number] { width: 88px; }
+.chal-edit input[data-f=label] { flex: 1 1 100%; min-width: 0; }   /* (2392: its name in full, the rest under their headings below it) */
+.chal-edit input[data-f=category] { flex: 0 1 120px; width: 120px; min-width: 60px; }
 
 /* ---- R2: one of each component ---- */
 /* buttons: Fluent fills, not green borders; at least 24 px high, 32 px for the usual size */
@@ -1374,10 +1378,10 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .match-filters { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .chal-src { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; white-space: nowrap; vertical-align: 1px; }
 .chal-edit-head { font-size: .75rem; font-weight: 600; color: var(--muted); padding: 2px 0; }
-.chal-edit-head .h-name { flex: 1; min-width: 160px; }
-.chal-edit-head .h-mode { width: 104px; }
-.chal-edit-head .h-num { width: 72px; }
-.chal-edit-head .h-cat { width: 120px; }
+.chal-edit .h-on { flex: none; width: 1.75rem; }
+.chal-edit-head .h-mode { width: 110px; }
+.chal-edit-head .h-num { width: 88px; }
+.chal-edit-head .h-cat { flex: 0 1 120px; width: 120px; min-width: 60px; }
 .chal-edit-head .h-x { width: 28px; }
 .chal-saved { color: var(--accent-strong); font-weight: 600; }
 .menu-item.danger { color: var(--danger); }
