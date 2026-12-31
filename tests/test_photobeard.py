@@ -172,6 +172,19 @@ class IntoTheGame(unittest.TestCase):
         made.undo(file, "downloads")
         self.assertEqual(os.listdir(made.folder), [])
 
+    def test_made_again_after_a_change_of_colour(self):
+        """(2354) most of the five pictures are the same as before, so their names clashed with the ones already in Downloads."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        dl = os.path.join(tmp.name, "Downloads")
+        os.makedirs(dl)
+        made, g, known = w.MadeFolder(dl, os.path.join(tmp.name, "data"), lambda: False), self.game(), tm.world()
+        with mock.patch.object(ss, "_makeup_source", lambda *a: g), mock.patch.object(ss, "_saved_sim_world", lambda *a: known):
+            got = [ss._fhair_into_game(None, None, made, x, 3) for x in
+                   (spec(), spec(hair="blond"), spec(hair="black"), spec(fhair=dict(FULL, rgb="#5a3828")), spec(fhair=dict(FULL, j=.5)), spec())]
+        self.assertEqual([f for _, f in got], ["Sims 2 Tracker Facial hair Dev%s.package" % x for x in ("", " 2", " 3", " 4", " 5")] + [None])
+        self.assertEqual((len({fam for fam, _ in got}), got[0][0]), (5, got[-1][0]))
+
     def put(self, on, found=True, refuse=False, cannot=None, **over):
         """What photo_sim_into_game hands the writer: (its answer, the face layers, whose families, what was taken out again)."""
         from studio import savedsim

@@ -85,6 +85,26 @@ def _needs_first(made, rec):
                  and r.get("sha256") != rec.get("sha256") and needs & {tuple(x[:3]) for x in r.get("resources") or ()}), None)
 
 
+def _worn_first(made, raw):
+    """(2355) The make-up, facial hair, glasses or jewellery a saved Sim's file (bytes) wears that has been taken out too: its name, or None.
+    Known by its family, which the Sim's face lists."""
+    import dbpf
+    from studio import cc_check, recolour
+    recs = made.manifest()["made"]
+    live = {r.get("sha256") for r in recs if not r.get("undone")}
+    for r in reversed(recs):
+        if not (r.get("undone") and r["undone"].get("kept") and not r["undone"].get("back") and r.get("what")) or r.get("kind") not in ("makeup", "accessories", "eyes") or r.get("sha256") in live:
+            continue
+        try:
+            pk = dbpf.Package(os.path.join(made.home, r["undone"]["kept"]))
+            fams = {str(recolour.props_of(recolour.cpf_items(pk.data(e))).get("family") or "") for e in pk.entries if e[0] in (cc_check.T["XTOL"], cc_check.T["XMOL"])}
+        except (OSError, dbpf.Damaged, cc_check.Bad, ValueError, IndexError, struct.error):
+            continue   # (its kept copy can't be read: nothing to name)
+        if any(f and f.encode() in raw for f in fams):
+            return r["what"]
+    return None
+
+
 def made_put_back(h, sc, body):
     """Put it back: body {"hood", "file"[, "place", "station", "sha"]}, as the made list and Tracker's changes name it
     (sha: which one, when two undone files share a name)."""
@@ -97,7 +117,7 @@ def made_put_back(h, sc, body):
     _, install, made = _ingame_place(h, sc, body.get("hood", ""))   # (Bad: refused, as the other routes)
     if _game_running():
         return {"error": "Couldn't put it back: The Sims 2 is open. Close the game, then try again."}
-    rec = None
+    rec, raw = None, b""
     try:
         rec, raw = made.undone_bytes(file, place, station, sha)
         what, kind = rec.get("what") or "the made item", rec.get("kind")
@@ -161,6 +181,8 @@ def made_put_back(h, sc, body):
             log.warning("Studio: %s", e)
     except dbpf_write.Refused as e:
         first = _needs_first(made, rec) if rec and "that isn't in the package, the game or Downloads" in str(e) else None
+        if not first and place == "savedsims" and ("which isn't in Downloads" in str(e) or "aren't one of the game's own, unchanged" in str(e)):
+            first = _worn_first(made, raw)
         if first:
             return {"error": "Couldn't put back %s: it needs %s, which was taken out too. Put that back first." % (what, first), "final": True}
         return {"error": re.sub(r"^Couldn't (?:save (.+?)|put (.+?) in the game): ", lambda m: "Couldn't put back %s: " % (m.group(1) or m.group(2)), str(e)),

@@ -437,11 +437,12 @@ def make(src, key, target, label, small=False, pixels=None, family=None):
     """The resources of a new colour of the game's make-up `key`, named after `label`: target a colour (sRGB triple)
     or a recipe with one texture. {"resources", "parts", "kind", "name", "what"}; MakeupError if it can't be made.
     pixels (Phase 4b, 2b: a photo Sim's face details): (width, height, RGBA) laid in place of the game's texture,
-    at the game texture's own size; target is then ignored. family: the family ID to give it, for one item in several hair colours."""
+    at the game texture's own size; target is then ignored. family: the family ID to give it, for one item in several hair colours (in its names too)."""
     pl = plan(src, key)
     props = pl["props"]
     if pixels is not None:
-        recipes, tag = None, "d%08x" % zlib.crc32(bytes(pixels[2]))
+        # (2354: with a family of several, the family's too: a set with one colour changed keeps the other pictures, whose names would clash)
+        recipes, tag = None, "d%08x%s" % (zlib.crc32(bytes(pixels[2])), family[:6] if family else "")
     else:
         try:
             recipes = paint.recipe_from(target, 1)

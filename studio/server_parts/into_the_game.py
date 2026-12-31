@@ -756,7 +756,7 @@ def photo_sim_into_game(h, sc, body):
         try:
             fam, new = _details_into_game(planner, install, made, spec)
         except (makeup.MakeupError, dbpf_write.Refused) as e:
-            return {"error": "Couldn't put them in the game: their face details couldn't be made: %s." % e}
+            return {"error": "Couldn't put them in the game: their face details couldn't be made: %s." % str(e).rstrip(".")}
         spec = {k: v for k, v in spec.items() if k not in ("agel", "marks")}
         made_now += [new] if new else []
         if fam:
@@ -788,7 +788,7 @@ def photo_sim_into_game(h, sc, body):
             log.info("Studio: a photo Sim's own facial hair couldn't be made: %s", e)
             own, new, no_fhair = None, None, True
         except dbpf_write.Refused as e:
-            return failed("Couldn't put them in the game: their facial hair couldn't be made: %s." % e)
+            return failed("Couldn't put them in the game: their facial hair couldn't be made: %s." % str(e).rstrip("."))
         made_now += [new] if new else []
         if own:
             planner.install.ready(made.downloads)

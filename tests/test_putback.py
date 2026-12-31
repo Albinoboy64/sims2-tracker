@@ -139,6 +139,21 @@ class PutBack(unittest.TestCase):
             self.assertTrue(self.back("Sims 2 Tracker Bea 1.package", place="savedsims")["ok"])
         self.assertEqual((list(notes.call_args.args[3]), seen, calls[-1][3]["uses"]), (["a made pair"], [self.made.downloads], ["MADE_ACC_IN_GAME"]))
 
+    def test_a_photo_sim_whose_made_things_are_out_too(self):
+        """(2355) names what to put back first, for facial hair and for glasses: the check's own words didn't say."""
+        import test_makeup as tm
+        fam = "f0214530-46fe-5d3b-a81e-23991fbf68d7"
+        res = tm.make()["resources"]
+        res = [(t, *k, d.replace(tm.make()["family"].encode(), fam.encode())) for t, *k, d in res]
+        self.record("Sims 2 Tracker beard.package", "makeup", raw=dbpf_write.package_bytes(res), what="the facial hair “Bea”")
+        self.record("Sims 2 Tracker Bea 1.package", place="savedsims", raw=b"lists " + fam.encode())
+        self.record("Sims 2 Tracker Cy 1.package", place="savedsims", raw=b"lists none of it")
+        for said in ("The saved Sim's face uses the texture “x”, which isn't in Downloads.", "The Sim's glasses or jewellery aren't one of the game's own, unchanged."):
+            with mock.patch.object(self.made, "save", mock.Mock(side_effect=dbpf_write.Refused("Couldn't save the thing: " + said))):
+                got = self.back("Sims 2 Tracker Bea 1.package", place="savedsims")
+                self.assertEqual(got, {"error": "Couldn't put back the thing: it needs the facial hair “Bea”, which was taken out too. Put that back first.", "final": True})
+                self.assertIn(said, self.back("Sims 2 Tracker Cy 1.package", place="savedsims")["error"])
+
     def test_a_table_and_decor_are_checked_against_the_games_objects(self):
         source = types.SimpleNamespace(objects=lambda: "the game's objects", scene="the game's models")
         for kind in ("table", "decor"):
