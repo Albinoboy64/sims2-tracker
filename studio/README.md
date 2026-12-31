@@ -875,7 +875,7 @@ Create parts) fill the window.
     red") or a photo's colour; the same Change it tools as hair. Shown on the stand-in's face as you change it.
   - **Tried in the game** (Legacy copy, 12 Dec 2026): a blue lipstick, red brows, a blue beard, a green eyeshadow and
     a blue eyeliner were listed in Create-a-Sim with the custom content mark and drawn right on the Sim.
-  - A made brow or beard comes in all five of the game's hair colours under one family (2352, `makeup.make_all`; 31 Dec 2026, not yet tried in the game): the game finds the one for new hair by it, grey at the birthday
+  - A made brow or beard comes in all five of the game's hair colours under one family (2352, `makeup.make_all`; 31 Dec 2026, seen in Legacy's Create a Sim that day): the game finds the one for new hair by it, grey at the birthday
     that makes an elder, and with none it takes them off. The look is the player's in each, greyed for the grey one unless they started from the game's grey. One made before has its one hair colour until it's made again.
   - Every one of the game's shown items makes a colour that passes the checker, as 32-bit and as the smaller format,
     but two whose new names land on one of the game's IDs (the checker refuses those: pick another name).

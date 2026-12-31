@@ -8,7 +8,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
 
-- Eyebrows and facial hair you make in Make for the game now come in every hair colour, grey for elders, so they should stay on when a Sim's hair changes. For ones you made before, press Undo and make them again.
+- Eyebrows and facial hair you make in Make for the game now come in every hair colour, grey for elders, so they stay on when a Sim's hair changes. For ones you made before, press Undo and make them again.
 - Facial hair and brows in the photo's colour are closer to the photo, above all on dark skin.
 - When Studio sees no facial hair in a man's photo it says so, with what to choose if he has some.
 - Opening a saved photo Sim just after starting the tracker shows how far it has got reading the game's files.
