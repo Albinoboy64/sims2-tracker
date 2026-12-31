@@ -481,10 +481,10 @@ DOWNLOADS_HAIR_IN_GAME = True   # day: moved in, saved and loaded, and the made 
 # premade Sims' are (studio/worn.py). Seen on the Legacy copy, 25 Dec 2026: the Sim Bin, Create-a-Sim, moved in, saved and
 # opened again, and older; on by the owner's yes. () leaves them all off.
 ACC_IN_GAME = ("glasses", "earrings", "nose")
-NECKLACE_IN_GAME = False   # (P7, 30 Dec 2026: their necklace too. Off till it's seen right on the Legacy copy: till then it's left off, and the page says so)
-LENS_IN_GAME = False   # (P8, 30 Dec 2026: their glasses in the shape of the photo's, studio/lensshape.py. Off till they're seen right on the Legacy copy: till then
+NECKLACE_IN_GAME = False   # (P7, 30 Dec 2026: their necklace too. Seen right on the Legacy copy, 31 Dec 2026; off till the owner's yes: till then it's left off, and the page says so)
+LENS_IN_GAME = False   # (P8, 30 Dec 2026: their glasses in the shape of the photo's, studio/lensshape.py. Off: on the Legacy copy the game drew its own shape, 31 Dec 2026, so
 # they go in with the game's own shape, and the page says so)
-MADE_ACC_IN_GAME = False   # (P3, 30 Dec 2026: the same in a colour made in Make for the game. Off till it's seen right on the Legacy copy: till then they go in
+MADE_ACC_IN_GAME = False   # (P3, 30 Dec 2026: the same in a colour made in Make for the game. Seen right on the Legacy copy, 31 Dec 2026; off till the owner's yes: till then they go in
 # wearing the game's own colour of them, and the page says so)
 
 

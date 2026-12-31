@@ -17,7 +17,7 @@ FHAIR_AT = {
     "k": ((.16, .73), (.22, .705), (.31, .665), (.37, .62), (.37, .70), (.30, .76), (.20, .805), (.16, .82)),
     "u": ((.175, .715), (.24, .655), (.32, .60), (.372, .55), (.375, .64), (.32, .675), (.22, .715))}
 # Into the game as a new facial hair item, a copy of one the game sells with this picture in place of its own (studio/makeup.py), worn by the
-# saved Sim. Off until a sitting on the Legacy copy sees it listed, worn, and gone again with Undo; until then they go in with the game's nearest.
+# saved Sim. Seen listed and worn on the Legacy copy, 31 Dec 2026; off until the owner's yes. Until then they go in with the game's nearest.
 FHAIR_IN_GAME = False
 
 
@@ -163,19 +163,36 @@ def _fhair_base(src, hair):
     return None
 
 
+# The hair colours their facial hair is made in besides their own, as the game's own facial hair is (2353): the game links them by one family ID, and
+# puts on the one for a Sim's new hair colour, grey at the birthday that makes them an elder. With none to put on, it takes the beard off.
+FHAIR_TONES = {"black": "#241f1d", "brown": "#4f3524", "blond": "#a98850", "red": "#8a4420"}
+
+
+def _fhair_set(spec):
+    """{hair colour: facial hair} of a photo Sim's own in each of the game's five, theirs as in the photo and grey as they'd wear it as an elder."""
+    f = _fhair_worn(spec, 3)
+    if not f:
+        return {}
+    return {**{tone: dict(f, rgb=rgb) for tone, rgb in FHAIR_TONES.items()}, "grey": _fhair_worn(spec, 4), **({spec["hair"]: f} if spec.get("hair") in FHAIR_TONES else {})}
+
+
 def _fhair_into_game(planner, install, made, spec, stage):
     """Put in the game's own step for their facial hair: made (or the same file found already made). (family, the file's name if it was made just
     now, else None), or (None, None) when they have none. Raises makeup.MakeupError or dbpf_write.Refused."""
+    import uuid
     from studio import makeup
-    f = _fhair_worn(spec, stage)
-    if not f:
+    if not _fhair_worn(spec, stage):
         return None, None
-    src = _makeup_source(planner, install)
-    base = _fhair_base(src, "grey" if stage == 4 else spec["hair"])
-    if base is None:
-        raise makeup.MakeupError("the game's goatee couldn't be read")
+    src, looks = _makeup_source(planner, install), _fhair_set(spec)
     title = re.sub(r" {2,}", " ", re.sub(r"[^A-Za-z0-9 _-]+", " ", "Facial hair %s" % (spec.get("name") or ""))).strip()[:40].strip()
-    pic = fhair_picture(f, base[1])
-    if any(pic[2][4 * (y * pic[0] + x) + 3] for y in range(pic[1]) for x in range(pic[0]) if not (0.05 < x / pic[0] < 0.95 and 0.3 < y / pic[1] < 0.94)):
-        raise makeup.MakeupError("its picture went past the face")
-    return _keep_face_item(made, install, title, makeup.make(src, base[0], None, title, small=True, pixels=pic), "the facial hair “%s”" % title, ("FHAIR_IN_GAME",))
+    family = str(uuid.uuid5(makeup.FAMILY_NS, "fhair " + title + json.dumps(looks, sort_keys=True)))
+    res = []
+    for tone, f in looks.items():
+        base = _fhair_base(src, tone)
+        if base is None:
+            raise makeup.MakeupError("the game's goatee couldn't be read")
+        pic = fhair_picture(f, base[1])
+        if any(pic[2][4 * (y * pic[0] + x) + 3] for y in range(pic[1]) for x in range(pic[0]) if not (0.05 < x / pic[0] < 0.95 and 0.3 < y / pic[1] < 0.94)):
+            raise makeup.MakeupError("its picture went past the face")
+        res += makeup.make(src, base[0], None, title, small=True, pixels=pic, family=family)["resources"]
+    return _keep_face_item(made, install, title, {"resources": res, "family": family}, "the facial hair “%s”" % title, ("FHAIR_IN_GAME",))

@@ -3855,3 +3855,16 @@ shuts with the mouth. **By the outline alone (2344):** without asking for hair r
 beards, and wrongly to one with a microphone at his mouth. Of 657 more FairFace faces (about half men) the two readings together gave three, all rightly; the outline alone picked two more men rightly and four wrongly, of whom two were
 in profile. So by itself it's a button, not worn. Tried in the window: dragging, sliders, away and back, start again, saved, and in a made-up SavedSims folder at four ages with the switch on (none for a child or teen), where the checker
 passed them and the records match the game's own bearded Sims'. Not tried: the game itself.
+
+**Photo clothes to solid beards, the Legacy sitting** (31 Dec 2026). Thirteen photo Sims at sixteen ages put in, a family of eight played, saved, closed, loaded again; then a second man with the mended beard.
+| Part | Sim Bin, Create-a-Sim, play | After a birthday | Loaded again |
+| --- | --- | --- | --- |
+| Painted facial hair (P2) | right on light, dark and elder skin | went (2353); mended: turned grey | right |
+| Made glasses (P3) | right | stayed | right; plain white with its file gone |
+| Necklace (P7) | right | stayed (child to teen, adult to elder) | right |
+| Glasses in the photo's shape (P8) | the game's own shape | the same | the same |
+| Solid beard in the photo's outline (P9) | the game's own shape | turned grey | the same |
+
+The game's own facial hair is one item a hair colour, five sharing a family ID (grey for elders); ours was one alone. The mended one followed blond and red hair in Create-a-Sim and came back as the photo's with the
+photo's hair colour. A saved Sim's own mesh is shown only in the Sim Bin's stored picture: for anything worn beside the face the game goes back to the item's. Not tried: plastic surgery, dyeing hair at a mirror in
+play, Undo after the Sim is in a family.

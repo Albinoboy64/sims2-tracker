@@ -119,17 +119,29 @@ class WhereItsWorn(unittest.TestCase):
         self.assertEqual(ss._fhair_worn(spec(), 3), FULL)
 
 
+    def test_a_colour_for_each_of_the_games_hair_colours(self):
+        got = ss._fhair_set(spec())
+        self.assertEqual(set(got), {"black", "brown", "blond", "red", "grey"})
+        self.assertEqual((got["brown"], got["grey"]), (FULL, ss._fhair_worn(spec(), 4)), "their own as in the photo, grey as they'd wear it")
+        self.assertEqual({k: v for k, v in got["red"].items() if k != "rgb"}, {k: v for k, v in FULL.items() if k != "rgb"}, "the same outline in each")
+        self.assertEqual(ss._fhair_set(spec(fhair=None)), {})
+
+
 @unittest.skipIf(ss is None, "Studio isn't part of this copy")
 class IntoTheGame(unittest.TestCase):
-    GOATEE = "2c17b74a:6c1e5a77"
+    TONES = {"black": 1, "brown": 2, "blond": 3, "red": 4, "grey": 5}
 
-    def game(self, size=64):
+    def game(self, size=64, without=()):
         g = tm.FakeGame(size)
-        g.over[self.GOATEE] = tm.overlay("uuface_goatee_brown", 0, 2, 70, age=204, gender=2, hairtone="00000002-0000-0000-0000-000000000000", mki=1)
-        g.refs[self.GOATEE] = [(cc.T["TXMT"], tm.MAT_GROUP, 0xFF5A1E77, 0)] * 2
-        m = w.material("s2t_uuface_goatee_brown", "SimSkin", [("stdMatBaseTextureName", "uuface-goatee-brown")], ["uuface-goatee-brown"])
-        g.mats[0xFF5A1E77] = cc.read_rcol(m[4], cc.T["TXMT"])["block"]
-        g.cat[self.GOATEE] = (g.cat[tm.SHADOW][0], g.cat[tm.SHADOW][1][:2] + [(cc.T["XTOL"], tm.SKIN_GROUP, 0x6C1E5A77, 0), (0, 0, 0, 0)])
+        for tone, n in self.TONES.items():
+            if tone in without:
+                continue
+            key, inst = "2c17b74a:6c1e5a7%d" % n, 0xFF5A1E70 + n
+            g.over[key] = tm.overlay("uuface_goatee_" + tone, 0, 2, 70, age=208 if tone == "grey" else 204, gender=2, hairtone="%08x-0000-0000-0000-000000000000" % n, mki=1)
+            g.refs[key] = [(cc.T["TXMT"], tm.MAT_GROUP, inst, 0)] * 2
+            m = w.material("s2t_uuface_goatee_" + tone, "SimSkin", [("stdMatBaseTextureName", "uuface-goatee-" + tone)], ["uuface-goatee-" + tone])
+            g.mats[inst] = cc.read_rcol(m[4], cc.T["TXMT"])["block"]
+            g.cat[key] = (g.cat[tm.SHADOW][0], g.cat[tm.SHADOW][1][:2] + [(cc.T["XTOL"], tm.SKIN_GROUP, 0x6C1E5A70 + n, 0), (0, 0, 0, 0)])
         return g
 
     def test_made_once_from_the_games_goatee_and_checked(self):
@@ -144,14 +156,19 @@ class IntoTheGame(unittest.TestCase):
             with open(os.path.join(made.folder, file), "rb") as f:
                 raw = f.read()
             self.assertIn(fam.encode(), raw)
-            self.assertIn(b"00000002-0000-0000-0000-000000000000", raw, "for their hair colour: the game takes any other off")
+            # (2353: in every hair colour under one family ID, as the game's own; with no grey one the game took the beard off a new elder)
+            self.assertEqual(raw.count(fam.encode()), 5)
+            for n in self.TONES.values():
+                self.assertEqual(raw.count(b"%08x-0000-0000-0000-000000000000" % n), 1, n)
+            self.assertEqual(ss._fhair_into_game(None, None, made, spec(), 4), (fam, None), "the same file for them as an elder")
             rec = made.manifest()["made"][-1]
             self.assertEqual((rec["kind"], rec["uses"], rec["what"]), ("makeup", ["FHAIR_IN_GAME"], "the facial hair “Facial hair Dev”"))
             self.assertEqual(ss._fhair_into_game(None, None, made, spec(), 3), (fam, None), "the very same one is used again")
             self.assertEqual(ss._fhair_into_game(None, None, made, spec(fhair=None), 3), (None, None))
             self.assertEqual(ss._fhair_into_game(None, None, made, spec(), 2), (None, None))
             with self.assertRaisesRegex(mu.MakeupError, "goatee couldn't be read"):
-                ss._fhair_into_game(None, None, made, spec(hair="blond"), 3)
+                g.over.pop("2c17b74a:6c1e5a75")
+                ss._fhair_into_game(None, None, made, spec(name="Deb"), 3)
         made.undo(file, "downloads")
         self.assertEqual(os.listdir(made.folder), [])
 

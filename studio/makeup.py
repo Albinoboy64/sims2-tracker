@@ -433,11 +433,11 @@ def painted(width, height, rgba, recipe, weights=None):
     return bytes(blend)
 
 
-def make(src, key, target, label, small=False, pixels=None):
+def make(src, key, target, label, small=False, pixels=None, family=None):
     """The resources of a new colour of the game's make-up `key`, named after `label`: target a colour (sRGB triple)
     or a recipe with one texture. {"resources", "parts", "kind", "name", "what"}; MakeupError if it can't be made.
     pixels (Phase 4b, 2b: a photo Sim's face details): (width, height, RGBA) laid in place of the game's texture,
-    at the game texture's own size; target is then ignored."""
+    at the game texture's own size; target is then ignored. family: the family ID to give it, for one item in several hair colours."""
     pl = plan(src, key)
     props = pl["props"]
     if pixels is not None:
@@ -486,7 +486,7 @@ def make(src, key, target, label, small=False, pixels=None):
         if k == "name":
             v = base
         elif k == "family":
-            v = str(uuid.uuid5(FAMILY_NS, base))
+            v = family or str(uuid.uuid5(FAMILY_NS, base))
         elif k == "creator":
             v = cc_check.ZERO_GUID
         new.append((typ, k, v))
@@ -507,7 +507,7 @@ def make(src, key, target, label, small=False, pixels=None):
     res.append((T["BINX"], w.GROUP, binst, 0, recolour.cpf_bytes(bnew)))
     res.append((T["3IDR"], w.GROUP, binst, 0, w.part_list(refs)))
     return {"resources": res, "parts": 1, "kind": "makeup", "name": base, "what": pl["kind"]["what"],
-            "family": str(uuid.uuid5(FAMILY_NS, base))}   # (Phase 4b: a photo Sim can then wear the eye colour made for them)
+            "family": family or str(uuid.uuid5(FAMILY_NS, base))}   # (Phase 4b: a photo Sim can then wear the eye colour made for them)
 
 
 def previews(src, key, target, size=256):

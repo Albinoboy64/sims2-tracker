@@ -104,7 +104,7 @@ Create parts) fill the window.
   - **Glasses in the photo's colour…** starts Make for the game from the very pair they wear. The Sim keeps the game's look (`acc`) and beside it the made one's
     family (`macc`), known by the game's model it kept. With the file gone, or at an age it isn't for, they wear the game's colour.
   - **In the game:** `worn.item`'s `made` puts the made material and family on a saved Sim; `cc_check` wants that material in a file in Sims 2 Tracker made.
-    `MADE_ACC_IN_GAME` is off until a Legacy sitting, and the window says so.
+    `MADE_ACC_IN_GAME` passed its Legacy sitting (31 Dec 2026) and is off until the owner's yes; the window says so.
 - **Eyeshadow, eyeliner and blush in the photo's colour** (P4, 30 Dec 2026, waiting for a release; `scene/makeup_colour.js`). A button each under In the game, only for a kind the player has already picked: a
   bare face reads as a colour too, so nothing is suggested. The lids, less the lashes, give the quarter furthest from the forehead's colour; the lash line its darkest quarter; the cheeks their reddest part,
   and nothing where they're no redder than the forehead (`MK_REDDER`: the window says it couldn't be read). The change from bare skin is made stronger by how see-through the kind is (`MK_SHOWS`). It starts
@@ -117,14 +117,14 @@ Create parts) fill the window.
 - **Necklaces** (P7, 30 Dec 2026, waiting for a release; `tools/make_necklace_table.py`). A fourth menu in `accessories.json`: the eight looks Create-a-Sim lists, by age and sex. They have no mask, so
   they're drawn as the game made them and move by their own bones (neck and chest). In the game a saved Sim carries no piece of one, only its key at the end of the jewellery's own place and its
   family in the face material's list (read from EP6's premade V001_User00000, the only one who wears one); `worn.necklaces` writes that and `worn.necklace_worn` allows only a necklace just read
-  from the game, for the Sim's age and sex. `NECKLACE_IN_GAME` is off until a Legacy sitting. The table's materials also have the game's alpha test now (a fifth number): chandelier, fan
+  from the game, for the Sim's age and sex. `NECKLACE_IN_GAME` passed its Legacy sitting (31 Dec 2026) and is off until the owner's yes. The table's materials also have the game's alpha test now (a fifth number): chandelier, fan
   and shell earrings were drawn as solid plates.
 - **Glasses in the photo's shape** (P8, 30 Dec 2026, waiting for a release; `studio/lensshape.py`, `scene/lens_match.js`). The game's own pair with only its points moved: the lenses
   take an outline of 16 distances, how far apart they are, how low and how thick the rim is, all in parts of the distance between the eyes' outer corners, so it fits every age. Those
   corners are at one place in the texture on every one of the game's heads. The rim keeps its place round the lens, the bridge and arms follow it, the ears' ends stay, the lenses' own curve is
   kept, and the pair comes up to 1 cm forward where it would cut into the face. The first outline is the closed line round both eyes that best keeps to thin lines and edges the two lenses share;
   the player sees it on the photo and moves it. Where the photo's reading found no glasses it starts from a plain outline (2346), with a button to look anyway. Kept with the photo Sim as `lens`, with how far
-  to one side they sit in the photo (`side`); a saved Sim opened again has its photo looked at for glasses when the box is ticked, not before (2350). `LENS_IN_GAME` is off until a Legacy sitting.
+  to one side they sit in the photo (`side`); a saved Sim opened again has its photo looked at for glasses when the box is ticked, not before (2350). `LENS_IN_GAME` stays off: in play the game draws its own frame (Legacy sitting, 31 Dec 2026).
 - **The photo's facial hair** (P2, 30 Dec 2026, waiting for a release; `scene/beard_match.js`, `web/beard_looks.json`, `tools/beard_looks.py`, `server_parts/photo_beard.py`).
   - **Read** at fixed places of the head's own face texture, found on the photo from its face points: seven parts a side, each one's lightness, colour and grain against the bare cheek. Rules set on
     labelled photos say if there's any, then some or full at the moustache, chin and jaw; the sides of the mouth, under the lip and the cheeks follow by colour. The hair's colour is the darker half
@@ -133,13 +133,13 @@ Create parts) fill the window.
   - **Painted** hair by hair by the server on men and elders, in the place of the game's, always the same for the same facial hair; nothing of the game's artwork in it. Its stubble is as strong as the
     game's (mean cover 0.10 to 0.39 for its four; ours 0.10 at 0.22, 0.23 at 0.45, 0.44 at 0.6). Grey on an elder unless they were one in the photo, and then too when what's read
     is dark (2340, `beardGreyed`). The cheeks' hair stops at the jaw line where the jaw is bare (2338).
-  - **In the game:** a copy of the game's goatee for their hair colour with this picture in it (`_fhair_into_game`), made and taken out again with them; if it can't be made they wear the game's nearest, and the player is told. `FHAIR_IN_GAME` is off until a Legacy sitting.
+  - **In the game:** copies of the game's goatee in all five hair colours with this picture in each, under one family ID (`_fhair_into_game`, 2353: the game finds the one for new hair by it, grey at the birthday that makes an elder; with none it takes the beard off), one file for every age; if it can't be made they wear the game's nearest, and the player is told. `FHAIR_IN_GAME` passed its Legacy sitting (31 Dec 2026) and is off until the owner's yes.
 - **A solid beard in the photo's outline** (P9, 30 Dec 2026, waiting for a release; `studio/beardshape.py`, `server_parts/photo_solid.py`, `scene/solid_match.js`). For one too thick or long to paint: the game's own
   full beard (`amfacebeardfull`, men, adults and elders) with only its points moved, so it goes on moving with the mouth. Kept with the photo Sim as `solid`: how far below the eyes it ends, and how wide it is at
   the mouth, a third and two thirds of the way down and near the end, in parts of the distance between the eyes' outer corners. It stays by the lip and cheeks, never goes inside the jaw, and no point goes past
   what the saved Sim's checker takes (`MOST`). The outline is where the people finder's "face" ends below the mouth: it counts a beard as face. One that ends `SOLID_LONG` below the chin is worn unasked;
   one with no hair read by its colour at the chin or jaw is offered with a button instead (2344, `solidOffer`), and any other is the player's choice. The painted one is kept beside it (`fhair`, `beard`) for where the solid one can't be. In the game it's a piece like a pair of glasses (`worn.py`), as the game's own bearded Sims have
-  theirs. `SOLID_IN_GAME` is off until a Legacy sitting.
+  theirs. `SOLID_IN_GAME` stays off: in play the game draws its own beard's shape (Legacy sitting, 31 Dec 2026).
 - **Clothes by shape, then in the photo's colours** (P1, 30 Dec 2026, waiting for a release; `scene/clothes_match.js`, `scene/clothes_colour.js`, `server_parts/clothes_looks.py`).
   - **By shape** (Match the shape, whatever its colour; off unless ticked, remembered): the picture model compares the photo's body, legs and whole figure, in grey on a plain square, with a drawing of each
     outfit worn (a top with a plain bottom, a bottom with a plain top). How much of each arm and leg is covered counts too (`SHAPE_COVER`). The colours of one shape are one choice, the nearest to the

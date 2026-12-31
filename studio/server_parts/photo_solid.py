@@ -8,7 +8,7 @@
 
 SOLID_MENU = "beard"
 SOLID_COLOURS = ("black", "brown", "blond", "red")
-# Into the game: off until a sitting on the Legacy copy sees it on the Sim, moving with the mouth and against the chest. Until then they go in with
+# Into the game: off, as on the Legacy copy the game drew its own beard's shape (31 Dec 2026; docs/PARKED.md). They go in with
 # the game's nearest painted one, and the page says so.
 SOLID_IN_GAME = False
 
