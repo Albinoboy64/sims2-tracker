@@ -4087,6 +4087,36 @@
         S.scene.sims.pop(); S.actors.pop(); S.sel = []; S.err = "";
       });
     });
+    await check("2397: two who cuddle in bed or on a sofa are each on their own side of it after Stop, never in one spot", async () => {
+      await sc202(async (S, rec) => {
+        const X = StudioScene, real = window.api, room = S.room, items = S.items; S.room = null;
+        const one = {...rec, guid: "b", place: {x: 3, y: 0, turn: 0}}, a = S.actors[0], b = {...a, rec: one, slot: undefined, sk: S3.copySk(a.sk)};
+        S.scene.sims.push(one); S.actors.push(b);
+        // a clip of one still frame: the hips a little to one side of the spot between them
+        const b64 = v => btoa(String.fromCharCode(...new Uint8Array(new Float32Array(v).buffer))), hips = a.sk.num[a.sk.at.pelvis];
+        const clip = y => ({fps: 30, frames: 2, bones: [hips], data: b64([0, 0, 0, 1, 0, y, 0.7, 0, 0, 0, 1, 0, y, 0.7])}), bed = {...items[0], use: "bed", slots: [[0.17, 0.4, 0, Math.PI / 2], [0.83, 0.4, 0, Math.PI / 2]]};
+        const at = () => [rec, one].map(r => [+r.place.x.toFixed(2), +r.place.y.toFixed(2)]), apart = () => Math.hypot(rec.place.x - one.place.x, rec.place.y - one.place.y);
+        for (const x of S.actors) Object.assign(x, {err: "", busy: false, stage: {pairs: [["bedspoon", "Cuddle asleep in bed", "bed", "ab"]], object_poses: [["o-sleepback", "Asleep on their back", "bed"], ["u-sleepside", "Asleep on their side", "bed"]]}});
+        window.api = async (p, o) => (/pair\.json/.test(p) ? {a: clip(-0.25), b: clip(0.2)} : real(p, o));
+        const busyWas = S.actors.map(x => x.busy);
+        try {
+          Object.assign(bed.rec.place, {x: 0, y: 0, turn: 0}); S.items = [bed]; S.sel = ["s0", "s1"];
+          // (nothing is fetched here: they keep the drawing they have)
+          for (const x of S.actors) x.busy = true;
+          const n = S.done.length; await X.playPair("bedspoon");
+          ok(S.playing, "it plays: " + S.err); eq(at(), [[0.5, 0.4], [0.5, 0.4]], "from the spot between them while it plays");
+          X.stopPlay(); eq(at(), [[0.83, 0.4], [0.17, 0.4]], "after Stop, each on the side the clip has them");
+          eq([rec.stance, one.stance, S.done.length - n], ["u-sleepside", "u-sleepside", 1], "asleep on their sides, in one step of Undo");
+          await X.playPair("bedspoon"); X.stopPlay(); eq(S.done.length - n, 1, "played again: no step of Undo of its own"); ok(apart() > 0.6, "and still apart");
+          // somebody already asleep on one side: only one of the two fits, and the other stands beside the bed
+          rec.seat = one.seat = null; S.scene.sims.push({...one, guid: "c", seat: {item: 0, slot: 0}, stance: "o-sleepback", place: {x: 0.17, y: 0.4, turn: 0}}); S.actors.push({...b, rec: S.scene.sims[2]});
+          await X.playPair("bedspoon"); X.stopPlay(); S.scene.sims.pop(); S.actors.pop();
+          eq([rec.seat, one.seat], [{item: 0, slot: 1}, null], "one has the free side"); ok(one.place.x < 0 || one.place.x > 1, "the other is beside the bed: " + JSON.stringify(one.place));
+          // Stand up: out on their own side, not a step into its middle
+          for (const [sl, x] of [[0, -0.43], [1, 1.43]]) { rec.seat = {item: 0, slot: sl}; X.seatPlace(0, true); X.offSeat(0); eq([+rec.place.x.toFixed(2), rec.seat], [x, null], "up from side " + sl); }
+        } finally { window.api = real; S.actors.forEach((x, k) => { x.busy = busyWas[k]; }); S.items = items; S.scene.sims.length = 1; S.actors.length = 1; S.sel = []; S.err = ""; S.room = room; rec.seat = null; }
+      });
+    });
     await check("1573, 1574: a piece in front of who's put to it turns the view; the menu key opens the right-click menu for what's selected", async () => {
       await sc202(async (S, rec) => {
         const X = StudioScene, b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer))), it = S.items[0], room = S.room; S.room = null;

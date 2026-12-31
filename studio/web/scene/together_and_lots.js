@@ -12,6 +12,22 @@
   }
   // (8.47) a hot tub's two seats for two: the first, and the next corner round, turned a quarter to its left
   const tubSeats = it => { const s0 = it.slots[0], k = it.slots.findIndex(s => Math.abs(M.wrap(s[3] - s0[3] - Math.PI / 2)) < .01); return k > 0 ? [0, k] : null; };
+  // (2397) what two do in bed or on a sofa is played from one spot between them, and they were left standing there, one inside the other: each has
+  // a place on it from the start, the one nearest where the animation has them (two: [[i, x, y], ...]), and is there after. Already on it, side by
+  // side, they stay as they were. With no place free (somebody else is on it), a step in front.
+  function leaveOn(k, two, key) {
+    const [r, q] = two.map(([i]) => simRec(i));
+    if (r.seat?.item === k && q.seat?.item === k && r.seat.slot !== q.seat.slot) return two.forEach(([i]) => { seatPlace(i, true); moveOff(i); });
+    r.seat = q.seat = null;
+    const use = S.items[k].use, far = ([, x, y], [, sx, sy]) => Math.hypot(x - sx, y - sy), free = freeSeats(two[0][0], k);
+    const want = key === "bedspoon" ? "u-sleepside" : use === "bed" ? "o-relax" : "";
+    const best = free.flatMap(s => free.filter(t => t !== s).map(t => [s, t])).sort((a, b) => far(two[0], a[0]) + far(two[1], a[1]) - far(two[0], b[0]) - far(two[1], b[1]))[0] || [free[0]];
+    two.forEach(([i], n) => {
+      const pk = waysOf(act(i)).some(p => p[0] === want) ? want : wayOn(i, use);
+      sitIn(i, {item: k, slot: best[n] ? best[n][0] : n, pk});
+      if (!best[n] || !pk) offSeat(i);
+    });
+  }
   // (0.36) with a child or toddler: the game's own halves for their ages (studio_server.KID_PAIRS, asked for once), the
   // older Sim leading. [key, label, dist, "ab", {kid: true, swap: the second selected leads}]; null for two teens or
   // older (their own list below), [] where there's nothing for these two.
@@ -144,7 +160,7 @@
     if (info[4]?.swap) [i, j] = [j, i];   // (0.36: the older one leads, as the game's halves are made)
     const A = act(i), B = act(j);
     const from = new Map([A, B].map(x => [x, shownBones(x)])), spots = spotsOf([A, B]);   // (1.04: each fades in from what it showed)
-    let got, up = false;
+    let got, up = false, between = null;
     const last = S.done.at(-1), APART = 0.6;   // (1579: metres between two Sims left standing after a hug)
     await change(["s" + i, "s" + j, "bg"], async () => {
       busy(`Getting ${A.sim.first} and ${B.sim.first} ready`);
@@ -199,8 +215,11 @@
         const o = info[2] === "sofa" ? s0 : [(s0[0] + s1[0]) / 2, (s0[1] + s1[1]) / 2, 0, s0[3]];
         const p = it.rec.place, tt = p.turn || 0, c = Math.cos(tt), sn = Math.sin(tt);
         const spot = {x: p.x + c * o[0] - sn * o[1], y: p.y + sn * o[0] + c * o[1], turn: tt + o[3]};
-        simRec(i).seat = simRec(j).seat = null;
-        for (const x of [i, j]) { Object.assign(simRec(x).place, spot); putUp(simRec(x), pieceUp(it)); }
+        // (2397) each to their own side of it; only while it plays are they both at the spot between them
+        const cc = Math.cos(spot.turn), ss = Math.sin(spot.turn), hips = [[i, A, got.a], [j, B, got.b]].map(([x, a, g]) => { const [hx, hy] = frameReader(g).bonesAt(0)[a.sk?.num[a.sk.at.pelvis]]?.t || [0, 0]; return [x, spot.x + cc * hx - ss * hy, spot.y + ss * hx + cc * hy]; });
+        leaveOn(S.items.indexOf(it), hips, key);
+        await refresh();
+        between = {spot, z: pieceUp(it)};
       } else {
         for (const x of [i, j]) if (simRec(x).seat) { offSeat(x); up = true; }   // (1404: a hug on a sofa played inside it)
         t = pa.turn || 0;   // (out of a hot tub they face away from it)
@@ -214,12 +233,15 @@
       }
     });
     if (!got || !S.open) return sideAndTop();
+    const kept = between && [i, j].map(x => ({...simRec(x).place}));
+    if (between) for (const x of [i, j]) { Object.assign(simRec(x).place, between.spot); putUp(simRec(x), between.z); }
     unmoved(from, spots);   // (1.06 review: the baby taken to the carrier's spot doesn't fade from lying in the crib)
     render();
     if (up) { bringIn(i, 120); render(); }   // (off their seats and half out of the picture)
     const runs = [[A, frameReader(got.a)], [B, frameReader(got.b)]], t0 = performance.now();
     const me = S.playing = {who: [A, B], raf: 0, key, loopMs: Math.max(...runs.map(([, r]) => r.frames / r.fps)) * 1000};
     if (up || info[2] === "tub" || info[2] === "seat") me.after = () => setTimeout(() => { if (S.open && !S.playing) refresh(); }, 0);   // (soaking again)
+    if (between) me.after = () => [A, B].forEach((a, n) => { const p = a.rec.place; delete p.z; Object.assign(p, kept[n]); });   // (2397: back to their own sides)
     // (1579) a hug that stops left them standing inside each other: a step apart, in the hug's own step of Undo
     const made = S.done.at(-1) !== last ? S.done.at(-1) : null;
     if (made && !["crib", "seat", "tub", "sofa", "bed", "carried"].includes(info[2])) {

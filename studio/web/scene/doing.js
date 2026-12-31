@@ -305,8 +305,12 @@
     if (w === "with") return withSim(i, +v);
   }
   function withSim(i, j) { S.sel = ["s" + i, "s" + j]; S.rtab = "together"; S.tabSig = S.sel.join() + "|" + (S.lotSel ?? ""); sideAndTop(); redraw(); }
+  // (2397) a double bed's far side: a step in front was the middle of the bed, so they get out on their own side of it, facing away from it
+  const farSide = s => { const it = S.items[s?.item], me = it?.use === "bed" && it.slots?.[s.slot]; return !!me && it.slots.some(o => (me[0] - o[0]) * Math.sin(me[3]) + (o[1] - me[1]) * Math.cos(me[3]) > 0.2); };
   function offSeat(i) {   // (a step in front of it, facing the same way)
-    const r = simRec(i), t = r.place.turn || 0;
+    const r = simRec(i);
+    if (farSide(r.seat)) r.place.turn = M.wrap((r.place.turn || 0) + Math.PI);
+    const t = r.place.turn || 0;
     const step = r.seat && !SITS.has(S.items[r.seat.item]?.use || "sit") ? -0.6 : 0.6;   // (E8: back from an easel, not into it)
     if (S.items[r.seat?.item]?.use === "tub") climbOut(r);   // (1944: a step in front was the middle of the water)
     else if (r.seat && tableNear(act(i))) { r.place.x += Math.cos(t) * 0.75; r.place.y += Math.sin(t) * 0.75; }   // (beside the chair, not up through the table)
