@@ -7,21 +7,14 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 9.07 (30 Dec 2026) went out with it.
+Everything up to 9.08 (30 Dec 2026) went out with it. The three "for now" sentences below come off once SOLID_IN_GAME, LENS_IN_GAME and NECKLACE_IN_GAME are on.
 
-- New photo Sim: tick "Match the shape, whatever its colour" and the closest clothes are chosen by their shape (sleeves, length, dress or trousers). It uses the picture-matching model Find online has.
-- New photo Sim: "In the photo's colours…" under Clothes shows them on your Sim with the top, bottom and shoes each in the photo's colour. Change any of them, then put them in the game; your Sim wears them.
-- Photo Sims: once you've picked an eyeshadow, eyeliner or blush, its button under In the game makes it again in the photo's colour, as Lipstick in the photo's colour does.
-- New photo Sim: when the photo shows glasses, ticking Glasses and jewellery now picks the game's pair nearest theirs (rimless, thick, thin or round, and sunglasses by shape), not the same plain pair for everyone.
-- Photo Sims: "Glasses in the photo's colour…" makes their pair in the frame's own colour, which they then wear in Studio. New colours of glasses and jewellery you've made are in the menus too.
-- New photo Sim: a man's facial hair is painted on your Sim as in the photo, in its own shape, thickness and colour, and can be changed under Colours. Fewer clean-shaven men are given stubble they don't have.
-- New photo Sim: a beard well below the chin becomes a Solid beard, the game's own full one in the photo's outline. Choose it under Facial hair, and drag the outline on the photo or use the sliders. Where only the outline shows a beard, a button offers one.
+- New photo Sim: a beard well below the chin becomes a Solid beard, the game's own full one in the photo's outline. Choose it under Facial hair, and drag the outline on the photo or use the sliders. Where only the outline shows a beard, a button offers one. Into the game it goes painted on the face for now.
 - New photo Sim: earrings in the photo are picked with Glasses and jewellery: studs and hoops, in gold, silver or the nearest stone. Hanging ones are offered, not put on.
-- Photo Sims: "Shape the glasses to the photo" gives their pair the photo's lenses. The outline is drawn on the photo, to drag into place or change with sliders.
-- Photo Sims have a Necklace menu: the game's own chains, chokers, beads and pendants.
+- Photo Sims: "Shape the glasses to the photo" gives their pair the photo's lenses. The outline is drawn on the photo, to drag into place or change with sliders. Into the game they go in the game's own shape for now.
+- Photo Sims have a Necklace menu: the game's own chains, chokers, beads and pendants. It's left off in the game for now.
 - Studio draws chandelier, fan and shell earrings with their holes, not as solid plates.
 - Photo Sims: the window says so when a man's facial hair is left off because he goes into the game as a teen or a child.
-- Studio: clothes you've made are listed by the name you gave them, and Make for the game no longer shows Front, Side and Back for glasses and jewellery, which it shows laid flat.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
@@ -32,7 +25,7 @@ Everything up to 9.07 (30 Dec 2026) went out with it.
   sixteen styles in Create a Sim, two of them only from behind, and a child and an elder) showed them gone.
 - The alien face shape still comes through hair beside the face, and the game's shape `Caus` a little on some styles; the other twenty-five for women hardly at all (at four in five of them, at most 145 square mm
   over six views on the worst style, most under 40; up to 1,051 before). On men's short cuts a strong brow or temple does too, a little.
-- A tuft of hair across the cheek (2333, 30 Dec): mended after 9.06 (`hair_mend.tongues`), tried on the very hair it was found on, looked at in the page's drawing and not yet in the game.
+- A tuft of hair across the cheek (2333, 30 Dec): mended after 9.06 (`hair_mend.tongues`), tried on the very hair it was found on, and seen right in the Legacy game on an adult, elder, teenager and child (30 Dec).
 - Left as they are: on some short cuts the hair crosses the very top edge of the ear, one braided bob has a small notch in its hairline by one eye,
   and on one style of long curls the end of a lock lies over the hairline with a straight-cut edge (fifth look; it's joined on, and shows only close up).
 - Not tried in the game: swimming, sleeping and hats. A Sim whose ears are at the far end of the ears-out slider may still show them through close hair.

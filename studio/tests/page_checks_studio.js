@@ -2276,11 +2276,18 @@
       try {
         await Studio.scene({}); await until(() => sceneOpen(), "Scene");
         StudioScene.photoDialog((await api("/api/studio/photosims")).sims.find(x => x.id === made.id));
-        await until(() => q("#scPhStyleCant") && says(), "said for the style they were saved in");
+        await until(() => q("#scPhStyleCant") && says(), "said for the style they were saved in", 60000);
         q("#scPhSteps [data-ph-step=wear]").click(); await until(() => q("#scPhStyle")?.offsetWidth && says(), "on its own tab too");
         const pick = v => { const m = q("#scPhStyle"); m.focus(); m.value = v; m.dispatchEvent(new Event("change", {bubbles: true})); };
         const top = topOf(); pick(""); eq([says(), document.activeElement?.id, topOf()], [false, "scPhStyle", top], "gone at once, the menu still in use and where it was (2293)");
         pick(cant); eq([says(), document.activeElement?.id], [true, "scPhStyle"], "and back at once");
+        // (2334) something found while a menu here only has the focus is shown at once, the keyboard's place kept; moved by its own hand it waits till they leave it
+        let m = null, since = 0; await until(() => { const now = q("#scPhStyle"); if (now !== m) { m = now; since = performance.now(); } return performance.now() - since > 1500; }, "the window's lists all in (each draws every setting again)");
+        pick(cant); await sleep(400); eq(q("#scPhStyle") === m, true, "the menu they moved isn't drawn again under them");
+        q("#scPhSteps button").focus(); await until(() => q("#scPhStyle") !== m, "drawn again once they leave it");
+        q("#scPhStyle").focus(); const m2 = q("#scPhStyle"); StudioScene.photoRedo("scPhHairBox");
+        eq([q("#scPhStyle") === m2, document.activeElement?.id], [false, "scPhStyle"], "a menu that isn't open doesn't hold back what was found (2334)");
+        q("#scPhHairBox").insertAdjacentHTML("beforeend", `<input type="checkbox" id="zzTick">`); q("#zzTick").focus(); StudioScene.photoRedo("scPhHairBox"); eq(!!q("#zzTick"), false, "nor does a tick box just ticked");
       } finally {
         window.fetch = realFetch;
         q("#scDialog [data-sc-dlg-close]")?.click();

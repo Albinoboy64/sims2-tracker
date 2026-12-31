@@ -188,7 +188,7 @@
     hairsInOrder,
     closestHairAll: async (cv, L, sex, hair, more, say) => closestHairAll({src: cv, L, spec: {sex, hair}}, more.map(m => ({...m, src: m.cv, kind: "side"})), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     set photoHairHead(v) { PH.hairHead = v; },
-    set photoGreyHair(v) { PH.greyHair = v; },
+    set photoGreyHair(v) { PH.greyHair = v; }, photoRedo: id => PH.redo(id),
     poseFrom, picGrid, dropSit, seatUnder, holdArms, waysOf, lookPoint, doList, doThis, stopPlay, makeLoop, gameDance, playPair, makeRoom, roomBy, doorways, setModel, seatPlace, unseat, tableNear, standsIn,   // (E1 to E11: their checks)
     hairReading: {guessSex, sigEmbed, hairLooksReady},   // (29 Dec 2026: hair from a photo, makerhair.js)
     forMaker,   // (Photo Sims and Make for the game: a photo Sim's window)

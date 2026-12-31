@@ -1339,23 +1339,32 @@
       // when the photo shows their body from the shoulders to the hips: a head-and-shoulders photo says too little.
       const lookBox = box.querySelector("#scPhLook"), lookSay = t => { lookBox.hidden = !t; lookBox.textContent = t; };
       function stopLooking() { ph.looking = null; lookSay(""); }
-      // one part of Hair and clothes drawn again, so a slider or name in use stays as it is; a menu in use waits
-      const redoBox = id => {
-        const el = set.querySelector("#" + id), sp = ph.spec;
+      // one part of Hair and clothes drawn again, so a slider or name in use stays as it is; it waits for a menu that's open or a box being
+      // typed in (2334: not for one that only has the focus, as a step's first menu gets: what was found wasn't shown until a click elsewhere).
+      // own: the menu in use asked for it, so it waits till they leave it: the one they moved off is still there to go back to
+      const inUse = (a, own) => { if (a.matches("select")) { try { return own || a.matches(":open"); } catch (e) { return true; } } return !a.closest("button, a, summary, [type=checkbox], [type=radio]"); };
+      const held = new Map(), redoBox = (id, own = false) => {
+        const el = set.querySelector("#" + id), sp = ph.spec, on = el?.contains(document.activeElement) ? document.activeElement : null;
         if (!el || !sp) return;
-        if (el.contains(document.activeElement) && !document.activeElement.closest("button")) { el.addEventListener("focusout", () => setTimeout(() => { if (el.isConnected) redoBox(id); }), {once: true}); return; }
+        if (on && inUse(on, own)) {
+          if (!held.has(id)) { const later = setInterval(() => { const a = document.activeElement; if (box.isConnected && set.querySelector("#" + id)?.contains(a) && inUse(a, held.get(id))) return; clearInterval(later); held.delete(id); if (box.isConnected) redoBox(id); }, 150); }
+          held.set(id, own && held.get(id) !== false);
+          return;
+        }
+        const mark = on && [...on.attributes].find(a => a.name.startsWith("data-")), same = on && (on.id ? "#" + CSS.escape(on.id) : mark ? `[${mark.name}="${CSS.escape(mark.value)}"]` : "button");
+        const back = now => { if (!on) return; const to = now?.querySelector(same); (to && !to.disabled ? to : now?.querySelector("button:not(:disabled)"))?.focus({preventScroll: true}); };   // (2224: the keyboard's place kept, or the next button there)
         if (id === "scPhGameBox") {   // (only when it says something else, and its "more" stays open)
           const now = document.createElement("template"), more = [...el.querySelectorAll("details")].map(d => d.open);
           now.innerHTML = photoGameHtml(ph);
           now.content.querySelectorAll("details").forEach((d, i) => { d.open = !!more[i]; });
-          if (now.innerHTML !== el.outerHTML) el.replaceWith(now.content);
+          if (now.innerHTML !== el.outerHTML) { el.replaceWith(now.content); back(set.querySelector("#" + id)); }
           return;
         }
-        const on = el.contains(document.activeElement) ? document.activeElement : null, same = on && (on.id ? "#" + on.id : on.dataset.phOnline ? `[data-ph-online="${on.dataset.phOnline}"]` : "button");
         el.outerHTML = id === "scPhHairBox" ? hairStyleHtml(sp) : outfitHtml(sp);
-        if (on) { const now = set.querySelector("#" + id), to = now?.querySelector(same); (to && !to.disabled ? to : now?.querySelector("button:not(:disabled)"))?.focus({preventScroll: true}); }   // (2224: the keyboard's place kept, or the next button there)
+        back(set.querySelector("#" + id));
         mainBtn(); steps();
       };
+      PH.redo = redoBox;   // (for the page checks)
       async function lookForWear() {
         const me = ph.looking = {}, src = ph.src, sp = ph.spec, from = ph.hairFrom || "";
         const still = () => ph.looking === me && ph.src === src && ph.spec === sp && (ph.hairFrom || "") === from && box.isConnected;
@@ -1586,7 +1595,7 @@
           else if (of && HAIRS.some(h => h[0] === of[3])) { delete sp.hairg; sp.hair = of[3]; }
           const hc = set.querySelector("#scPhHair"), was = hc?.value;
           if (hc && of) { hc.value = sp.hairg ? "c:" + sp.hairg : sp.hair; if (hc.value !== was) (ph.chose ??= new Set()).add("hair"); }
-          cantSay(); redoBox("scPhHairBox"); show();
+          cantSay(); redoBox("scPhHairBox", true); show();
         }
         if (t.id === "scPhStrength") {   // (audit 20 Dec: not saved or moved while it fits, as a new photo isn't)
           ph.strength = +t.value / 100; const n = ++ph.run; ph.making = n; set.inert = true; waitText(prog, "Fitting the game's face sliders…");
