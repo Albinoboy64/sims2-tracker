@@ -2,6 +2,15 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.11", ["Restoring, deleting and copying backups is safer: a second copy on another drive, or another tracker's backups, can no longer be cleared by mistake.",
+            "Notes: two notes can be changed at once, and a note changed on the phone meanwhile is never written over without asking.",
+            "Moving a household in Rotation has an Undo.",
+            "In Studio, a saved scene can be renamed, and an unsaved one you open again can't be lost.",
+            "Photo Sims keep every choice you make by hand when they're matched again, and sleeping Sims in Scene have their eyes shut.",
+            "The Lot maker's 3D view shows walls and roofs in their right colours, and walls beside or above a lower roof are no longer missing there or on lots in Scene.",
+            "Text at the largest sizes no longer overlaps or runs off the panel.",
+            "Many smaller mends to wording, the keyboard and messages."],
+    []],
   ["9.10", ["Eyebrows and facial hair you make in Make for the game now come in every hair colour, grey for elders, so they stay on when a Sim's hair changes. For ones you made before, press Undo and make them again.",
             "Facial hair and brows in the photo's colour are closer to the photo, above all on dark skin.",
             "When Studio sees no facial hair in a man's photo it says so, with what to choose if he has some.",
