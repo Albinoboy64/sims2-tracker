@@ -1236,7 +1236,7 @@ def _make_resources(planner, install, kind, key, target, title, body, small):
         res = accessories.make(_accessory_source(planner, install), key, target, title, small=small)
         return res, "accessories", res["what"], "the %s colour “%s”" % (res["what"], title)
     if kind in OVERLAY_KINDS:
-        res = makeup.make(_makeup_source(planner, install), key, target, title, small=small)
+        res = makeup.make_all(_makeup_source(planner, install), key, target, title, small=small)
         if (res["what"] == "eye colour") != (kind == "eyes"):
             raise makeup.MakeupError("that isn't one of the game's %s" % ("eye colours" if kind == "eyes" else "make-up"))
         if kind == "eyes":
@@ -1374,7 +1374,7 @@ def make_check(h, sc, body):
     for r in res["resources"]:
         kinds[cc_check.NAMES.get(r[0], "%08X" % r[0])] = kinds.get(cc_check.NAMES.get(r[0], "%08X" % r[0]), 0) + 1
     import gamegate   # (phase 4c) the memory it adds once on screen, at High and at Medium, for the gauge's line
-    facts = gamegate.inspect_bytes(raw)
+    facts = gamegate.inspect_bytes(dbpf_write.package_bytes(res["resources"][:res["one"]]) if res.get("one") else raw)
     return {"ok": rep.ok, "problems": [_missing_said(x, rkind) for x in rep.problems[:5]], "size": len(raw), "needs": len(rep.needs_downloads),
             "resources": len(res["resources"]), "kinds": kinds, "parts": res["parts"], **({"tone": tone} if tone else {}),
             "cost": gamegate.cost([facts])["bytes"], "cost_medium": gamegate.cost([facts], 1)["bytes"],

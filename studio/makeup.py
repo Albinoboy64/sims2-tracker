@@ -65,6 +65,9 @@ SQUARES = {0x0C249108: (83, 44, 44), 0x0C24911F: (141, 57, 53), 0x0C63A5BB: (153
 LENT = {0x4DA97FFB: (217, 158, 116)}
 
 
+HAIR_GREY = "00000005-0000-0000-0000-000000000000"
+
+
 class MakeupError(Exception):
     """Why a make-up colour couldn't be made, in the player's words."""
 
@@ -433,11 +436,51 @@ def painted(width, height, rgba, recipe, weights=None):
     return bytes(blend)
 
 
-def make(src, key, target, label, small=False, pixels=None, family=None):
+def greyed(width, height, rgba):
+    """(2352) A painted beard's or brow's picture as an elder's: its colour greyed as a photo Sim's facial hair is (photo_beard.py's _fhair_worn), light
+    and dark kept beside each other. One that's pale and grey already stays."""
+    was = _average(width, height, rgba)
+    lum = 0.2126 * was[0] + 0.7152 * was[1] + 0.0722 * was[2]
+    if lum >= 110 and max(was) - min(was) < 45:
+        return rgba
+    grey = min(190.0, 96 + 0.45 * lum)
+    return recolour_pixels(width, height, rgba, tuple(round(0.15 * v * grey / max(1, max(was)) + 0.85 * grey) for v in was))[0]
+
+
+def hair_set(src, key):
+    """(2352) The game's brows, facial hair or stubble `key` in each hair colour it comes in, [its key first, then the rest]: the game links
+    them by one family ID and puts on the one for a Sim's new hair colour, grey at the birthday that makes them an elder. With none to put on
+    it takes them off. Just [key] for anything else."""
+    got = src.item(key)
+    if got is None or got[1].get("hairtone") not in cc_check.HAIR_GUIDS:
+        return [key]
+    mine, tones = got[1], {got[1]["hairtone"]: key}
+    for k, (_items, p, _refs) in sorted(src.items().items()):
+        if p.get("family") == mine.get("family") and (p.get("subtype"), p.get("bin")) == (mine["subtype"], mine["bin"]) and p.get("hairtone") in cc_check.HAIR_GUIDS:
+            tones.setdefault(p["hairtone"], k)
+    return [key] + sorted(k for k in tones.values() if k != key)
+
+
+def make_all(src, key, target, label, small=False):
+    """(2352) make(), in every hair colour the game's item comes in, under one family: the player's look in each, greyed on grey hair unless
+    it was started from the grey one."""
+    first = make(src, key, target, label, small=small)
+    first["one"] = len(first["resources"])   # (a Sim wears one of them at a time)
+    for k in hair_set(src, key)[1:]:
+        try:
+            more = make(src, k, target, label, small=small, family=first["family"], grey=src.item(k)[1]["hairtone"] == HAIR_GREY)
+        except MakeupError:
+            continue   # (one of the game's own can't be read: the rest are still made)
+        first["resources"] += more["resources"]
+    return first
+
+
+def make(src, key, target, label, small=False, pixels=None, family=None, grey=False):
     """The resources of a new colour of the game's make-up `key`, named after `label`: target a colour (sRGB triple)
     or a recipe with one texture. {"resources", "parts", "kind", "name", "what"}; MakeupError if it can't be made.
     pixels (Phase 4b, 2b: a photo Sim's face details): (width, height, RGBA) laid in place of the game's texture,
-    at the game texture's own size; target is then ignored. family: the family ID to give it, for one item in several hair colours (in its names too)."""
+    at the game texture's own size; target is then ignored. family: the family ID to give it, for one item in several hair colours (in its names too).
+    grey: its look as an elder's (greyed)."""
     pl = plan(src, key)
     props = pl["props"]
     if pixels is not None:
@@ -449,6 +492,7 @@ def make(src, key, target, label, small=False, pixels=None, family=None):
         except paint.PaintError as e:
             raise MakeupError(str(e)) from None
         tag = "%02x%02x%02x" % tuple(target) if isinstance(target, (list, tuple)) else "r" + paint.recipe_key(recipes)
+        tag += family[:6] if family else ""   # (2352: another hair colour of one made: the same look started from that one is still its own)
     part = str(props.get("name", "")).replace("uuface_", "")
     shown = recolour.slug(part)
     shown = shown if len(re.sub(r"[^a-z0-9]+", "", part.lower())) <= 24 else recolour.slug_kept(part, shown)   # (end plan 1.4)
@@ -467,6 +511,7 @@ def make(src, key, target, label, small=False, pixels=None, family=None):
         levels = recolour.mip_levels(tw, th, bytes(pixels[2]))
     else:
         shows = painted(tw, th, px, recipes[0], iris_weights(src, props, tw, th))
+        shows = greyed(tw, th, shows) if grey else shows
         levels = recolour.mip_levels(tw, th, shows)
     if small:
         fmt, levels = paint.dxt_levels(tw, th, levels)

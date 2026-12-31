@@ -1916,8 +1916,17 @@
         if (box.isConnected && ph.src === src && ph.L) prog.textContent = "Their photo is back. Save to keep it with them.";
       });
       (async () => {   // (the sliders' names, from the game's own face basis, once)
-        if (!S.photoSliders) { const got = await api(`/api/studio/photo/sliders.json`).catch(() => null); if (Object.keys(got?.sliders || {}).length) S.photoSliders = got.sliders; }
-        if (edit) { try { await headMap(edit.sex, ph.age); } catch {} settings(); show(); }
+        const ready = (async () => {
+          if (!S.photoSliders) { const got = await api(`/api/studio/photo/sliders.json`).catch(() => null); if (Object.keys(got?.sliders || {}).length) S.photoSliders = got.sliders; }
+          if (edit) try { await headMap(edit.sex, ph.age); } catch {}
+        })();
+        if (edit) {   // (2348: a saved Sim's settings wait for the game's files, over a minute on a busy PC, and nothing said so)
+          let bar = false;
+          await whileDrawing(ready, (pct, text) => { if (box.isConnected && !ph.src) { bar = true; waitText(prog, (text || "Reading the game's 3D files") + (pct == null ? "…" : `: ${pct}%`)); } });
+          if (!box.isConnected) return;
+          if (bar && !ph.src) prog.textContent = "";
+          settings(); show();
+        } else await ready;
         if (edit?.photo) {   // (0.49)
           let src = null, gone = false;
           ph.keptId = edit.photo;   // (1651: theirs from the start, so a save before it's shown, or when it can't be, leaves it with them)

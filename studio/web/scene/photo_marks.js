@@ -835,7 +835,7 @@
   // photo Sim (their own face, tone and hair colour) and the one most like the photo's (correlation) is chosen. Measured
   // on drawn Sims with random faces, tones, hair colours and sexes, the brows drawn on a plain face as the choices: right
   // 34 of 45 (seed 4242) and 35 of 45 (777), against 15 of 45 for Combed every time (STAGE_LEDGER). rgb: the brow's own
-  // colour, from its darkest third, for a brow made in it.
+  // colour, from its darkest sixth, for a brow made in it; skin: the colour above and below it.
   // Off since 27 Dec 2026: the owner chose Combed every time (people's round 7, STAGE_LEDGER). The colour is still read.
   const PHOTO_BROW_PICK = false;
   const BROW_LINES = [[[107, 66, 105, 63, 70], [55, 65, 52, 53, 46]], [[336, 296, 334, 293, 300], [285, 295, 282, 283, 276]]];
@@ -845,7 +845,7 @@
     if (!(span > 8)) return null;
     const at = (x, y) => 4 * (Math.max(0, Math.min(H - 1, Math.round(y))) * W + Math.max(0, Math.min(W - 1, Math.round(x))));
     const lum = o => 0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2];
-    const out = [], cells = [];
+    const out = [], cells = [], sides = [];
     for (const [up, low] of BROW_LINES) {
       const pu = up.map(P), pl = low.map(P);
       const along = (pts, u) => { const f = u * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(f)), t = f - i; return [pts[i][0] + t * (pts[i + 1][0] - pts[i][0]), pts[i][1] + t * (pts[i + 1][1] - pts[i][1])]; };
@@ -853,22 +853,23 @@
       for (let a = 0; a < NU; a++) {
         const u = (a + 0.5) / NU, U = along(pu, u), D = along(pl, u), c = [(U[0] + D[0]) / 2, (U[1] + D[1]) / 2], col = [];
         for (let b = 0; b < NV; b++) { const o = at(c[0], c[1] + (-0.16 + 0.30 * (b + 0.5) / NV) * span); col.push([lum(o), o]); }
-        edge.push(col[0][0], col[NV - 1][0]); rows.push(col);
+        edge.push(col[0][0], col[NV - 1][0]); sides.push(col[0][1], col[NV - 1][1]); rows.push(col);
       }
       edge.sort((p, q) => p - q);
-      const skin = edge[Math.floor(edge.length * 0.75)] || 1;
-      for (const col of rows) for (const [v, o] of col) { const d = Math.max(0, (skin - v) / skin); out.push(d); cells.push([d, o]); }
+      const bare = edge[Math.floor(edge.length * 0.75)] || 1;
+      for (const col of rows) for (const [v, o] of col) { const d = Math.max(0, (bare - v) / bare); out.push(d); cells.push([d, o]); }
     }
     const m = out.reduce((t, v) => t + v, 0) / out.length, z = out.map(v => v - m), nz = Math.sqrt(z.reduce((t, v) => t + v * v, 0)) || 1;
     cells.sort((p, q) => q[0] - p[0]);
-    const dark = cells.slice(0, Math.max(1, Math.floor(cells.length / 3))), rgb = [0, 1, 2].map(i => dark.reduce((t, [, o]) => t + px[o + i], 0) / dark.length / 255);
-    return {z: z.map(v => v / nz), mass: m, rgb};
+    const mid = os => [0, 1, 2].map(i => { const v = os.map(o => px[o + i]).sort((a, b) => a - b); return v[v.length >> 1] / 255; });   // (2349: the middle of the darkest sixth: a third took in skin, so black brows came out brown)
+    const rgb = mid(cells.slice(0, Math.max(1, Math.floor(cells.length / 6))).map(c => c[1])), skin = mid(sides.sort((p, q) => lum(q) - lum(p)).slice(0, Math.max(1, sides.length >> 1)));
+    return {z: z.map(v => v / nz), mass: m, rgb, skin};
   }
   async function photoBrow(ph) {
     const sp = ph.spec, mine = ph.L && browPatch(ph.src, ph.L);
     if (!sp || !mine) return null;
-    const rgb = mine.rgb.map(v => +v.toFixed(3));
-    if (!(PH.browPick ?? PHOTO_BROW_PICK)) return {rgb};
+    const [rgb, skin] = [mine.rgb, mine.skin].map(c => c.map(v => +v.toFixed(3)));
+    if (!(PH.browPick ?? PHOTO_BROW_PICK)) return {rgb, skin};
     const fm = await faceModelOnce(), scores = {};
     for (const [b] of BROWS) {
       const spec = {name: "", sex: sp.sex, fit: sp.fit || {}, tone: sp.tone, eye: sp.eye, brow: b, hair: sp.hair, v: 2};
@@ -879,7 +880,7 @@
       scores[b] = +p.z.reduce((t, v, i) => t + v * mine.z[i], 0).toFixed(4);
     }
     const brow = Object.entries(scores).sort((p, q) => q[1] - p[1])[0][0];
-    return {brow, scores, rgb};
+    return {brow, scores, rgb, skin};
   }
   const PHOTO_BEARD_SUGGEST = true;
   function suggestBeard(m, sex, age, custom = null) {
@@ -1149,9 +1150,9 @@
         : "Their new hair colour goes in with them. Any children they have get one of the game's own hair colours."}</p>` : "")   // (657, 661: MADE_HAIR_IN_GAME)
       + (ph.accOn && Object.keys(ph.spec?.macc || {}).length && !g.madeAcc ? `<p class="hint">The new colour of their ${Object.keys(ph.spec.macc).map(k => ACC_WORDS[k]).join(" and ")} hasn't had its test in the game yet, so they go in with the game's own colour.</p>` : "")   // (P3: MADE_ACC_IN_GAME)
       + (ph.spec?.fhair && !g.fhair && !ph.spec.solid && ["Adult", "Elder"].includes(age) ? `<p class="hint">Their facial hair in the photo's outline hasn't had its test in the game yet, so they go in with the nearest of the game's: ${esc((BEARDS.find(b => b[0] === ph.spec.beard)?.[1] || "none").toLowerCase())}.</p>` : "")   // (P2: FHAIR_IN_GAME)
-      + (ph.spec?.solid && !g.solid && ["Adult", "Elder"].includes(age) ? `<p class="hint">The game can't keep a beard's own shape yet, so theirs goes in painted on the face.</p>` : "")   // (P9: SOLID_IN_GAME)
+      + (ph.spec?.solid && !g.solid && ["Adult", "Elder"].includes(age) ? `<p class="hint">The game can't keep a beard's own shape, so theirs goes in painted on the face.</p>` : "")   // (P9: SOLID_IN_GAME)
       + (["Child", "Teen"].includes(age) && beardWorn(ph.spec) ? `<p class="hint">${age === "Child" ? "Children" : "Teens"} have no facial hair in the game, so theirs is left off.</p>` : "")   // (2347)
-      + (ph.accOn && ph.spec?.acc?.glasses && ph.spec.lens && !g.lens ? `<p class="hint">The game can't keep glasses in the photo's shape yet, so theirs go in with its own.</p>` : "")   // (P8: LENS_IN_GAME)
+      + (ph.accOn && ph.spec?.acc?.glasses && ph.spec.lens && !g.lens ? `<p class="hint">The game can't keep glasses in the photo's shape, so theirs go in with its own.</p>` : "")   // (P8: LENS_IN_GAME)
       + (ph.accOn && ph.spec?.acc?.necklace && !g.necklace ? `<p class="hint">Necklaces haven't had their test in the game yet, so theirs is left off.</p>` : "")   // (P7: NECKLACE_IN_GAME)
       + (ph.accOn ? accGameSay(g.necklace ? ph.spec : {...ph.spec, acc: {...ph.spec?.acc, necklace: ""}}, age, wornFor(ph) && !keptOff(ph, age) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
@@ -1217,11 +1218,11 @@
       let it = null, colour = null;
       try {
         const [got, cu] = await Promise.all([api(`/api/studio/make/items.json?hood=${encodeURIComponent(S.scene?.hood || current || "")}&kind=makeup&find=${eyes ? "" : kind === "lipstick" ? "uuface_lip" : encodeURIComponent(sp.beard.replace("-", "_"))}`),
-          customLoad(sp.sex, photoFitAge(ph)), makeupTable()]);
+          customLoad(sp.sex, photoFitAge(ph)), makeupTable(), ...(kind === "beard" ? [beardOf(ph)] : [])]);
         const its = (got.items || []).filter(x => want.test(x.name) && (!eyes || x.what === kind)), plain = s => String(s || "").replace(/[^a-z0-9]/gi, "").toLowerCase().replace("onlynewmakeup", "").replace("eyss", "eyes");   // (a texture's name against its item's)
         it = eyes ? its.find(x => plain(x.name) === plain(sp.makeup?.[kind])) || its.find(x => MK_PLAIN[kind].test(x.name)) || its[0] : kind === "lipstick" ? its.find(x => plain(x.name) === plain(sp.makeup?.lipstick)) || its.find(x => x.name === "uuface_lip_classicred") || its[0] : its.find(x => x.name.endsWith("_" + sp.hair)) || its[0];
         const m = eyes ? null : makeupColours(ph.src, ph.L);
-        colour = eyes ? eyeAndCheekColours(ph.src, ph.L)[kind] : kind === "lipstick" ? lipColour(m, cu) : beardColour(m, sp.beard);
+        colour = eyes ? eyeAndCheekColours(ph.src, ph.L)[kind] : kind === "lipstick" ? lipColour(m, cu) : beardMadeRgb(ph, sp) || beardColour(m, sp.beard);
       } catch (er) { g.msg = `<p class="hint sc-err" role="alert">${esc(couldnt(`start the ${words[0]}`, er))}</p>`; }
       g.busy = false;
       if (!it || !colour) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the ${words[0]}: ${it ? "its colour couldn't be read in the photo." : "the game's own wasn't found. Check Settings → Game folders &amp; packs."}</p>`; redraw(); return true; }
@@ -1238,7 +1239,7 @@
     }
     if (e.target.closest("#scPhRecGlasses")) { await glassesInPhotoColour(ph, g, redraw); return true; }   // (P3)
     if (e.target.closest("#scPhRecBrow")) {   // (Phase 4b, item 8: their brows in the photo's brow colour, which they then wear)
-      const sp = ph.spec, rgb = ph.browRead.rgb;
+      const sp = ph.spec, colour = beardRgb({rgb: hexOf(ph.browRead.rgb.map(v => 255 * v)), skin: ph.browRead.skin}, simSkinRgb(sp, customNow(sp.sex, ph.age || "Adult")));
       g.busy = true; redraw();
       let key = null;
       try {
@@ -1249,7 +1250,7 @@
       g.busy = false;
       if (!key) { if (!g.msg) g.msg = `<p class="hint sc-err" role="alert">Couldn't start the brows: the game's brows weren't found. Check Settings → Game folders &amp; packs.</p>`; redraw(); return true; }
       g.msg = ""; redraw();
-      maker({kind: "makeup", key, colour: "#" + rgb.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join(""), label: `${sp.name}'s brows`}, got => {
+      maker({kind: "makeup", key, colour, label: `${sp.name}'s brows`}, got => {
         if (!got?.family || ph.spec !== sp) return;
         sp.cmk = {...(sp.cmk || {}), brows: got.family};
         CUSTOM.clear();

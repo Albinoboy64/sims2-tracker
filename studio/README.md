@@ -129,6 +129,9 @@ Create parts) fill the window.
   - **Read** at fixed places of the head's own face texture, found on the photo from its face points: seven parts a side, each one's lightness, colour and grain against the bare cheek. Rules set on
     labelled photos say if there's any, then some or full at the moustache, chin and jaw; the sides of the mouth, under the lip and the cheeks follow by colour. The hair's colour is the darker half
     of what's found (the paler where it's paler than the skin), moved to the light the Sim's skin is in. A face turned right away isn't read.
+  - **Missed:** none seen is said under Facial hair, with what to choose (2351). A full beard in warm or dim light can score as none, its jaw being no darker than the shadow there. "Every part of the lower face
+    far darker than the cheek" finds it, but over 1,009 faces it found shadowed clean ones more often than beards, so it isn't worn unasked: it only makes As in the photo a full one (`FH_WHOLE`).
+  - **Made ones' colour:** Facial hair and Brows in the photo's colour use this reading (`beardMadeRgb`), a brow the middle of its darkest sixth (2349). The older ones took in skin, so black hair on dark skin came out pale.
   - **Kept** with the Sim as `fhair` (each part's thickness, and the colour), beside the nearest of the game's (`beard`), which is worn where theirs can't be.
   - **Painted** hair by hair by the server on men and elders, in the place of the game's, always the same for the same facial hair; nothing of the game's artwork in it. Its stubble is as strong as the
     game's (mean cover 0.10 to 0.39 for its four; ours 0.10 at 0.22, 0.23 at 0.45, 0.44 at 0.6). Grey on an elder unless they were one in the photo, and then too when what's read
@@ -872,7 +875,8 @@ Create parts) fill the window.
     red") or a photo's colour; the same Change it tools as hair. Shown on the stand-in's face as you change it.
   - **Tried in the game** (Legacy copy, 12 Dec 2026): a blue lipstick, red brows, a blue beard, a green eyeshadow and
     a blue eyeliner were listed in Create-a-Sim with the custom content mark and drawn right on the Sim.
-  - A made brow or beard shows only for the hair colour of the game's item it was made from, as the game's own do.
+  - A made brow or beard comes in all five of the game's hair colours under one family (2352, `makeup.make_all`; 31 Dec 2026, not yet tried in the game): the game finds the one for new hair by it, grey at the birthday
+    that makes an elder, and with none it takes them off. The look is the player's in each, greyed for the grey one unless they started from the game's grey. One made before has its one hair colour until it's made again.
   - Every one of the game's shown items makes a colour that passes the checker, as 32-bit and as the smaller format,
     but two whose new names land on one of the game's IDs (the checker refuses those: pick another name).
 

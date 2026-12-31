@@ -1613,13 +1613,15 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Custom colours on photo Sims put in the game:** custom eye colours, make-up,
   eyebrows, facial hair, hair and skin tones go in as chosen. Eyebrows, facial hair and
   some blush are made for one hair colour or skin tone, and the game takes them off a
-  Sim who has another, so those are left off and Studio says so. If you take an item's
+  Sim who has another, so those are left off and Studio says so. Eyebrows and facial
+  hair you make in Make for the game come in every hair colour, grey for elders, so
+  they stay on; ones you made before that come in one, until you make them again. If you take an item's
   file out of Downloads, the Sim goes back to the game's own colours.
 
 - **Facial hair as in the photo:** it's painted flat on the face, as the game's stubble is, so a long or thick one needs **Solid beard**, which comes in
   the game's four hair colours and grey for elders.
-  Pale beards and light stubble are sometimes missed; pick As in the photo under Facial hair if so. It goes into the game the same way, except with a
-  hair colour of your own, when they have the nearest of the game's. A solid beard goes in painted, as the game can't keep its shape yet (the window says so).
+  Pale beards, light stubble and a beard in warm or dim light are sometimes missed. Studio says when it saw none; pick As in the photo under Facial hair if they have some. It goes into the game the same way, except with a
+  hair colour of your own, when they have the nearest of the game's. A solid beard goes in painted, as the game can't keep its shape (the window says so).
 - **Custom glasses and jewellery on photo Sims:** the game's own are offered, and new
   colours of them you made in Make for the game; others from Downloads aren't yet. If you take
   the file of a colour you made out of Downloads, the glasses turn plain white in the game. The game's thin frames, and

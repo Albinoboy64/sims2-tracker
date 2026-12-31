@@ -7,7 +7,11 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 9.09 (31 Dec 2026).
+
+- Eyebrows and facial hair you make in Make for the game now come in every hair colour, grey for elders, so they should stay on when a Sim's hair changes. For ones you made before, press Undo and make them again.
+- Facial hair and brows in the photo's colour are closer to the photo, above all on dark skin.
+- When Studio sees no facial hair in a man's photo it says so, with what to choose if he has some.
+- Opening a saved photo Sim just after starting the tracker shows how far it has got reading the game's files.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
@@ -832,7 +836,7 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   game has no black. The window never says there are no earrings: hidden ears often read as bare. About one in five is missed, mostly in dark photos or among curls.
 - **A solid beard in the photo's outline in the game** (P9, 30 Dec 2026, `SOLID_IN_GAME`, off): doesn't work as built (Legacy sitting, 31 Dec 2026). The game keeps the saved Sim's shape only in the Sim Bin's
   stored picture: the Sim Bin's own preview, Create-a-Sim and play all draw the game's standard full beard, as it finds the mesh again from the item worn. Nothing breaks, and it turned grey at a birthday. The
-  shape would need an item of its own in Downloads with its own mesh, as made hairstyles have: a new kind for the checker, with its own sitting. Until then they go in with it painted on the face.
+  shape would need an item of its own in Downloads with its own mesh, as made hairstyles have: a new kind for the checker, with its own sitting. The owner chose to leave it off for good (31 Dec 2026), so they go in with it painted on the face.
   Not with hair in a colour of its own, as above. The game's longer beard (`amfacebeardlong`) isn't used: no catalogue entry in any pack lists it, and the full one stretches as far.
 - **Facial hair that stands out from the face** (P2): short beards and moustaches are painted flat. Making them in 3D from the photo was tried (P6) and wasn't worth it.
 - **Facial hair by its outline (Phase 4b item 10, 15 Dec 2026; done another way in P2):** measured on drawn men and not adopted. It found more
@@ -967,7 +971,7 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
 - **Made glasses and jewellery on a photo Sim in the game** (P3, 30 Dec 2026, `MADE_ACC_IN_GAME`): on by the owner's yes since its Legacy sitting on 31 Dec 2026. A woman in green thin rims
   and one in red sunglasses: right in the Sim Bin, Create-a-Sim and play, saved and loaded, and after a birthday. With the made file taken out of Downloads the glasses stay on in plain white, and nothing breaks.
 - **Glasses in the photo's shape in the game** (P8, 30 Dec 2026, `LENS_IN_GAME`, off): doesn't work as built, for the same reason as the solid beard above (Legacy sitting, 31 Dec 2026): the game draws its own
-  frame. It would need a made item with its own mesh too. Until then they go in with the game's own shape, and the window says so.
+  frame. It would need a made item with its own mesh too, and the owner chose to leave it off for good (31 Dec 2026), so they go in with the game's own shape, and the window says so.
 - **A necklace on a photo Sim in the game** (P7, 30 Dec 2026, `NECKLACE_IN_GAME`): on by the owner's yes since its Legacy sitting on 31 Dec 2026. A gold chain on a woman and a girl and hemp on a
   man: right in the Sim Bin, Create-a-Sim and play, saved and loaded, after a birthday, and over a school shirt's tie as the game's own lies. With everyday clothes only, as the game's jewellery.
   Only those Create-a-Sim lists are offered: the rest are sold in the holiday shops or found.

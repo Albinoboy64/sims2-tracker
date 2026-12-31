@@ -575,7 +575,7 @@ class BrowsFromPhoto(unittest.TestCase):
         js = self.js
         self.assertIn("const PHOTO_BROW_PICK = false;", js)
         read = js[js.index("async function photoBrow(ph) {"):]
-        self.assertLess(read.index("return {rgb};"), read.index("drawHead("), "nothing is drawn just for the colour")
+        self.assertLess(read.index("return {rgb, skin};"), read.index("drawHead("), "nothing is drawn just for the colour")
         self.assertIn("ph.browRead = br;", js)
         self.assertNotIn("if (PH.browPick ?? PHOTO_BROW_PICK) {", js, "the colour is read with the choice off")
         self.assertIn("function browPatch(cv, L, NU = 24, NV = 12) {", js)

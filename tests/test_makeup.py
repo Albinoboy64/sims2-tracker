@@ -151,6 +151,55 @@ class Making(unittest.TestCase):
                 self.assertTrue(rep.ok, rep.problems)
                 self.assertEqual(make(key)["resources"], got["resources"])        # (the same every time)
 
+    def hair_colours(self):
+        """The stand-in game with its bushy brow in all five hair colours, one family; and one more brow of its own."""
+        g = FakeGame()
+        cat, ref = g.cat[BROW], g.refs[BROW]
+        keys = [BROW] + ["2c17b74a:ec22930%d" % n for n in (9, 10 - 9, 2, 3)]
+        for n, (k, tone) in enumerate(zip(keys, ("black", "brown", "blond", "red", "grey")), 1):
+            g.over[k] = overlay("uuface_browbushy_" + tone, 1, 3, 80, age=239, gender=255, flags=0, category=65407, hairtone="%08x-0000-0000-0000-000000000000" % n, mki=1)
+            g.over[k] = [(t, a, "1b2c3d4e-0000-4000-8000-000000000001" if a == "family" else v) for t, a, v in g.over[k]]
+            g.refs[k], g.cat[k] = ref, cat
+        g.over["2c17b74a:ec229304"] = [(t, a, "uuface_browcombed_blond" if a == "name" else "1b2c3d4e-0000-4000-8000-000000000002" if a == "family" else v) for t, a, v in g.over[keys[2]]]
+        g.refs["2c17b74a:ec229304"], g.cat["2c17b74a:ec229304"] = ref, cat
+        return g, keys
+
+    def test_brows_and_beards_come_in_every_hair_colour(self):
+        """(2352) the game puts on the one of a family for a Sim's new hair colour, grey at the birthday that makes them an elder, and with none it takes them off."""
+        g, keys = self.hair_colours()
+        got = mu.make_all(g, keys[1], (40, 90, 200), "Bea")
+        made = {p["hairtone"][7]: p for p in (rc.props_of(rc.cpf_items(r[4])) for r in got["resources"] if r[0] == cc.T["XTOL"])}
+        self.assertEqual((sorted(made), len(got["resources"]), {p["family"] for p in made.values()}), (list("12345"), 5 * got["one"], {got["family"]}))
+        self.assertEqual(got["family"], mu.make(g, keys[1], (40, 90, 200), "Bea")["family"], "one made before is known by the same family")
+        self.assertEqual(len({r[:4] for r in got["resources"]}), len(got["resources"]))
+        rep = cc.check(w.package_bytes(got["resources"]), world())
+        self.assertTrue(rep.ok, rep.problems)
+
+        # the same look started from another hair colour is a set of its own, as before 2352
+        ids = lambda res: {(r[0], r[2]) for r in res["resources"]}
+        self.assertFalse(ids(got) & ids(mu.make_all(g, keys[0], (40, 90, 200), "Bea")))
+        self.assertTrue(ids(mu.make(g, keys[1], (40, 90, 200), "Bea")) <= ids(got), "the one started from is named as before")
+
+        def looks(res):   # {hair colour: its picture's mean colour}
+            out = {}
+            for k in range(0, len(res["resources"]), res["one"]):
+                part = res["resources"][k:k + res["one"]]
+                tone = next(rc.props_of(rc.cpf_items(r[4]))["hairtone"][7] for r in part if r[0] == cc.T["XTOL"])
+                out[tone] = next(r[4] for r in part if r[0] == cc.T["TXTR"])[-400:]
+            return out
+        pics = looks(got)
+        self.assertTrue(pics["1"][-80:] == pics["2"][-80:] == pics["4"][-80:] and pics["5"][-80:] != pics["2"][-80:], "the player's look in each, greyed for elders")
+        old = looks(mu.make_all(g, keys[4], (40, 90, 200), "Bea"))
+        self.assertEqual(old["5"][-80:], old["1"][-80:], "started from the grey one: as chosen")
+        self.assertEqual([len(mu.make_all(g, k, (40, 90, 200), "Bea")["resources"]) for k in (LIP, "2c17b74a:ec229304")], [6, 6], "nothing else has more than the one")
+
+    def test_greyed_as_an_elders(self):
+        px = bytes((40, 90, 200, 255, 30, 70, 160, 128)) * 8
+        r, g, b, _ = mu.greyed(4, 4, px)[:4]
+        self.assertTrue(max(r, g, b) - min(r, g, b) < 45 and 110 < g < 190, (r, g, b))
+        pale = bytes((190, 185, 180, 255)) * 16
+        self.assertEqual(mu.greyed(4, 4, pale), pale, "pale and grey already")
+
     def test_the_overlay_keeps_the_games_values(self):
         got = make()
         xt = next(r for r in got["resources"] if r[0] == cc.T["XTOL"])

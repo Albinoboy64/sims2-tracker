@@ -1634,6 +1634,22 @@
       const redAt = L => SS.suggestLipstick({skin: [L, 0, 0], lips: red.seen["2"].map((v, i) => v + lips.bare.line[i][0] + lips.bare.line[i][1] * L)}, "f", "Adult");
       eq([!!redAt(Ls), !!redAt(88), redAt(92), redAt(100)], [true, true, null, null], "no lipstick from a photo that's far too bright");
       eq([SS.beardColour({hairAt: {upper: [0.2, 0.1, 0], chin: [0.4, 0.3, 0.2], jaw: null}}, "uuface-goatee"), SS.beardColour({hairAt: {}}, "uuface-stubble1")], ["#4d331a", null], "facial hair's colour where that kind grows");
+      // (2349) a black beard on dark skin stays black in the Sim's light, and grey on an elder; (2351) none seen is said, once
+      {
+        const rd = {rgb: "#241c19", skin: [0.42, 0.28, 0.21], parts: {}, maybe: {m: 0.8}}, sp = {sex: "m", tone: 4}, lum = h => Math.max(...[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+        const got = ["Adult", "Elder"].map(age => SS.beardMadeRgb({fhRead: rd, age, spec: sp}, sp));
+        ok(lum(got[0]) < 70 && lum(got[1]) > 95, "a made beard's colour: " + got);
+        eq(SS.beardMadeRgb({fhRead: null, spec: sp}, sp), null, "not read: the older way");
+        const says = (read, more = {}) => { const spec = {sex: "m", age: "Adult", ...more}; return /No facial hair seen/.test(SS.beardHtml({fhRead: read, age: "Adult", spec}, spec)); };
+        eq([says(rd), says({...rd, parts: {m: 0.8}}), says(rd, {beard: "uuface-goatee"}), says(null), says(rd, {sex: "f"})], [true, false, false, false, false], "(2351) said only where the photo showed none and they have none");
+        const c = document.createElement("canvas"), g = c.getContext("2d"), B = Array.from({length: 478}, () => ({x: 0.5, y: 0.5}));   // (brows with thin black hair on brown skin: the hair's colour, not half skin)
+        c.width = c.height = 400; g.fillStyle = "rgb(120,80,60)"; g.fillRect(0, 0, 400, 400); g.fillStyle = "rgb(30,24,22)";
+        B[33] = {x: 0.25, y: 0.5}; B[263] = {x: 0.75, y: 0.5};
+        for (const [up, low, x0] of [[[107, 66, 105, 63, 70], [55, 65, 52, 53, 46], 0.42], [[336, 296, 334, 293, 300], [285, 295, 282, 283, 276], 0.58]])
+          up.forEach((k, i) => { const x = x0 + (x0 < 0.5 ? -1 : 1) * 0.05 * i; B[k] = {x, y: 0.38}; B[low[i]] = {x, y: 0.42}; g.fillRect(400 * x - 12, 155, 24, 10); });
+        const br = SS.browPatch(c, B);
+        eq([br.rgb.map(v => Math.round(255 * v)), br.skin.map(v => Math.round(255 * v))], [[30, 24, 22], [120, 80, 60]], "a brow's hair, and the skin beside it");
+      }
       // (P4) eyeshadow, eyeliner and blush read off a painted face; bare cheeks give no blush
       const Q = Array.from({length: 478}, () => ({x: 0.5, y: 0.5})), put = (ks, at) => ks.forEach((k, i) => { const [x, y] = at(i / Math.max(1, ks.length - 1)); Q[k] = {x, y}; });
       put([10, 152], t => [0.5, 0.1 + 0.8 * t]); put([151, 197], t => [0.5, 0.2 + 0.3 * t]); put([108, 337], t => [0.4 + 0.2 * t, 0.21]);

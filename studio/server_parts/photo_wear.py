@@ -403,7 +403,7 @@ def photo_custom_items(planner, sex="f", age=3):
         if len(v) < 8 or v[2] in seen or v[7] & 1:   # (flags 1: hidden from Create-a-Sim)
             continue
         seen.add(v[2])
-        got = planner.overlay_layer(v[2], age, sex)
+        got = planner.overlay_layer(v[2], age, sex, hair="0000000%d-0000-0000-0000-000000000000" % (5 if age == 4 else 2))   # (2352: a made beard or brow comes in five hair colours; an elder's is the grey)
         if not got:
             continue
         if v[3] == "eye":

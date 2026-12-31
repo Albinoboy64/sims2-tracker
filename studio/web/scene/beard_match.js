@@ -71,7 +71,7 @@
   // The facial hair in a photo: {parts: {part: how thick}, maybe, rgb, sure}, parts empty where the face looks bare (maybe: what it'd be if it isn't); null when it can't be read (the rules
   // didn't load, or the face is turned too far). "some" and "full" were set at the moustache, the chin and the jaw; the sides of the mouth, under
   // the lip and the cheeks follow by how near their colour is to the hair found, between it and the bare cheek's.
-  const FH_TURN = [0.05, 0.95], FH_LIKE = {c: 0.45, l: 0.6, k: 0.35, u: 0.6};
+  const FH_WHOLE = 0.6, FH_TURN = [0.05, 0.95], FH_LIKE = {c: 0.45, l: 0.6, k: 0.35, u: 0.6};
   async function beardRead(cv, L, ph = {}) {
     const T = await beardLooks();
     ph.fhTurned = false;
@@ -79,8 +79,11 @@
     const got = beardFeatures(cv, L, T), says = w => w.reduce((t, v, i) => t + v * (i < got.x.length ? got.x[i] : 1), 0), sig = v => 1 / (1 + Math.exp(-v));
     if (got.nose < FH_TURN[0] || got.nose > FH_TURN[1]) { ph.fhTurned = true; return null; }
     const sure = says(T.rules.any), parts = {}, two = v => Math.round(100 * v) / 100;   // (what it would be is worked out either way, for a player who says there's some)
-    const some = ["m", "h", "j"].map(k => [k, says(T.rules[k + 1]), says(T.rules[k + 2])]), top = Math.max(...some.map(x => x[1]));
+    const some = ["m", "h", "j"].map(k => [k, says(T.rules[k + 1]), says(T.rules[k + 2])]), top = Math.max(...some.map(x => x[1])), found = sure > (PH.beardLeast ?? T.least);
     for (const [k, a, b] of some) if (a > 0 || a === top) parts[k] = two(0.22 + 0.78 * sig(1.5 * b));
+    // (2351) not found, yet the whole lower face is far darker than the bare cheek: shadow does that too, so it isn't put on, but a player who says there's some means a full one
+    const darker = k => -2 * got.part[k].f[0];
+    if (!found && Math.min(...["m", "c", "h", "j", "k"].map(darker)) > FH_WHOLE) for (const k of ["m", "h", "j"]) parts[k] = two(Math.max(parts[k] || 0, Math.min(1, 0.7 * darker(k))));
     // the hair's colour: each part's darker half (its paler where the part is paler than the bare cheek, as grey and fair hair is)
     const skin = toLab(got.skin), seen = Object.keys(parts).flatMap(k => { const s = got.part[k].seen, n = Math.max(1, s.length >> 1), pale = s.length && s[s.length >> 1][0][0] > skin[0] + 1; return pale ? s.slice(-n) : s.slice(0, n); });
     if (!seen.length) return null;
@@ -91,7 +94,7 @@
     add("l", on("h"));
     add("k", on("j"));
     add("u", on("k"));
-    return {parts: sure > (PH.beardLeast ?? T.least) ? parts : {}, maybe: parts, rgb: hexOf(hair.map(v => 255 * v)), sure, skin: got.skin};
+    return {parts: found ? parts : {}, maybe: parts, rgb: hexOf(hair.map(v => 255 * v)), sure, skin: got.skin};
   }
   // the nearest of the game's own, worn where theirs can't be (another age, or the game until its test)
   function gameBeard(parts) {
@@ -114,6 +117,11 @@
     if (lum >= 110 && most - Math.min(...c) < 45) return hex;
     const grey = Math.min(190, 96 + 0.45 * lum);
     return "#" + c.map(v => Math.round(0.15 * v * grey / Math.max(1, most) + 0.85 * grey).toString(16).padStart(2, "0")).join("");
+  }
+  // (2349) the colour for one made in Make for the game: the hair as read for As in the photo, in the light the Sim's skin is in; null when it couldn't be read
+  function beardMadeRgb(ph, sp) {
+    const rgb = ph.fhRead && beardRgb(ph.fhRead, simSkinRgb(sp, customNow(sp.sex, ph.age || "Adult")));
+    return rgb && ph.age === "Elder" ? beardGreyed(rgb) : rgb;
   }
   const beardAges = ph => ph.spec?.sex === "m" && ["Adult", "Elder"].includes(photoFitAge(ph));
   // reads the photo once (kept while the photo and the face in it are the same)
@@ -144,6 +152,8 @@
     if (sp.solid) return solidHtml(ph, sp);
     const offer = solidOffer(ph, sp);
     if (!f && !sp.beard && !sp.cmk?.beard && ph.fhTurned && beardAges(ph)) return `<p class="hint">Their face is turned too far in the photo to read facial hair. Pick any they have here.</p>` + offer;
+    if (!f && !sp.beard && !sp.cmk?.beard && !sp.cmk?.stubble && !offer && beardAges(ph) && ph.fhRead && !Object.keys(ph.fhRead.parts).length)   // (2351: some are missed, and nothing said so)
+      return `<p class="hint">No facial hair seen in the photo. If they have some, choose <b>As in the photo</b>.</p>`;
     if (!f || !beardAges(ph)) return offer;
     const most = Math.max(...Object.keys(FH_WORDS).map(k => f[k] || 0)), now = FH_THICK.reduce((b, x) => Math.abs(x[0] - most) < Math.abs(b[0] - most) ? x : b)[0];
     return `<div class="sc-fhair" role="group" aria-label="Facial hair as in the photo"><div class="sc-tools">`
