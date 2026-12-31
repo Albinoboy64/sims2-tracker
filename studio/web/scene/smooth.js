@@ -1266,9 +1266,9 @@
         + (!isPet(a) && a.stage && S.expressions && Object.keys(S.expressions).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
             + F3D_EXPRESSIONS.filter(([k]) => !k || S.expressions[k]).map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${t}</option>`).join("") + `</select>`)
           + field("Look at", lookSel(r, dis))
-          + `<details class="sc-more"><summary>Face sliders</summary>` + FACE_SLIDERS.map(([k, t, nm]) =>
-            field(t, `<input type="range" min="-100" max="100" step="5" data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[nm[0]] || 0))}"${dis ? " disabled" : ""}>`)).join("")
-          + `<div class="sc-tools"><button type="button" class="btn small" id="scFaceReset"${Object.keys(r.face || {}).length ? "" : " disabled"}>Back to the expression</button></div></details>` : "");
+          + fold("faces", "Face sliders", FACE_SLIDERS.map(([k, t, nm]) =>
+            field(t, `<input type="range" id="scFace_${k}" min="-100" max="100" step="5" data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[nm[0]] || 0))}"${dis ? " disabled" : ""}>`)).join("")
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scFaceReset"${Object.keys(r.face || {}).length ? "" : " disabled"}>Back to the expression</button></div>`, false) : "");
       const tLooks = ""
         + (isKid(a) && a.stage ? field("Life stage", `<select id="scKidAge"${dis ? " disabled" : ""}>`
             + (a.family?.ages || []).map((t, n) => `<option value="${r.kid.k[0]}${n}"${r.kid.k === r.kid.k[0] + n ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)

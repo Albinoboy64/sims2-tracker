@@ -121,7 +121,7 @@ def recolour_out_of_game(h, sc, body):
         old = made_from(sc, made, rec)
     except dbpf_write.Refused as e:
         return {"error": str(e)}
-    return {"ok": True, "put_back": can_put_back(made, body.get("file")), **({"from": old} if old else {})}
+    return {"ok": True, "put_back": can_put_back(made, body.get("file")), **({"gone": True} if (rec.get("undone") or {}).get("gone") else {}), **({"from": old} if old else {})}
 
 
 # ---------------------------------------------------------------- Make for the game (stage 1)

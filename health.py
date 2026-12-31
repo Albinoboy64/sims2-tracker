@@ -337,6 +337,29 @@ def _find_templates(roots=None):
     return _templates
 
 
+CANT_READ = {"level": "warn", "title": "The latest save can't be read", "names": [],
+             "detail": "The neighbourhood file looks damaged or cut short.",
+             "advice": "Don't save over it. See whether the game still opens it; if it doesn't, restore the neighbourhood from a "
+                       "backup in Versions & Backups."}
+
+
+def unreadable(hood_dir):
+    """(2364) The Save check of a neighbourhood whose newest save couldn't be read: that comes first, whatever else is found."""
+    try:
+        found = check_neighborhood(hood_dir)
+    except Exception:  # noqa: BLE001
+        found = []
+    return [dict(CANT_READ)] + [f for f in found if f["title"] != "The neighbourhood file can't be opened"]
+
+
+def unreadable_finding(folders):
+    """(2364) The Save check's line for neighbourhoods never read even once, by folder: there's nothing else of them to show."""
+    n = len(folders)
+    return {"level": "warn", "title": f"{'A neighbourhood' if n == 1 else f'{n} neighbourhoods'} can't be read", "count": n,
+            "detail": f"The neighbourhood file in {', '.join(folders[:8])} looks damaged, so {'it is' if n == 1 else 'they are'} missing from your list.",
+            "advice": "See whether the game still opens it. If it doesn't, put back a copy of that folder if you have one.", "names": []}
+
+
 def data_copy_finding(when):
     """Health check: the tracker's last daily copy of its own data failed SQLite's check (I-DB1)."""
     return {"level": "warn", "title": "A daily data copy failed its check",

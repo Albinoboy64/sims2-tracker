@@ -8,6 +8,20 @@
   const keptOnce = (k, make) => PH[k + "P"] || (() => { const p = make().then(m => { if (PH[k + "P"] === p) PH[k] = m; return m; }, e => { if (PH[k + "P"] === p) PH[k + "P"] = null; throw e; }); return (PH[k + "P"] = p); })();
   // (1089) another photo chosen: a name that came from the photo before goes, one they typed is kept
   const nameAfter = (spec, raw) => spec && [raw, "A photo Sim"].includes(spec.name) ? {...spec, name: ""} : spec;
+  // (2363) a photo chosen in the window of a Sim who's saved is someone else: a new photo Sim, in a window of their own. It took the
+  // saved one's place, with nothing asked
+  async function otherPerson(ph, f) {
+    const name = ph.spec?.name || "The photo Sim";
+    if (photoUnsaved(ph) && !await sure("Start another photo Sim?", `Your latest changes to <b>${esc(name)}</b> aren't saved, and starting another drops them.`, "Start another")) return;
+    PH.nextFile = f;
+    photoDialog();
+    toast(`${name} stays saved. This photo starts a new Sim.`, false, 9000);
+  }
+  // another face in the photo; for a Sim who's saved, said first
+  async function faceTaken(ph, k, run, no) {
+    if (ph.id && !await sure("Use the other face?", `<b>${esc(ph.spec?.name || "This Sim")}</b> is saved with the first face, and Save would change them to this one. For a second Sim from the same photo, choose New photo Sim instead.`, "Use this face")) return no?.();
+    ph.pick = k; ph.spec = ph.spec ? {...ph.spec, name: ph.spec.name} : null; run();
+  }
   const faceModelOnce = () => {   // (one, however many ask at once; made again if the browser took its drawing context)
     if (PH.lm?.lost()) { try { PH.lm.close(); } catch {} PH.lm = null; PH.lmP = null; }
     return keptOnce("lm", faceModel);

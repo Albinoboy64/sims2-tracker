@@ -482,7 +482,7 @@
         paintLens(set, ph);   // (P8)
         paintSolid(set, ph);   // (P9)
         paintHand(set, ph);   // (16 Dec 2026: their face, for placing marks by hand)
-        set.querySelector("#scPhFace")?.addEventListener("change", e => { const k = +e.target.value; if (k === ph.pick || !ph.faces?.[k]) return; ph.pick = k; ph.spec = ph.spec ? {...ph.spec, name: ph.spec.name} : null; run(); });
+        set.querySelector("#scPhFace")?.addEventListener("change", e => { const k = +e.target.value; if (k === ph.pick || !ph.faces?.[k]) return; faceTaken(ph, k, run, () => { e.target.value = ph.pick; }); });
         if (keep && !set.contains(document.activeElement)) set.querySelector(keep)?.focus({preventScroll: true});
         const goGame = ph.goGame && ph.game?.recs && set.querySelector("#scPhGameGo");
         if (goGame) { ph.goGame = false; goGame.scrollIntoView({block: "center"}); goGame.focus({preventScroll: true}); }
@@ -1053,8 +1053,9 @@
         const n = ++ph.run;
         stopLooking(); closeWard();
         if (!ph.making) ph.whole = ph.spec;   // (one overtaken half way isn't a Sim of theirs)
-        const had = ph.whole, prev = had && (ph.chose?.size || ph.choseFit?.size) ? had : null;   // (8.37, item 24: their own choices, kept)
+        const had = ph.whole, other = !!had && !!ph.madeFor && ph.madeFor.split(",")[0] !== String(ph.pick || 0), prev = had && !other && (ph.chose?.size || ph.choseFit?.size) ? had : null;   // (8.37, item 24: their own choices, kept)
         if (had && ph.madeFor) (ph.looks ??= {})[ph.madeFor] = {sp: had, chose: new Set(ph.chose || []), fit: new Set(ph.choseFit || [])};   // (1272: theirs at this age, for when they come back to it)
+        if (other) ph.chose = ph.choseFit = null;   // (2388: another face in the photo is someone else: the first one's eyes, hair and marks went on them)
         set.inert = true;   // (0.74: the old settings can't be saved or moved while the new fit is made)
         ph.making = n;
         waitText(prog, "Finding the faces (the first time takes a few seconds)…");
@@ -1134,11 +1135,12 @@
           let lost = prev ? keepChoices(prev, ph.spec) : false;
           const now = [ph.pick || 0, ph.spec.sex, ph.spec.age || "Adult"].join(), turn = ph.madeFor && now !== ph.madeFor, back = turn ? ph.looks?.[now] : null;
           ph.madeFor = now; ph.whole = null; ph.anew = !!turn && !back;
-          if (back) { backAs(back, ph.spec); lost = false; } else if (turn && (had?.style || had?.outfit) && (had.sex !== ph.spec.sex || (had.age || "Adult") !== (ph.spec.age || "Adult"))) lost = true;
+          if (back) { backAs(back, ph.spec, other); lost = false; } else if (turn && (had?.style || had?.outfit) && (had.sex !== ph.spec.sex || (had.age || "Adult") !== (ph.spec.age || "Adult"))) lost = true;
           const turned = (ph.more || []).some(m => m.L && (m.kind === "side" || m.kind === "angled"));
           prog.textContent = (ph.faces.length > 1 ? `${ph.faces.length} faces found: choose another under Face, or click it on the photo. ` : "")
             + (col.grey && ph.age !== "Elder" && box.querySelector("#scPhAge") ? "The hair looks grey: choose Elder under Age for an older face and grey hair. " : "")
             + (back ? "Made again, with the hairstyle, clothes and choices they had before."
+               : other ? "Made from this face, with nothing carried over from the other one. Choose that face again and its choices return."
                : lost ? "Made again. Their hairstyle, clothes, brows and make-up are chosen afresh for the new age or sex; change it back and yours return."
                : prev ? "Made again, with your choices kept."
                : turned ? "Made. Check their hair and clothes, then Save."   // (8.37, item 24: the next step said)
@@ -1160,18 +1162,20 @@
         drop.addEventListener("dragleave", () => drop.classList.remove("over"));
         drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer?.files?.[0]; if (f) useFile(f); });
       }
+      if (!edit && PH.nextFile) { const f = PH.nextFile; PH.nextFile = null; setTimeout(() => box.isConnected && useFile(f)); }
       const useFile = async f => {
         if (f.size > 25e6) return photoWrong("it's bigger than 25 MB. Try a smaller one.");
         if (/\.(heic|heif)$/i.test(f.name) || /hei[cf]/i.test(f.type)) return photoWrong("HEIC photos (from iPhones) can't be opened here. Save it as a JPEG and try again.");
         let bmp;
         try { bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); } catch { return photoWrong(Studio.badPicture(f)); }
+        if (ph.id) { bmp.close?.(); return otherPerson(ph, f); }   // (2363)
         photoRight();
         const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = box.querySelector("#scPhPhoto"), src = document.createElement("canvas");
         src.width = cv.width = Math.round(bmp.width * k); src.height = cv.height = Math.round(bmp.height * k);
         src.getContext("2d").drawImage(bmp, 0, 0, src.width, src.height); bmp.close?.();
         ph.spec = nameAfter(ph.spec, ph.raw);
         ph.src = src; ph.cv = cv; ph.faces = null; ph.raw = f.name.replace(/\.[^.]+$/, "").slice(0, 60); ph.ref = null; ph.refPick = false; ph.markPick = null; ph.q = null;
-        ph.chose = null; ph.choseFit = null; ph.hairFrom = ""; ph.looks = ph.madeFor = ph.whole = null;   // (a new first photo: someone new, so nothing of theirs to keep)
+        ph.chose = null; ph.choseFit = null; ph.hairFrom = ""; ph.looks = ph.madeFor = ph.whole = null; ph.more = [];   // (a new first photo: someone new, so nothing of theirs to keep, their other photos included)
         box.querySelector("#scPhKeepRow").hidden = false;   // (0.49: a photo to keep, if they want)
         drawFaces(); photosHtml(); run();
       };
@@ -1303,8 +1307,8 @@
         if (Object.keys(m).length) sp.cmk = m; else delete sp.cmk;
       }
       // (1272) an age or sex they've been at before: what goes with it as it was then, theirs or found
-      function backAs(was, sp) {
-        for (const g of SAME_LOOK) if (was.chose.has(g) || (g === "style" || g === "outfit") && was.sp[g]) { keepLook(g, was.sp, sp); if (was.chose.has(g)) (ph.chose ??= new Set()).add(g); }
+      function backAs(was, sp, all = false) {
+        for (const g of all ? Object.keys(KEYS) : SAME_LOOK) if (was.chose.has(g) || (g === "style" || g === "outfit") && was.sp[g]) { keepLook(g, was.sp, sp); if (was.chose.has(g)) (ph.chose ??= new Set()).add(g); }
         if (was.fit.size) { sp.fit = {...sp.fit, ...Object.fromEntries([...was.fit].filter(k => was.sp.fit?.[k] !== undefined).map(k => [k, was.sp.fit[k]]))}; ph.choseFit = new Set(was.fit); }
       }
       function keepChoices(prev, sp) {
@@ -1469,7 +1473,7 @@
         if (!ph.faces || ph.faces.length < 2) return;
         const k = ph.faces.findIndex(fc => x >= fc.box[0] && x <= fc.box[2] && y >= fc.box[1] && y <= fc.box[3]);
         if (k < 0 || k === ph.pick) return;
-        ph.pick = k; ph.spec = ph.spec ? {...ph.spec, name: ph.spec.name} : null; run();
+        faceTaken(ph, k, run);
       });
       // (Phase 4b) the colours read again, as a white point is clicked or forgotten: skin, eyes and hair only
       const recolour = async () => {
@@ -1861,7 +1865,7 @@
           requestAnimationFrame(() => box.querySelector(".sc-phgame")?.scrollIntoView({block: "nearest", behavior: smooth()}));
           } finally {
             ph.saving = false;
-            if (ph.thenShut) { ph.thenShut = false; if (box.isConnected && PH.open === ph && !photoLeft()) shut(); }   // (plan 264: Save and close; not saved, the window stays)
+            if (ph.thenShut) { ph.thenShut = false; if (box.isConnected && PH.open === ph && !photoLeft()) shut(); else leftSaid(false); }   // (plan 264: Save and close; not saved, the window stays)
           }
         }
       });

@@ -149,6 +149,7 @@ function verMeta(sm, saved = true) {
 function verFind(key) {
   for (const h of verData?.hoods || []) {
     if (h.live?.key === key) return {h, v: h.live, live: true};
+    if (h.kept?.key === key) return {h, v: {...h.kept, present: false, away: true}, live: false};   // (2366)
     const v = h.stored.find(x => x.key === key || x.id === key);
     if (v) return {h, v, live: false};
   }
@@ -317,7 +318,7 @@ function verHoodHtml(h, r) {
   html += h.live ? verCard(h, h.live, true, locked)
     : `<div class="ver-card gone-card"><b>Nothing in your game right now.</b><p class="hint">${h.maxis
         ? `Get a brand-new ${esc(h.hood)}, as it came with the game, or put a version back below.`
-        : "Put a version back below to play it again."}</p>`
+        : h.stored.length ? "Put a version back below to play it again." : "Restore one of its backups, in the Backups tab, to play it again."}</p>`
       + (h.maxis ? `<div class="kind-grid">${kindHtml("maxis", `data-ver-act="maxis-fresh" data-home="${esc(h.home)}"`, {why: locked ? (r.game ? CLOSE_FIRST : "Another change is running") : "",
           what: "Copies a brand-new one into your game, as it came with the game.", game: "Your other versions aren't changed", fx: "ok"})}</div>` : "") + `</div>`;
   html += `<h3 class="sec">Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;
@@ -336,19 +337,20 @@ function verBackupsHtml(h, r) {
       + verBkList(h, v, live, locked)
       + `<div class="ver-btns" style="margin-top:6px"><button class="btn link small" data-ver-open="backups" data-key="${esc(v.key)}" title="Show this version's backups folder in File Explorer">Backups folder</button></div></div>`).join("")
     + (h.kept ? `<div class="ver-card" data-ver-card="${esc(h.kept.key)}"><div class="ver-head"><span class="ver-badge">Not in your game</span><b>${esc(h.kept.name)}</b></div>`   // (605)
-      + `<p class="hint">Kept from when it was in this game folder. Restore works again once the neighbourhood is back there.</p>`
-      + `<ul class="bk-list">${h.kept.backups.map(b => `<li data-bk-row="${esc(b.name)}"><div class="bk-top"><b>${esc(when(b.made))}</b><span class="hint" style="margin:0 0 0 auto">${vSize(b.size)}</span></div></li>`).join("")}</ul>`
+      + `<p class="hint">Kept from when it was in this game folder. Restore puts it back in your game.</p>`
+      + verBkList(h, {...h.kept, present: false, away: true}, false, locked)
       + `<div class="ver-btns" style="margin-top:6px"><button class="btn link small" data-ver-open="backups" data-key="${esc(h.kept.key)}" title="Show these backups in File Explorer">Backups folder</button></div></div>` : "");
 }
 function verBkList(h, v, live, locked) {
+  const turns = v.present === false ? `Puts ${v.name} back as it was then` : `Turns ${v.name} back to then, after backing up how it is now`;
   const dis = locked ? " disabled" : "", canCheck = live && h.home === current;
   return v.backups.length
-    ? `<ul class="bk-list">${v.backups.map(b => `<li data-bk-row="${esc(b.name)}"><div class="bk-top"><b>${esc(when(b.made))}</b>${/\(before restoring\)/.test(b.name) ? ` <span class="tag grey" title="Made just before a restore; never cleared out by itself">before a restore</span>` : ""}${/ \(kept\)\.zip$/.test(b.name) ? ` <span class="tag warn" title="Kept because Sims or households went missing after it; never cleared out">kept</span>` : ""}`
+    ? `<ul class="bk-list">${v.backups.map(b => `<li data-bk-row="${esc(b.name)}"><div class="bk-top"><b>${esc(when(b.made))}</b>${/\(before restoring\)/.test(b.name) ? ` <span class="tag grey" title="Made just before a restore; the newest 3 stay">before a restore</span>` : ""}${/ \(kept\)\.zip$/.test(b.name) ? ` <span class="tag warn" title="Kept because something went missing after it; the newest 3 stay">kept</span>` : ""}`
         + `<span class="hint" style="margin:0 0 0 auto">${vSize(b.size)}</span></div><div class="bk-acts">`
-        + `<button class="btn small" data-ver-act="restore" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${dis} title="Turns ${esc(v.name)} back to then, after backing up how it is now">Restore…</button>`
+        + `<button class="btn small" data-ver-act="restore" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${dis} title="${esc(turns)}">Restore…</button>`
         + (canCheck ? `<button class="btn small" data-ver-check="${esc(b.name)}" title="See whether anything in this backup is missing now">Check</button>` : "")
         + `<details class="menu bk-more"><summary class="btn small" aria-label="More for the backup from ${esc(when(b.made))}" title="More">⋯</summary><div class="menu-panel">`
-        + `<button type="button" class="menu-item" data-ver-act="frombk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>New version from this…<small>${esc(v.name)} isn't changed</small></button>`
+        + `<button type="button" class="menu-item" data-ver-act="frombk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>New version from this…<small>${v.present === false ? "Kept in the tracker, ready to switch to" : `${esc(v.name)} isn't changed`}</small></button>`
         + `<button type="button" class="menu-item danger" data-ver-act="delbk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>Delete this backup<small>${binWont(b.size) ? "Deleted for good" : "It goes to the Recycle Bin"}</small></button></div></details></div></li>`).join("")}</ul>`
       + (canCheck ? `<div id="bkCheck">${verChecked?.hood === current ? verChecked.html : ""}</div>` : "")
     : `<p class="hint" style="margin:4px 0 0">No backups of this version yet.${live ? " Back up now, or turn on automatic backups in the Automatic backups tab." : ""}</p>`;
@@ -374,7 +376,7 @@ function verCard(h, v, live, locked) {
     <div class="ver-head"><span class="ver-badge">${live ? "▶ In your game" : "Stored"}</span>
       <label class="sr" for="vn-${esc(v.key)}">Name of this version</label><input class="vname" id="vn-${esc(v.key)}" value="${esc(v.name)}" maxlength="80" data-ver-rename="${esc(v.key)}" title="Click to rename this version"><span class="ic-slot ver-pen" aria-hidden="true">${ic("edit")}</span>${verRenamed?.key === v.key && Date.now() - verRenamed.at < 6000 ? `<small class="ver-saved" role="status">Renamed</small>` : ""}</div>
     <div class="ver-meta">${esc(meta)}${!live && v.made_from ? `<br>${esc(v.made_from)}` : ""}</div>
-    ${!live && !v.present ? `<p class="hint" style="color:var(--danger)">⚠ This version's folder is missing from the tracker's Neighborhood Versions folder.</p>` : ""}
+    ${!live && !v.present ? `<p class="hint" style="color:var(--danger)">⚠ This version's folder is missing from the tracker's Neighborhood Versions folder.${v.backups.length ? " Restore one of its backups to bring it back, under See backups." : ""}</p>` : ""}
     <div class="ver-btns">${btns}</div>
     ${v.history?.length ? `<details class="ver-bk" data-ver-bk="hist~${esc(v.key)}"><summary>History of this version <span class="count">${v.history.length}</span></summary>`
       + `<ul class="ver-hist">${v.history.map(e => `<li>${esc(e.text)}<small>${esc(when(e.at))}</small></li>`).join("")}</ul></details>` : ""}
@@ -392,7 +394,7 @@ function verSettingsHtml(r) {
     <div class="bk-copy"><span>Second copy: <b>${r.copy_dir ? "on" : "off"}</b></span>
     <button class="btn small" id="bkCopyPick">${r.copy_dir ? "Change folder…" : "Choose a folder…"}</button>${r.copy_dir ? `<button class="btn link small danger" id="bkCopyOff">Stop copying</button>` : ""}</div>
     ${r.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(r.copy_dir)}</p>` : ""}
-    <p class="hint" style="margin:2px 0 10px">Also keeps each new backup on another drive, a USB stick or OneDrive, in case this PC's drive ever fails.</p>
+    <p class="hint" style="margin:2px 0 10px">Also keeps each new backup on another drive, a USB stick or OneDrive, in case this PC's drive ever fails. Two PCs can share the folder: each clears out only its own.</p>
     ${last ? `<p class="hint" style="color:var(--danger)">⚠ ${esc(last.copy_error || couldnt("back up", last.message))}</p>` : ""}
     <p class="hint" style="margin-bottom:0">Only the oldest automatic backups, and ones you made with <b>Back up</b>, are cleared out. Versions are never removed by themselves. Of the backups made before a restore, and the ones kept because something went missing, the newest 3 of each stay and older ones go to the Recycle Bin.</p>
     <p class="hint">The tracker's own daily data copies are in <button class="btn link small" data-open-settings style="padding:0">Settings → Your data</button>.</p></div>`;
@@ -461,7 +463,7 @@ async function watchVersionJob() {
   // The neighbourhood strip and table follow the change (the one shown may have left the game).
   try {
     const res = await api("/api/hoods");
-    hoods = res.hoods; storedOnly = res.stored_only || [];
+    hoods = res.hoods; storedOnly = res.stored_only || []; cantRead = res.unreadable || [];
     if (!hoods.some(h => h.id === current)) await loadHoods();
     else { renderHoods(); stamp = null; await refresh(true); }
   } catch { /* the next refresh catches up */ }
@@ -482,7 +484,7 @@ function spaceCheck(need) {
     + (blocked ? `<p class="warnbox">⚠ ${blocked}</p>` : "")};
 }
 async function refreshHoodCounts() {
-  try { const res = await api("/api/hoods"); hoods = res.hoods; storedOnly = res.stored_only || []; renderHoods(); } catch { /* the next poll catches up */ }
+  try { const res = await api("/api/hoods"); hoods = res.hoods; storedOnly = res.stored_only || []; cantRead = res.unreadable || []; renderHoods(); } catch { /* the next poll catches up */ }
 }
 async function verAction(btn) {
   if (btn.dataset.verAct === "maxis-fresh") return hoodFresh(btn.dataset.home);
@@ -566,6 +568,12 @@ async function verAction(btn) {
   if (!b) return;
   if (act === "restore") {
     const sp = spaceCheck((v.size || 0) * 0.7 + b.size * 2.5);
+    if (v.present === false) {   // (2366) its folder has gone: nothing to replace
+      if (await ask({title: "Put this neighbourhood back?", ok: "Restore the backup", blocked: sp.blocked,
+        html: `<p><b>${esc(v.name)}</b> goes back ${v.away ? "in your game" : "among the stored versions"} as it was in the backup from <b>${esc(when(b.made))}</b>. Nothing that's there now is changed, and the backup is kept.</p>` + sp.html}))
+        verRun({action: "restore", key, backup: b.name});
+      return;
+    }
     const ok = await ask({title: "Restore this backup?", ok: "Restore the backup", danger: true, blocked: sp.blocked,
       html: `<p class="warnbox">⚠ This replaces <b>${esc(v.name)}</b>${live ? " in your game" : ""} with the backup from <b>${esc(when(b.made))}</b>. Anything played in this version since then will be gone from it.</p>
              <p>To be safe, the tracker first makes a backup of how it is now, so you can change your mind. If you'd rather keep both, cancel and choose <b>New version from this…</b> instead.</p>` + sp.html});
@@ -586,7 +594,7 @@ async function verAction(btn) {
     const sp = spaceCheck(b.size * 2.5);
     const name = await ask({title: "New version from this backup", ok: "Make the new version", blocked: sp.blocked,
       html: `<p>The backup from <b>${esc(when(b.made))}</b> becomes a second, separate version of ${hoodName} that you can switch to and play, with the notes and history from up to then.</p>
-             <p class="safe-note">✓ <b>${esc(v.name)}</b> isn't changed or deleted${live ? ", and stays in your game" : ""}. The backup is kept too.</p>` + spaceCheck(b.size * 2.5).html,
+             <p class="safe-note">✓ ${v.present === false ? "" : `<b>${esc(v.name)}</b> isn't changed or deleted${live ? ", and stays in your game" : ""}. `}The backup is kept${v.present === false ? "" : " too"}.</p>` + spaceCheck(b.size * 2.5).html,
       input: {label: "Name for the new version", value: `${h.hood} (backup ${vDate(b.made)})`}});
     if (name) verRun({action: "from_backup", key, backup: b.name, name});
   }
@@ -641,7 +649,7 @@ $("#dBody").addEventListener("change", async e => {
   if (t.matches("input[data-ver-rename]")) {
     const name = t.value.trim();
     if (!name) { t.value = verFind(t.dataset.verRename).v?.name || ""; return toast("A version needs a name", true); }
-    try { await api("/api/versions", {action: "rename", key: t.dataset.verRename, name}); verRenamed = {key: t.dataset.verRename, at: Date.now()}; const res = await api("/api/hoods"); hoods = res.hoods; storedOnly = res.stored_only || []; renderHoods(); renderVersionsPanel(); }
+    try { await api("/api/versions", {action: "rename", key: t.dataset.verRename, name}); verRenamed = {key: t.dataset.verRename, at: Date.now()}; const res = await api("/api/hoods"); hoods = res.hoods; storedOnly = res.stored_only || []; cantRead = res.unreadable || []; renderHoods(); renderVersionsPanel(); }
     catch (err) { t.value = verFind(t.dataset.verRename).v?.name || t.defaultValue; toast(couldnt("rename it", err), true); }   // the old name back
   } else if (t.id === "bkAuto") {
     api("/api/backup-settings", {auto: t.checked}).then(() => toast(t.checked ? "Automatic backups on" : "Automatic backups off")).catch(err => toast(couldnt("save", err), true));
@@ -792,7 +800,7 @@ function madeUndoneToast(r, hood, it) {   // (it: {file, place, station})
   const back = (x, other) => async () => { if (await madePutBack(hood, x, other && {...other, run: back(other.it)}) && panel?.kind === "changes") renderChangesPanel(); };
   const one = r?.put_back && {label: "Put it back", it}, two = r?.from && {label: "Put the old one back", it: {file: r.from.file, sha: r.from.sha}};
   const mine = one && {label: one.label, run: back(it, two && {...two, label: "Put the old one back too"})}, old = two && {label: two.label, run: back(two.it, one && {...one, label: "Put the new one back too"})};
-  toast(old ? `Taken out of the game, and so is ${r.from.what}, which it was changed from. A copy of each is kept.` : "Taken out of the game. A copy is kept.", false, old ? 12000 : 10000,
+  toast(old ? `Taken out of the game, and so is ${r.from.what}, which it was changed from. A copy of each is kept.` : r?.gone ? "Its file had already gone from Downloads, so there was nothing to take out." : "Taken out of the game. A copy is kept.", false, old ? 12000 : 10000,
     {one: "made", ...(mine || old ? {action: mine || old} : {}), ...(mine && old ? {other: old} : {})});
 }
 let putBackBefore = false;   // (1059: only the first says why it's slow)
@@ -827,13 +835,15 @@ function backupCheckHtml(r, made) {
     seen.add(key);
     links.push(k === "spouse" ? `${nm(a)} and ${nm(b)} are no longer listed as spouses <span class="hint">(a divorce does this too)</span>` : `${nm(b)} is no longer listed as ${nm(a)}'s parent`);
   }
-  const bad = r.missing.length + r.lost_households.length + links.length;
+  const noFile = r.no_file || [];   // (2371)
+  const bad = r.missing.length + noFile.length + r.lost_households.length + links.length;
   const li = arr => `<ul class="bk-found">${arr.map(x => `<li>${x}</li>`).join("")}</ul>`;
   return `<div class="bk-result"><h4>Backup from ${esc(when(made))} compared with now</h4>`
     + (bad ? `<div class="banner" role="status">⚠ <div><b>Some things in this backup are missing now.</b> If that's not what you expected, this backup still has them: use <b>Restore…</b> to put it back, or <b>New version from this…</b> to keep it alongside.</div></div>`
            : `<div class="banner good">✓ <div><b>Nothing missing.</b> Every Sim and household in this backup is still in your neighbourhood, and their family links match.</div></div>`)
     + `<p class="hint">In the backup: ${r.then.households} households, and ${r.then.sims} Sims with the townies. Now: ${r.now.households} households, and ${r.now.sims} Sims with the townies${r.new ? ` (${r.new} new since)` : ""}.</p>`
     + (r.missing.length ? `<h4>Sims missing now</h4>` + li(r.missing.map(x => `<b>${esc(x.name)}</b> <span class="hint">${esc([x.age, x.household && x.household + " household"].filter(Boolean).join(" · "))}</span>`)) : "")
+    + (noFile.length ? `<h4>Sims whose character file has gone</h4><p class="hint" style="margin-top:0">The game can't load them without it.</p>` + li(noFile.map(x => `<b>${esc(x.name)}</b> <span class="hint">${esc([x.age, x.household && x.household + " household"].filter(Boolean).join(" · "))}</span>`)) : "")
     + (r.lost_households.length ? `<h4>Households missing now</h4>` + li(r.lost_households.map(esc)) : "")
     + (links.length ? `<h4>Family links that changed</h4>` + li(links.slice(0, 40)) : "")
     + (r.died.length ? `<h4>Died since this backup</h4><p class="hint" style="margin-top:0">${r.died.map(x => nm(x.guid)).join(", ")}</p>` : "")

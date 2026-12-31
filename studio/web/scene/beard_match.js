@@ -126,7 +126,7 @@
   const beardAges = ph => ph.spec?.sex === "m" && ["Adult", "Elder"].includes(photoFitAge(ph));
   // reads the photo once (kept while the photo and the face in it are the same)
   async function beardOf(ph) {
-    const src = ph.leadSrc || ph.src, L = ph.leadL || ph.L;
+    const {src, L} = ph;   // (2362: the photo itself, never a better-lit one from the side, whose far cheek can't be seen)
     if (!src || !L) return null;
     await solidOf(ph);   // (P9: whether it's one to wear as a solid beard)
     if (ph.fhOf !== L) { ph.fhOf = L; ph.fhRead = ph.fhKept = null; ph.fhRead = await beardRead(src, L, ph).catch(e => { console.warn("facial hair:", e); return null; }); }

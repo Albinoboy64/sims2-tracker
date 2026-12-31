@@ -293,7 +293,7 @@
         draw();
         if (falling) frameTime(performance.now() - t0);
       }
-      WX.raf = requestAnimationFrame(tick);
+      if (!WX.raf) WX.raf = requestAnimationFrame(tick);   // (2368: draw() may have asked for the next one: twice, and they doubled every frame)
     };
     WX.raf = requestAnimationFrame(tick);
   }

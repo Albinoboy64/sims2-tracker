@@ -149,6 +149,9 @@ def _tells(method):
     def run(self, inst, *a, **k):
         try:
             return method(self, inst, *a, **k)
+        except BaseException:
+            self._close_empty(inst)   # (2375)
+            raise
         finally:
             downloads = a[0] if a and isinstance(a[0], str) else k.get("downloads")
             notices.notify(notices.DOWNLOADS, folder=downloads, why=method.__name__)
@@ -239,6 +242,26 @@ class Changes:
             return []
         return [x for x in got if isinstance(x, dict) and isinstance(x.get("undone_at"), (int, float)) and isinstance(x.get("actions"), list)] if isinstance(got, list) else []
 
+    def set_aside(self, path):
+        """(2374) True when an open set has this file of Downloads set aside: it's out of the game, and Undo there brings it back."""
+        path = os.path.normcase(os.path.realpath(path))
+        try:
+            games = [int(e.name[5:]) for e in os.scandir(self.root) if e.name.startswith("game-") and e.name[5:].isdigit()]
+        except OSError:
+            return False
+        with self.lock:
+            for inst in games:
+                folder = self._open_dir(inst)
+                try:
+                    state = self._state(folder) if folder else {}
+                except (OSError, ValueError):
+                    continue
+                for e in state.get("actions") or []:
+                    if e["kind"] == "aside" and os.path.isfile(self._kept(folder, e)) \
+                            and os.path.normcase(os.path.realpath(os.path.join(state["downloads"], e["rel"]))) == path:
+                        return True
+        return False
+
     def _note_undone(self, inst, made, actions, part=False):
         """(243) Keep what was undone (names only) for Tracker's changes: the set's own record goes to the Recycle Bin."""
         if not actions:
@@ -268,6 +291,19 @@ class Changes:
         safefile.write_json(os.path.join(work, "state.json"), state, indent=1)
         os.replace(work, folder)   # the set only exists once its record of Downloads is complete
         return folder, state
+
+    def _close_empty(self, inst):
+        """(2375) A change that failed before anything moved leaves no open set: the page has nothing to undo in one, and
+        "Find the problem file" waited for it to be finished."""
+        with self.lock:
+            folder = self._open_dir(inst)
+            try:
+                state = self._state(folder) if folder else None
+                if state and not state["actions"] and not state.get("pending") and not state.get("undoing") \
+                        and set(os.listdir(folder)) <= {"state.json", "snapshot.json"}:
+                    shutil.rmtree(folder)
+            except (OSError, ValueError, KeyError):
+                pass
 
     @_tells
     def put_aside(self, inst, downloads, rels, reason="", progress=None, stop=None):
@@ -339,18 +375,19 @@ class Changes:
         return os.path.join(folder, entry.get("kept") or os.path.join("files", entry["rel"]))
 
     @_tells
-    def install(self, inst, downloads, src, rel, reason=""):
+    def install(self, inst, downloads, src, rel, reason="", kinds=(".package",)):
         """Copy a new file into Downloads at `rel` (an update, or a new file of one). A file already there is
         put aside first, so Undo brings it back. Returns the path inside Downloads.
         The new file is copied in under a temporary name and checked before the old one is set aside, so a copy
         that fails (the download gone, the disk full, a mismatch) leaves the old file where it was (audit P9). The
-        copy leaves the 1 GB the game needs to save (rule SV3)."""
+        copy leaves the 1 GB the game needs to save (rule SV3).
+        `kinds`: what it may be (2372: a zip the Mod archive kept goes back as the zip it was)."""
         import savebackup
         if not safefile.plain_relative(rel):   # a network path is never looked up (readiness review)
             raise ValueError("That isn't a place for a package inside Downloads.")
         root = os.path.realpath(downloads)
         target = os.path.realpath(os.path.join(root, rel))
-        if os.path.commonpath([root, target]) != root or target == root or not target.lower().endswith(".package"):
+        if os.path.commonpath([root, target]) != root or target == root or not target.lower().endswith(tuple(kinds)):
             raise ValueError("That isn't a place for a package inside Downloads.")
         rel = os.path.relpath(target, root)
         with self.lock:
@@ -475,6 +512,7 @@ class Changes:
         Returns True if the bin took it."""
         import hoodversions
         try:
+            hoodversions.shorten(folder)   # (2370)
             hoodversions.recycle(folder)
             return True
         except ValueError:   # in use, or no Recycle Bin: every file is back, so the set closes anyway (audit P9)
@@ -572,8 +610,8 @@ class Changes:
                     if path and os.path.isfile(path) and keep(entry, path):
                         kept += 1
                         entry["archived"] = True   # (noted: if the set can't go to the Recycle Bin, Undo says where it is)
-                if kept:
-                    self._save(folder, state)
+                        self._save(folder, state)   # (2369: after each, so one that fails doesn't lose where the others are)
+            hoodversions.shorten(folder)
             hoodversions.recycle(folder)
             return kept
 

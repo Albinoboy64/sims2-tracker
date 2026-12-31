@@ -1086,3 +1086,25 @@
       const h = await read(whole(M.box("moov", mvhd, trak)));
       eq([[...K.boxBytes(h.buf, h.entry.hvcC)], h.info.videoTracks[0].codec.slice(0, 4)], [[...hvcC], "hvc1"], "HEVC's settings");
     });
+    await check("2358, 2363: a photo Sim not saved is asked about before something else opens, and another person's photo starts another Sim", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      const shut = () => q("#scDialog [data-sc-dlg-close]")?.click(), sp = {name: "Ines", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black"};
+      try {
+        StudioScene.photoDialog({...sp}); await until(() => q("#scPhSteps"), "the photo window");
+        const asked = Studio.scene({}); await until(() => q("#scPhLeave"), "the question");
+        ok(/Open something else without saving/.test(q("#scPhLeave").textContent), "asked in plain words");
+        q("#scPhLeaveKeep").click(); await asked;
+        ok(q("#scPhSteps") && !q("#scPhLeave"), "Keep working keeps them");
+        const again = Studio.scene({}); await until(() => q("#scPhLeave"), "asked again");
+        q("#scPhLeaveGo").click(); await again; ok(!q("#scPhSteps") && sceneOpen(), "Go on: Scene stays open without them");
+        StudioScene.photoDialog(); await until(() => q("#scPhIn"), "a new photo Sim");
+        const ph = StudioScene.photoOpen; ph.id = "a".repeat(16); ph.spec = {...sp};
+        const png = await new Promise(r => Object.assign(document.createElement("canvas"), {width: 80, height: 80}).toBlob(r, "image/png"));
+        file8(q("#scPhIn"), "someone else.png", "image/png", await png.arrayBuffer());
+        await until(() => q("#ask").open, "changes to the saved one are asked about"); q("#askOk").click();
+        await until(() => StudioScene.photoOpen !== ph && StudioScene.photoOpen.src, "a window of their own with the photo");
+        eq([StudioScene.photoOpen.id, ph.id], [null, "a".repeat(16)], "saved as someone new; the first one isn't touched");
+        ok(qa("#toast > *").some(t => /Ines stays saved/.test(t.textContent)), "and that's said");
+        StudioScene.photoOpen.run++; StudioScene.photoOpen.spec = null;
+      } finally { shut(); await closeScene(); }
+    });

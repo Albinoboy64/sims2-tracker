@@ -127,6 +127,23 @@ class Loop(TempCase):
         self.assertEqual(code, 409)
         self.assertIn("other changes", got["error"])
 
+    def test_nothing_else_changes_downloads_during_a_round(self):
+        """2373: Set aside and Load last went into the round's own set, and were undone unsaid at the next answer."""
+        self.call({"action": "start"})
+        left = self.present()
+        rel = sorted(left)[0]
+        for path, body in (("/api/mods", {"action": "aside", "files": [rel]}), ("/api/mods", {"action": "load_last", "file": rel, "others": [rel]}),
+                           ("/api/ccarchive", {"action": "archive_restore", "id": "x"})):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+            c.request("POST", path, json.dumps({"instance": self.inst, **body}), {"Content-Type": "application/json"})
+            r = c.getresponse()
+            got = json.loads(r.read())
+            c.close()
+            self.assertEqual(r.status, 409, (body, got))
+            self.assertIn("finding the problem file", got["error"])
+        self.assertEqual(self.present(), left)
+        self.assertEqual(self.call({"action": "stop"})[0], 200)
+
     def test_undo_elsewhere_ends_the_round(self):
         self.call({"action": "start"})
         self.app.changes.undo(self.inst)

@@ -1,5 +1,5 @@
 /* ================= state ================= */
-let storedOnly = [], diskSpace = null, packsInstalled = null;
+let storedOnly = [], cantRead = [], diskSpace = null, packsInstalled = null;
 /* Every kind of area a neighbourhood can have attached, and the pack each one needs. */
 const AREA_TYPES = [["university", "", "University", "EP1", "University"], ["downtown", "", "Downtown", "EP2", "Nightlife"],
   ["shopping", "", "Shopping district", "EP3", "Open for Business"], ["vacation", "", "Holiday destination", "EP6", "Bon Voyage"],
@@ -282,7 +282,7 @@ const newestIn = loc => {
 };
 async function loadHoods(go) {   // go: finds the neighbourhood to show, in the new lists
   const res = await api("/api/hoods");
-  hoods = res.hoods; storedOnly = res.stored_only || []; instances = res.instances.filter(i => !i.hidden);
+  hoods = res.hoods; storedOnly = res.stored_only || []; cantRead = res.unreadable || []; instances = res.instances.filter(i => !i.hidden);
   showSpace(res.space); showMoved(res.moved); showFirst(res.first); packsInstalled = res.packs || packsInstalled;
   if (!hoods.length) return welcomeFrom(res);
   if (pendingLoc && hoodsIn(pendingLoc).length) {   // a folder just added: show it as soon as it has neighbourhoods
@@ -324,7 +324,8 @@ function renderHoods() {
     + (h.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph" aria-hidden="true">${esc([...(h.name || "")][0] || "")}</span>`)
     + `<span class="hood-txt">${esc(hoodLabel(h))}<span class="hood-sub">${esc(hoodCounts(h))}${h.copy_of ? " · probably a copy the game skips" : ""}</span></span>${areaKindsHtml(h)}${(healthSummary.hoods[h.id] || {}).warn ? '<span class="warn-dot" title="The save check found something worth a look"><span class="sr">save check: worth a look</span></span>' : ""}</button>`).join("")
     + storedOnly.filter(x => x.instance === curLoc).map(x => `<button class="hood stored-only" data-stored="${esc(x.home)}" aria-description="Not in your game right now. ${x.versions} version${x.versions === 1 ? "" : "s"} stored in the tracker.">`
-      + `<span class="ph" aria-hidden="true">${ic("archive")}</span><span class="hood-txt">${esc(x.name)}<span class="hood-sub">only stored · not in your game</span></span></button>`).join("");
+      + `<span class="ph" aria-hidden="true">${ic("archive")}</span><span class="hood-txt">${esc(x.name)}<span class="hood-sub">only stored · not in your game</span></span></button>`).join("")
+    + cantRead.filter(x => x.instance === curLoc).map(x => `<p class="hint hood-cant">⚠ ${esc(x.folder)} can't be read: its file looks damaged. The save check says more.</p>`).join("");   // (2364)
   $("#hoods").querySelector(".hood.on")?.insertAdjacentHTML("afterend", areaRowsHtml());
   $("#swLegend").hidden = !hoodsIn(curLoc).length;
   swUpdate();

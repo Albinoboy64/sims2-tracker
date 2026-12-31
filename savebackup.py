@@ -3,7 +3,10 @@ data folder. Read-only towards the game: files are only ever read from the game'
 
 To restore one, close the game and unzip it into the game's Neighborhoods folder
 (the zip holds the neighbourhood's own folder, e.g. "N001")."""
+import errno
+import filecmp
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -144,8 +147,8 @@ def check_space(path, size, what="that", reserve=RESERVE):
 
 
 def is_safety(name):
-    """A backup that's never cleared out by itself: one made just before another was put back, or
-    one kept because something was missing from the backup after it."""
+    """A backup the usual clearing out leaves alone: one made just before another was put back, or one kept because
+    something was missing from the backup after it. (Of each of those, the newest SAFETY_KEEP stay: _trim_safety.)"""
     return "(before restoring)" in name or name.endswith(KEPT_MARK + ".zip")
 
 
@@ -291,7 +294,7 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=KEEP_DEFAULT, check=No
                         try:
                             # read shared, so the game can still delete or rename the file meanwhile (audit 7.56:
                             # zipfile's own open didn't allow that, with "Back up anyway" while the game runs)
-                            info = zipfile.ZipInfo.from_file(full, os.path.join(top, os.path.relpath(full, hood_path)))
+                            info = zipfile.ZipInfo.from_file(full, os.path.join(top, os.path.relpath(full, hood_path)), strict_timestamps=False)   # (2361: a date from before 1980 becomes 1980)
                             info.compress_type = zipfile.ZIP_DEFLATED
                             info.compress_level = 1
                             with safefile.open_shared(full) as src, z.open(info, "w", force_zip64=info.file_size > 1 << 30) as dst:
@@ -362,31 +365,90 @@ def copy_folder_for(copy_root, key):
     return os.path.join(copy_root, COPY_NAME, folder_name(key))
 
 
+COPIED = "second copies.json"   # in a neighbourhood's own backup folder: {name: bytes} of the copies this tracker made
+
+
+class NoRoom(OSError):
+    """The second folder's drive is too full for a copy (2392: it was said to be unplugged)."""
+
+
+def no_room(e):
+    return isinstance(e, NoRoom) or e.errno == errno.ENOSPC or getattr(e, "winerror", None) in (39, 112)
+
+
+def _copied(own):
+    try:
+        got = json.loads(safefile.read_shared(os.path.join(own, COPIED)).decode("utf-8"))
+        return {str(k): v for k, v in got.items() if isinstance(v, int)} if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def own_copies(dest, own):
+    """(2359) The backups in a second folder that this tracker put there, by name. Two PCs can share that folder, and
+    one kept clearing out the other's: only a copy noted as it was made counts, or one with the name and the bytes of a
+    backup still kept here (made before copies were noted; read once, then noted). Any other may be the only copy another PC has."""
+    noted, out = _copied(own), {}
+    for e in os.scandir(dest):
+        if e.is_file() and e.name.endswith(".zip"):
+            st = e.stat()
+            try:
+                mine = noted.get(e.name) == st.st_size or filecmp.cmp(e.path, os.path.join(own, e.name), shallow=False)
+            except OSError:
+                mine = False
+            if mine:
+                out[e.name] = {"name": e.name, "path": e.path, "made": st.st_mtime, "size": st.st_size}
+    return out
+
+
+def move_copies(copy_root, old, new, own):
+    """A neighbourhood's second copies follow it to its new name; another PC's stay where that PC looks for them.
+    `own`: its own backup folder, already moved."""
+    a, b = copy_folder_for(copy_root, old), copy_folder_for(copy_root, new)
+    if not os.path.isdir(a):
+        return
+    mine = own_copies(a, own)
+    if not os.path.exists(b) and all(e.name in mine for e in os.scandir(a) if e.name.endswith(".zip")):
+        os.rename(a, b)
+        return
+    for name in mine:
+        os.makedirs(b, exist_ok=True)
+        if not os.path.exists(os.path.join(b, name)):
+            os.rename(os.path.join(a, name), os.path.join(b, name))
+
+
 def copy_out(zip_path, copy_root, key, keep=KEEP_DEFAULT):
-    """Copy a finished backup into the second folder and keep only the newest `keep` there."""
+    """Copy a finished backup into the second folder and keep only the newest `keep` of this tracker's own there."""
     dest = copy_folder_for(copy_root, key)
     os.makedirs(dest, exist_ok=True)
     # Their other drive (USB stick, OneDrive...) gets a smaller margin, but is never filled up.
     free = free_space(dest)
     if free is not None and free < os.path.getsize(zip_path) + 300_000_000:
-        raise OSError("not enough free space on that drive")
+        raise NoRoom("not enough free space on that drive")
     for e in os.scandir(dest):   # half-made copies left by a crash or a drive pulled out (audit S7)
         if e.name.endswith(".zip.part"):
             try:
                 os.remove(e.path)
             except OSError:
                 pass
-    final = os.path.join(dest, os.path.basename(zip_path))
+    own, name, n = os.path.dirname(zip_path), os.path.basename(zip_path), 1
+    # (2359) one of that name is another PC's, made in the same minute, unless its bytes are the same: never written over
+    while os.path.exists(final := os.path.join(dest, name)) and not filecmp.cmp(final, zip_path, shallow=False):
+        n += 1
+        name = f"{os.path.basename(zip_path)[:-4]} ({n}).zip"
     tmp = final + ".part"
     try:
-        shutil.copyfile(zip_path, tmp)
-        _fsync(tmp)
-        os.replace(tmp, final)
+        if not os.path.exists(final):
+            shutil.copyfile(zip_path, tmp)
+            _fsync(tmp)
+            os.replace(tmp, final)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
-    zips = sorted(({"name": e.name, "path": e.path, "made": e.stat().st_mtime} for e in os.scandir(dest)
-                   if e.is_file() and e.name.endswith(".zip") and not is_safety(e.name)), key=lambda b: b["made"], reverse=True)
+    mine = own_copies(dest, own)
+    noted = {k: v for k, v in {**_copied(own), **{k: b["size"] for k, b in mine.items()}}.items() if k != name}
+    safefile.write_json(os.path.join(own, COPIED), dict([*noted.items(), (name, os.path.getsize(final))][-500:]))
+    zips = sorted((b for b in own_copies(dest, own).values() if not is_safety(b["name"])), key=lambda b: b["made"], reverse=True)
     kept_names = {b["name"] for b in keep_backups(zips, keep)}
     # (deleted, not recycled: a USB stick has no Recycle Bin, and Windows would ask; the main copies are recycled)
     for old in ([] if is_shared(dest) else [b for b in zips if b["name"] not in kept_names]):
@@ -492,14 +554,36 @@ def restore_check(zip_path, work_root):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def compare(old, now_sims, now_fams):
+def with_files(hood_path):
+    """The Sims (as ids) who have a character file in a neighbourhood folder; None when that can't be told."""
+    import sims2data
+    out = set()
+    if not hood_path or not os.path.isdir(hood_path):
+        return None
+    try:
+        files = [e.path for e in os.scandir(os.path.join(hood_path, "Characters")) if e.name.lower().endswith(".package")]
+    except OSError:
+        return out
+    for f in files:
+        try:
+            guid = sims2data.CHARACTERS.who(f)[0]
+        except Exception:  # noqa: BLE001 - one that can't be read isn't one that has gone
+            return None
+        if guid is not None:
+            out.add("%08x" % guid)
+    return out
+
+
+def compare(old, now_sims, now_fams, files=None):
     """What's different between a backup (`old`) and the neighbourhood now. Looks for signs of
-    damage: Sims or households that disappeared and family links that broke."""
+    damage: Sims or households that disappeared and family links that broke.
+    files (2371): the Sims who have a character file now (with_files), or None when that can't be told: one who had a
+    name in the backup, which is read from that file, and has none now can't be loaded by the game."""
     name = lambda s: f"{s['first']} {s['last']}".strip()
     now = {s["guid"]: s for s in now_sims}
     then = {s["guid"]: s for s in old["sims"] if name(s)}
     alive_now = lambda g: g in now and not now[g].get("gone")
-    missing, died = [], []
+    missing, died, no_file = [], [], []
     for g, s in then.items():
         if s["dead"]:
             continue
@@ -507,6 +591,8 @@ def compare(old, now_sims, now_fams):
             missing.append({"name": name(s), "household": s["household"], "age": s["age"]})
         elif now[g]["dead"]:
             died.append({"name": name(s), "guid": g})
+        elif files is not None and g not in files:
+            no_file.append({"name": name(s), "household": s["household"], "age": s["age"]})
     fams_now = {f["id"] for f in now_fams}
     lost_fams = [f["name"] or "A household" for f in old["families"]
                  if f["household"] and f["members"] and f["id"] not in fams_now
@@ -521,7 +607,7 @@ def compare(old, now_sims, now_fams):
                 if o in then and alive_now(o) and o not in (now[g].get("tree") or {}).get(k, []):
                     links.append({"a": g, "b": o, "kind": word})
     new = sum(1 for g, s in now.items() if g not in then and not s.get("gone") and (s.get("first") or s.get("last")))
-    return {"missing": missing, "died": died, "lost_households": lost_fams, "links": links[:200], "new": new,
+    return {"missing": missing, "no_file": no_file, "died": died, "lost_households": lost_fams, "links": links[:200], "new": new,
             "then": {"sims": sum(1 for s in then.values() if not s["dead"]),
                      "households": sum(1 for f in old["families"] if f["household"] and f["members"])},
             "now": {"sims": sum(1 for s in now.values() if not s.get("gone") and not s["dead"] and (s.get("first") or s.get("last"))),

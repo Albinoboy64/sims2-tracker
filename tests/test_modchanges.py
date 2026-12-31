@@ -286,7 +286,7 @@ class ChangeSetTests(TempCase):
             savebackup.free_space = real
         self.assertIn("free disk space", str(e.exception))
         self.assertEqual(modchanges.sha256(os.path.join(self.dl, "a.package")), old, "the old file wasn't touched")
-        self.assertEqual(self.changes.status(self.inst)["actions"], [])
+        self.assertIsNone(self.changes.status(self.inst), "nothing changed, so no change is left open (2375)")
 
     def test_an_install_that_fails_leaves_the_old_file_in_place(self):
         """Audit P9: the old file was set aside before the new one was copied, so a failed copy left neither."""
@@ -310,8 +310,7 @@ class ChangeSetTests(TempCase):
             modchanges.shutil.copy2 = real
         self.assertEqual(modchanges.sha256(os.path.join(self.dl, "a.package")), old)
         self.assertFalse(os.path.exists(os.path.join(self.dl, "a.package" + safefile.TEMP)), "its half copy went")
-        st = self.changes.status(self.inst)
-        self.assertEqual((st["actions"], st["pending"]), ([], None))
+        self.assertIsNone(self.changes.status(self.inst), "nothing changed, so no change is left open (2375)")
         # and when it works, the old one is set aside and Undo brings it back
         self.changes.install(self.inst, self.dl, v2, "a.package", "update")
         self.assertEqual(modchanges.sha256(os.path.join(self.dl, "a.package")), modchanges.sha256(v2))

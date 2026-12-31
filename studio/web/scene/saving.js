@@ -117,7 +117,9 @@
   const photoLeft = () => { const ph = PH.open; return !!($("#scDialog #scPhSteps") && ph?.spec && (!ph.id || photoUnsaved(ph))); };
   // (audit of 8.47, item 46) a window opened only for a photo Sim or a song closes with it, rather than leaving an empty Scene
   const shut = () => {
+    const leaving = !!PH.leaving;   // (2358: something else opens in this window next)
     closeDialog();
+    if (leaving) return;
     if (S.onlyMaker && window.Studio?.inWindow && !S.scene?.sims.length && !S.scene?.items.length) close();
   };
   // (8.35) × and Esc on the photo Sim window ask before a Sim that isn't saved is lost
@@ -125,20 +127,29 @@
     const box = $("#scDialog"), ph = PH.open;
     if (!photoLeft()) return shut();
     const was = box.querySelector("#scPhLeave");
-    if (was) return was.querySelector("#scPhLeaveKeep")?.focus();
+    if (was && !PH.leaving) return was.querySelector("#scPhLeaveKeep")?.focus();
+    was?.remove();
     const ask = document.createElement("div");
     ask.className = "banner"; ask.id = "scPhLeave"; ask.setAttribute("role", "alert");
-    ask.innerHTML = `⚠ <div><b>Close without saving?</b> ${ph.id ? "Your latest changes aren't saved." : "This Sim isn't saved yet."}<div class="sc-tools"><button type="button" class="btn small primary" id="scPhLeaveKeep">Keep working</button><button type="button" class="btn small" id="scPhLeaveSave">Save and close</button><button type="button" class="btn small" id="scPhLeaveGo">Close</button></div></div>`;
+    ask.innerHTML = `⚠ <div><b>${PH.leaving ? "Open something else without saving this Sim?" : "Close without saving?"}</b> ${ph.id ? "Your latest changes aren't saved." : "This Sim isn't saved yet."}<div class="sc-tools"><button type="button" class="btn small primary" id="scPhLeaveKeep">Keep working</button><button type="button" class="btn small" id="scPhLeaveSave">Save and ${PH.leaving ? "go on" : "close"}</button><button type="button" class="btn small" id="scPhLeaveGo">${PH.leaving ? "Go on without saving" : "Close"}</button></div></div>`;
     box.querySelector(".sc-dlg-head").after(ask);
-    ask.querySelector("#scPhLeaveKeep").onclick = () => { ask.remove(); box.querySelector("[data-sc-dlg-close]")?.focus(); };
+    ask.querySelector("#scPhLeaveKeep").onclick = () => { leftSaid(false); ask.remove(); box.querySelector("[data-sc-dlg-close]")?.focus(); };
     ask.querySelector("#scPhLeaveGo").onclick = () => shut();
     // (plan 264) saved as Save does, then closed; anything that stops the save is said and the window stays
     ask.querySelector("#scPhLeaveSave").onclick = () => {
       ph.thenShut = true;   // (read and cleared by the Save button's own work, which may not start at once: scene/online.js)
       const save = box.querySelector("#scPhSave");
-      if (save) save.click(); else ph.thenShut = false;
+      if (save) save.click(); else { ph.thenShut = false; leftSaid(false); }
     };
     ask.querySelector("#scPhLeaveKeep").focus();
+  };
+  // (2358) something else asked for while a photo Sim here isn't saved (the tracker's window opens things in this one):
+  // asked first, in their window. True when it may go on: nothing was unsaved, or they saved it or let it go
+  const leftSaid = yes => { const f = PH.leaving; PH.leaving = null; f?.(yes); };
+  const leavePhoto = () => {
+    if (!photoLeft()) return Promise.resolve(true);
+    leftSaid(false);
+    return new Promise(ok => { PH.leaving = ok; closeAsked(); });
   };
   const closeDialog = () => {
     soundStop(); mvStop();
@@ -147,6 +158,7 @@
     PH.dlgView?.close?.(); PH.dlgView = null;   // (13 Dec 2026: the photo window's 3D view)
     const box = $("#scDialog"); if (box) { box.hidden = true; box.innerHTML = ""; }
     // (a button redrawn meanwhile is found again by its id; one in a menu that has closed: the menu's own button)
+    leftSaid(true);
     const f = dlgFrom; dlgFrom = null;
     const back = f && (f.el?.isConnected && f.el.offsetParent !== null ? f.el : f.menu ? $("#" + f.menu) : f.id ? document.getElementById(f.id) : null);
     (back && back.offsetParent !== null ? back : $("#scCv"))?.focus({preventScroll: true});

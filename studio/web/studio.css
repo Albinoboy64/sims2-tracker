@@ -85,7 +85,9 @@ body.studio-scene-open { overflow: hidden; }
 .sc-row.bad { color: var(--muted); }
 .sc-keys { border-collapse: collapse; width: 100%; font-size: .875rem; }
 .sc-keys th, .sc-keys td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }
-.sc-keys th { white-space: nowrap; width: 1%; }
+.sc-keys th { width: 38%; }
+.sc-keys th, .sc-keys td { white-space: normal; overflow-wrap: anywhere; }   /* (2378: the tracker's tables keep each cell on one line) */
+.sc-disk th { width: auto; }
 
 .sc-about { margin-top: 12px; font-size: .875rem; }
 .sc-about summary { cursor: pointer; color: var(--muted); }

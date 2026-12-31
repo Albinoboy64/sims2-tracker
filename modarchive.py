@@ -74,13 +74,13 @@ class Archive:
             dest = os.path.join(self.root, digest[:2], digest, name)
             kept = next((e for e in same if self._sound(e)), None)   # (read again: this one goes next)
             if kept and mine:
-                os.remove(src)          # already kept: the same bytes, under the name it was first kept as
+                safefile.remove_file(src)   # already kept: the same bytes, under the name it was first kept as
                 return mine
             if kept:                    # kept for another game: listed for this one too, the bytes stored once
                 entry = {"id": f"{digest[:16]}-{int(inst)}", "sha256": digest, "name": name, "file": kept.get("file") or kept["name"],
                          "rel": rel, "size": kept["size"], "game": inst, "at": time.time(), "source": source or None, "reason": reason}
                 self._save(items + [entry])
-                os.remove(src)
+                safefile.remove_file(src)   # (2369: one marked read-only too)
                 return entry
             # its kept copy has gone (or it's new): keep this one, and other games' entries point at it
             items = [e for e in items if e is not mine]
@@ -162,7 +162,7 @@ class Backups:
         listing = {"made": made, "downloads": downloads, "files": files, "sources": sources or {}, "with_files": bool(with_files)}
         safefile.write_json(os.path.join(work, "list.json"), listing, indent=1)
         if with_files:
-            with zipfile.ZipFile(os.path.join(work, "files.zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+            with zipfile.ZipFile(os.path.join(work, "files.zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=1, strict_timestamps=False) as z:   # (2361: a zip can't hold a date before 1980, so it gets that one)
                 total, done = sum(r[1] for r in files) or 1, 0
                 for rel, size, _ in files:
                     if stop and stop():

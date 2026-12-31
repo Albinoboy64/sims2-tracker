@@ -365,6 +365,12 @@ def recover(journal, keep=None):
             elif item.get("kind") == "restore":
                 path, work = item["path"], item["work"]
                 replaced = os.path.join(work, "_replaced", os.path.basename(path))
+                if item.get("gone") and not os.path.isdir(replaced):   # (2366) nothing was there before: only the unpacked copy goes
+                    safefile.remove_tree(work)
+                    settled = not os.path.isdir(work)
+                    if settled:
+                        journal(remove=item)
+                    continue
                 if not os.path.isdir(path) and os.path.isdir(replaced):
                     move_tree(replaced, path, journal=journal)
                     done.append(f"put back {path} (a restore was cut short)")
@@ -505,12 +511,53 @@ def bin_room(path):
         return 0
 
 
+BIN_PATH = 259   # the longest path Windows' Recycle Bin takes
+
+
+def too_long(path):
+    """[every file and folder in `path` whose own path is too long for the Recycle Bin], the deepest last."""
+    path = os.path.abspath(path)
+    long = "\\\\?\\" + path if os.name == "nt" and not path.startswith("\\\\") else path
+    extra = len(long) - len(path)
+    out = [path] if len(path) > BIN_PATH else []
+    for at, dirs, files in os.walk(long):
+        out += [os.path.join(at, n)[extra:] for n in dirs + files if len(os.path.join(at, n)) - extra > BIN_PATH]
+    return out
+
+
+def shorten(folder):
+    """(2370) A change set about to go to the Recycle Bin: files whose path is too long for it move to a short name in the
+    folder's own "long names", with a list of where each was. Only for the tracker's own folders of kept files."""
+    folder = os.path.abspath(folder)
+    long = too_long(folder)
+    if not long:
+        return
+    pre = "\\\\?\\" if os.name == "nt" and not folder.startswith("\\\\") else ""
+    into, names = os.path.join(folder, "long names"), []
+    try:
+        os.makedirs(pre + into, exist_ok=True)
+        for p in long:
+            if os.path.isfile(pre + p):
+                short = f"{len(names) + 1}{os.path.splitext(p)[1][:12]}"
+                os.replace(pre + p, pre + os.path.join(into, short))
+                names.append(f"{short}\t{os.path.relpath(p, folder)}")
+        for p in sorted(long, key=len, reverse=True):
+            if os.path.isdir(pre + p):
+                os.rmdir(pre + p)
+        with open(pre + os.path.join(into, "where they were.txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join(names) + "\n")
+    except OSError:
+        log.warning("Couldn't shorten the names in %s for the Recycle Bin", folder, exc_info=True)
+
+
 def recycle(path, warn=True):
     """Send a folder to the Recycle Bin (Windows), so even a deleted version can be got back. `warn=False` (old
     backups cleared out in the background, 7.56): no Windows question if it can't go to the Bin (too big for it, or a
     drive without one); then it's deleted, as before 7.56."""
     if not os.path.exists(path):
         return
+    if warn and os.name == "nt" and too_long(path):   # (2370: Windows would ask whether to delete it for good, in a box nobody may see)
+        raise ValueError("A file's path in it is too long for the Recycle Bin, so it was kept.")
     sys.audit("sims2tracker.recycle", path)   # (Windows does this itself, so Python says nothing: the tests' guard listens, tools/realgame.py)
     if os.name != "nt":
         shutil.rmtree(path)
@@ -798,9 +845,7 @@ class Manager:
         copy_root = self.store.setting("backup_copy_dir")
         if copy_root:   # the second copies follow too, when that drive is there
             try:
-                a, b = savebackup.copy_folder_for(copy_root, old), savebackup.copy_folder_for(copy_root, new)
-                if os.path.isdir(a) and not os.path.exists(b):
-                    os.rename(a, b)
+                savebackup.move_copies(copy_root, old, new, dst)   # (2359: this tracker's own only)
             except OSError:
                 pass
 
@@ -1116,8 +1161,17 @@ class Manager:
                 log.exception("Couldn't remove the unfinished version's folder %s", self.shelf(vid))
             raise
 
+    def _home_for(self, key):
+        """(2366) (home, version row or None) of a neighbourhood whose folder may have gone: its backups are still here."""
+        if key.startswith("shelf~"):
+            v = self.store.version(key[6:])
+            if not v or v["state"] != "stored":
+                raise ValueError("That version isn't there any more.")
+            return v["home"], v
+        return key, self.store.live_version(key)
+
     def from_backup(self, key, backup, name):
-        _, _, home = self.owner(key)
+        home, _ = self._home_for(key)
         zip_path = self._backup_file(key, backup)
         made = os.path.getmtime(zip_path)
         vid, name = new_id(), clean_name(name)
@@ -1138,13 +1192,55 @@ class Manager:
         self._write_about(vid)
         return f"Made a new version, “{name}”, from the backup. Your game wasn't changed."
 
+    def _restore_gone(self, key, backup):
+        """(2366) Put a backup back where its neighbourhood's folder has gone: into the game, or into the stored version
+        it belongs to. There's nothing there to back up first, and never a folder written over."""
+        home, v = self._home_for(key)
+        path = self.stored_path(v) if key.startswith("shelf~") else self.game_folder(home)
+        zip_path = self._backup_file(key, backup)
+        made = time.strftime("%d %b %Y, %H:%M", time.localtime(os.path.getmtime(zip_path)))
+
+        def clear():
+            if os.path.isdir(path) and not os.listdir(path):
+                os.rmdir(path)   # an empty leftover folder (as maxis does)
+            if os.path.exists(path):
+                raise ValueError(f"There's a {os.path.basename(path)} folder there that isn't a neighbourhood the tracker can read. "
+                                 "Nothing was changed. Move that folder somewhere else, then try again.")
+        clear()
+        self._step(f"Putting back the backup from {made}…")
+        work = os.path.join(self.data_dir, ROOT_NAME, "_restoring-" + new_id())
+        os.makedirs(work)
+        entry = {"kind": "restore", "path": path, "work": work, "home": home, "gone": True}
+        self.journal(add=entry)
+        try:
+            fresh = os.path.join(work, os.path.basename(path))
+            extract_backup(zip_path, fresh, self._progress)
+            self._still_closed()
+            clear()
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            move_tree(fresh, path, journal=self.journal)
+        finally:
+            safefile.remove_tree(work)
+            self.journal(remove=entry)
+        if key.startswith("shelf~"):
+            self.store.update_version(v["id"], size=folder_size(path)[0])
+            self._write_about(v["id"])
+        self.store.mark_restored(key)
+        self.store.log(key, "hood", "version", "", f"Put back the backup from {made}")
+        return (f"Put back the backup from {made}. " + (f"“{v['name']}” is stored here again, ready to switch to."
+                if key.startswith("shelf~") else "The neighbourhood is in your game again."))
+
     def restore(self, key, backup):
+        home, v = self._home_for(key)
+        if not (is_hood_folder(self.stored_path(v)) if key.startswith("shelf~") else self.live_path(key)):
+            return self._restore_gone(key, backup)
         path, v, home = self.owner(key)
         zip_path = self._backup_file(key, backup)
         made = time.strftime("%d %b %Y, %H:%M", time.localtime(os.path.getmtime(zip_path)))
         label = (v["name"] if v else self.store.hood_summary(home)["name"]) or home.split("~", 1)[1]
         self._step("Backing up what's there now…")
-        safety = savebackup.make_backup(path, self.data_dir, key, f"{label} (before restoring)", keep=10 ** 6, progress=self._progress)
+        safety = savebackup.make_backup(path, self.data_dir, key, f"{label} (before restoring)", keep=10 ** 6, progress=self._progress,
+                                        spare=(backup,))   # (2360: the one being put back could be the oldest of these, and was cleared out first)
         self._step(f"Putting back the backup from {made}…")
         # Each restore has its own work folder, listed in the journal until it's finished, so a crash
         # halfway is put right at the next start and never touched by another restore.

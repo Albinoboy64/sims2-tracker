@@ -502,11 +502,11 @@ async function pollHoods() {   // pick up neighbourhoods and game folders that a
     showSpace(res.space); showMoved(res.moved); showFirst(res.first); packsInstalled = res.packs || packsInstalled;
     pendingEmpty(res);
     if (!hoods.length) return res.hoods.length ? await loadHoods() : welcomeFrom(res);   // await: a failure stays in here (PG9)
-    const sig = (h, i, so) => h.map(x => x.id + x.status + x.name + x.has_image + x.version + "/" + x.backups + "/" + x.stored).join("|") + i.map(x => x.id + x.label + x.enabled + x.hidden + x.available).join("|")
-      + (so || []).map(x => x.home + x.versions + x.name).join("|");
-    if (sig(res.hoods, res.instances.filter(i => !i.hidden), res.stored_only) === sig(hoods, instances, storedOnly)) return;
+    const sig = (h, i, so, cant) => h.map(x => x.id + x.status + x.name + x.has_image + x.version + "/" + x.backups + "/" + x.stored).join("|") + i.map(x => x.id + x.label + x.enabled + x.hidden + x.available).join("|")
+      + (so || []).map(x => x.home + x.versions + x.name).join("|") + (cant || []).map(x => x.instance + x.folder).join("|");
+    if (sig(res.hoods, res.instances.filter(i => !i.hidden), res.stored_only, res.unreadable) === sig(hoods, instances, storedOnly, cantRead)) return;
     const backupsWere = hoods.find(h => h.id === current)?.backups;
-    hoods = res.hoods; storedOnly = res.stored_only || []; instances = res.instances.filter(i => !i.hidden);
+    hoods = res.hoods; storedOnly = res.stored_only || []; cantRead = res.unreadable || []; instances = res.instances.filter(i => !i.hidden);
     // (8.35) a backup made without the page asking (the one at start) shows on Today too, not only "Not backed up yet"
     if (panel?.kind === "today" && hoods.find(h => h.id === current)?.backups !== backupsWere) todayExtras();
     if (!hoods.find(h => h.id === current) || !hoodsIn(curLoc).length || (pendingLoc && hoodsIn(pendingLoc).length)) return await loadHoods();

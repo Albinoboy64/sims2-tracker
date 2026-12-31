@@ -677,7 +677,10 @@
     loading ||= script("/studio/s3math.js").then(() => script("/studio/s3view.js")).then(() => script("/studio/gamedance.js")).then(() => script("/studio/dances.js")).then(() => script("/studio/scene.js"));
     try { await loading; } catch (e) { loading = null; throw e; }
   };
+  // (2358) a photo Sim not saved yet is asked about before anything else opens over it
+  const photoGone = async () => !window.StudioScene?.state?.open || await window.StudioScene.leavePhoto();
   async function sceneHere(opts = {}) {
+    if (!await photoGone()) return;
     try { await sceneScripts(); } catch (e) { return toast(couldnt("open Scene", e.message), true); }
     await window.StudioScene.open(opts);
     if (opts.maker) window.StudioScene.forMaker(opts.maker);   // (from Photo Sims and Make for the game)
@@ -698,6 +701,7 @@
     const openAsked = async o => {
       busy = true;
       try {
+        if (!await photoGone()) return;
         if (o.hood && o.hood !== current && typeof hoods !== "undefined" && hoods.some(x => x.id === o.hood)) await select(o.hood);
         if (data) await sceneHere(o);
       } finally { busy = false; }

@@ -466,6 +466,7 @@ class Watcher(threading.Thread):
         super().__init__(daemon=True, name="watcher")
         self.store, self.data_dir, self.extra_paths = store, data_dir, list(extra_paths)
         self.errors = {}          # hood key -> message
+        self.unreadable = {}      # (2364) hood key -> folder name, for one that couldn't be read even once: the page has nothing of it to show
         self.online_only = {}     # hood key -> folder name, for saves stored online only (OneDrive) that can't be read (7.67)
         self.status = {}          # hood key -> "live" | "missing"
         self.scan_lock = threading.Lock()
@@ -689,11 +690,12 @@ class Watcher(threading.Thread):
                 with self.compare_lock:
                     old = savebackup.read_backup(prev_zip, self.data_dir)
                 now = self.store.hood(key)
-                diff = savebackup.compare(old, now["sims"], now["families"])
-                lost = len(diff["missing"]) + len(diff["lost_households"]) + sum(1 for x in diff["links"] if x["kind"] != "spouse")
+                diff = savebackup.compare(old, now["sims"], now["families"], savebackup.with_files(path))
+                lost = len(diff["missing"]) + len(diff["no_file"]) + len(diff["lost_households"]) + sum(1 for x in diff["links"] if x["kind"] != "spouse")
                 if not lost:
                     return None
                 bits = [f"{len(diff['missing'])} Sim{'s' if len(diff['missing']) != 1 else ''}" if diff["missing"] else "",
+                        ("1 Sim's character file" if len(diff["no_file"]) == 1 else f"{len(diff['no_file'])} Sims' character files") if diff["no_file"] else "",
                         f"{len(diff['lost_households'])} household{'s' if len(diff['lost_households']) != 1 else ''}" if diff["lost_households"] else "",
                         "some family links" if any(x["kind"] != "spouse" for x in diff["links"]) else ""]
                 kept.append(" and ".join(b for b in bits if b))
@@ -720,8 +722,10 @@ class Watcher(threading.Thread):
                     result["copied"] = True
                 except OSError as e:
                     log.warning("Couldn't copy the backup to %s: %s", copy_root, e)
-                    result["copy_error"] = (f"Couldn't copy the backup to {copy_root}: that folder can't be reached "
-                                            "(is the drive plugged in?). The backup itself was made. Try again.")
+                    result["copy_error"] = (f"Couldn't copy the backup to {copy_root}: "   # (2392: a full drive was said to be unplugged)
+                                            + ("there isn't enough room on that drive" if savebackup.no_room(e)
+                                               else "that folder can't be reached (is the drive plugged in?)" if not os.path.isdir(copy_root)
+                                               else said_why(e)) + ". The backup itself was made. Try again.")
             self.backup_result[key] = result
             return True, made
         except ValueError as e:
@@ -845,6 +849,8 @@ class Watcher(threading.Thread):
         known = {h["id"]: h["name"] for h in self.store.hoods()} if todo else {}
         for key in [k for k in self.online_only if k not in live]:   # gone, hidden or no longer watched
             self.online_only.pop(key, None)
+        for key in [k for k in self.unreadable if k not in live]:
+            self.unreadable.pop(key, None)
         mains = {key: main_package_time(path) for key, _folder, path, _stamp in todo}
         played = played_saves(mains, self._main_seen, {key: manager_time(path) for key, _folder, path, _stamp in todo})
         for n, (key, folder, path, stamp) in enumerate(todo, 1):
@@ -880,6 +886,7 @@ class Watcher(threading.Thread):
                 if mains.get(key) is not None:
                     self._main_seen[key] = mains[key]
                 self.errors.pop(key, None)
+                self.unreadable.pop(key, None)
                 self._read_failed.pop(key, None)
                 self.read_fails.pop(key, None)
                 self.online_only.pop(key, None)
@@ -909,10 +916,23 @@ class Watcher(threading.Thread):
                 if self._read_failed.get(key, (None,))[0] != stamp:   # log once per save, not every 2 seconds
                     log.warning("Couldn't read %s: %s", path, e)
                     self.read_fails[key] = self.read_fails.get(key, 0) + 1
+                    if not isinstance(e, OSError):   # (2364: not one something else has open)
+                        self._note_unreadable(key, folder, path, stamp, first_time)
                 self._read_failed[key] = (stamp, time.time())
         for h in self.store.hoods():
             self.status[h["id"]] = "live" if h["id"] in live else "missing"
         self.progress = {"busy": False, "message": ""}
+
+    def _note_unreadable(self, key, folder, path, stamp, first_time):
+        """(2364) A save that couldn't be read: the Save check says so, as it only ran after a read that worked and went on
+        saying nothing was wrong. One never read is listed by its folder's name."""
+        if first_time:
+            self.unreadable[key] = folder
+            return
+        try:
+            self.store.set_health(key, stamp, health.unreadable(path))
+        except Exception:  # noqa: BLE001
+            log.exception("Health check failed for %s", path)
 
     def _after_save(self, key, path, name, stamp):
         """Storytelling pictures and the health check for a save just recorded."""
@@ -3218,6 +3238,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(409, {"error": "Couldn't install it: a file in it is damaged inside, and the game may crash on it. Try another download."})
                 if self.app.game_open(fresh=True):
                     return self._send(409, {"error": game_open_error()})
+                if self._searching(inst_id):
+                    return self._send(409, {"error": self._searching(inst_id), "final": True})
                 job["state"] = "installing"
             elif job.get("state") in ("running", "installing"):
                 return self._send(409, {"error": "An update is already being prepared."})
@@ -3280,7 +3302,7 @@ class Handler(BaseHTTPRequestHandler):
                 src = sources.get(file_rel)
                 # only files linked to the same Mod The Sims page: files linked to other sites have no page (audit P9)
                 rels = sorted(r for r, e in sources.items() if src and src.get("page") and e.get("page") == src["page"]) or [file_rel]
-                items.append(self._update_plan(os.path.basename(picked), None, None, rels, pkgs, every=True))
+                items.append(self._update_plan(os.path.basename(picked), None, None, rels, pkgs, folder, every=True))
             for k, number in enumerate(pages):
                 if stopped():
                     return
@@ -3303,7 +3325,12 @@ class Handler(BaseHTTPRequestHandler):
                         skipped.append(f"{f['name']} ({page['title']}): {said_why(e)}")
                         missed.setdefault(number, set()).add(str(f["file"]))   # (146) offered again at the next check
                         continue
-                    plan = self._update_plan(page["title"], number, page, rels, pkgs)
+                    try:
+                        plan = self._update_plan(page["title"], number, page, rels, pkgs, folder)
+                    except ValueError as e:   # (2376)
+                        skipped.append(f"{f['name']} ({page['title']}): {said_why(e)}")
+                        missed.setdefault(number, set()).add(str(f["file"]))
+                        continue
                     plan["_file"] = str(f["file"])
                     if plan["replace"]:
                         items.append(plan)
@@ -3456,9 +3483,17 @@ class Handler(BaseHTTPRequestHandler):
             shutil.rmtree(work, ignore_errors=True)
 
     @staticmethod
-    def _update_plan(title, number, page, rels, pkgs, every=False):
+    def _update_plan(title, number, page, rels, pkgs, folder, every=False):
         """What one download replaces: a package with the same name as one of yours replaces it; the rest of the
         download's packages are added beside them (only if it replaces something, or the player picked it)."""
+        same = {}
+        for p in pkgs:   # (2376) one name in two folders is two versions to choose from: the last one went in, unasked
+            same.setdefault(os.path.basename(p).lower(), []).append(p)
+        for ps in same.values():
+            if len({modchanges.sha256(p) for p in ps}) > 1:
+                where = " and ".join(f"“{os.path.basename(os.path.dirname(p))}”" for p in ps[:3])
+                raise ValueError(f"It has more than one {os.path.basename(ps[0])}, in {where}: unpack it yourself and choose the one you want.")
+        pkgs = [ps[0] for ps in same.values()]
         by_name = {os.path.basename(r).lower(): r for r in rels}
         home = os.path.dirname(rels[0]) if rels else ""
         replace, add = [], []
@@ -3467,6 +3502,9 @@ class Handler(BaseHTTPRequestHandler):
             (replace if rel else add).append([rel or os.path.join(home, os.path.basename(p)), p])
         if not replace and not every:
             add = []
+        for x in [x for x in add if os.path.isfile(os.path.join(folder, x[0]))]:   # (one that isn't linked but is there: replaced, not new)
+            add.remove(x)
+            replace.append(x)
         return {"title": title, "page": number, "replace": replace, "add": add, "_page": page,
                 "kept": sorted(set(rels) - {r for r, _ in replace})}
 
@@ -3572,12 +3610,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": str(e)})
         if self.app.game_open(fresh=True):
             return self._send(409, {"error": game_open_error()})
+        if self._searching(inst_id):
+            return self._send(409, {"error": self._searching(inst_id), "final": True})
         if action == "archive_restore":   # back into Downloads (the kept copy stays), through a change set
             entry = self.app.archive.get(str(item or ""))
             if not entry or entry.get("game") != inst_id:
                 return self._send(404, {"error": "That mod isn't in the Mod archive."})
             try:
-                rel = self.app.changes.install(inst_id, folder, entry["path"], entry["rel"], "put back from the Mod Archive")
+                rel = self.app.changes.install(inst_id, folder, entry["path"], entry["rel"], "put back from the Mod Archive",
+                                               kinds=(os.path.splitext(entry["rel"])[1].lower() or ".package",))
             except (OSError, ValueError) as e:
                 return self._send(500, {"error": friendly(e, "put this mod back")})
             return self._send(200, {"installed": [rel]})
@@ -3645,6 +3686,13 @@ class Handler(BaseHTTPRequestHandler):
         return {"open": {k: st[k] for k in ("made", "actions", "folder")}, "played": played, "undoing": bool(st.get("undoing")),
                 "ask": played and runs[-1] != st.get("asked_after") and not search, "last_run": runs[-1] if runs else None,
                 "game": self.app.game_open(), **({"searching": True} if search else {})}
+
+    def _searching(self, inst_id):
+        """(2373) Why Downloads can't be changed now: a round of finding the problem file is open, and anything else done would
+        go into it and be undone, unsaid, at the next answer. None when it can."""
+        if self._halves_owns(inst_id, self.app.changes.status(inst_id)):
+            return "The tracker is finding the problem file, so Downloads stays as it is. Answer or stop the search first."
+        return None
 
     def _halves_owns(self, inst_id, st):
         """True when the open change set is a round of finding the troublemaker (halves.py)."""
@@ -3719,6 +3767,9 @@ class Handler(BaseHTTPRequestHandler):
         def prog(f, text):
             self.app.progress[key] = {"pct": round(100 * f), "text": text}
         try:
+            busy = action in ("aside", "load_last", "load_order") and self._searching(inst_id)
+            if busy:
+                return self._send(409, {"error": busy, "final": True, **self._mods_status(inst_id)})
             return self._mods_change(inst_id, folder, action, body, prog, lambda: job["stop"])
         finally:
             self.app.progress.pop(key, None)
@@ -4273,6 +4324,8 @@ class Handler(BaseHTTPRequestHandler):
         if not gamegate.SHRINK_IN_GAME:
             return self._send(409, {"error": "Couldn't make the textures smaller: this waits for its test in the game. "
                                              "Nothing was changed."})
+        if self._searching(inst_id):
+            return self._send(409, {"error": self._searching(inst_id), "final": True})
         if self.app.game_open(fresh=True):
             return self._send(409, {"error": game_open_error()})
         with self.app.ccjob_lock:
@@ -4844,7 +4897,8 @@ class Handler(BaseHTTPRequestHandler):
                     name = self.store.hood_summary(hoodversions.shelf_key(newest["id"]))["name"] or home.split("~", 1)[1]
                     stored_only.append({"home": home, "instance": inst["id"], "folder": home.split("~", 1)[1], "name": name,
                                         "versions": n, "maxis": self.watcher.versions.is_maxis(inst["id"], home.split("~", 1)[1], name if name != home.split("~", 1)[1] else None)})
-                return self._send(200, {"hoods": hoods, "stored_only": stored_only, "instances": list(insts.values()),
+                return self._send(200, {"hoods": hoods, "stored_only": stored_only,
+                                        "unreadable": [{"instance": int(k.split("~", 1)[0]), "folder": f} for k, f in sorted(self.watcher.unreadable.items())], "instances": list(insts.values()),
                                         "moved": self.watcher.moved.state(), "first": firststart.state(self.watcher),
                                         "deep": {k: self.watcher.deep[k] for k in ("running", "last")}, "progress": self.watcher.progress, "space": self._drives(insts),
                                         "packs": sorted({p for i in self._packs() for p in i["packs"]})})
@@ -4861,6 +4915,9 @@ class Handler(BaseHTTPRequestHandler):
                         tm = self._time_mods(inst["id"])
                         if tm["names"]:   # audit TM1: one line, so odd-looking History has an explanation
                             locations[inst["id"]].append(health.time_mod_finding(tm["names"]))
+                        lost = sorted(f for k, f in self.watcher.unreadable.items() if k.split("~", 1)[0] == str(inst["id"]))
+                        if lost:   # (2364)
+                            locations[inst["id"]].append(health.unreadable_finding(lost))
                         if self.store.setting("db_copy_damaged"):   # the tracker's own data: shown with every game folder
                             locations[inst["id"]].append(health.data_copy_finding(self.store.setting("db_copy_damaged")))
                 return self._send(200, {"hoods": summary, "locations": locations,
@@ -5926,7 +5983,8 @@ class Handler(BaseHTTPRequestHandler):
                     now = self.store.hood(hood)
                     if now is None:
                         return self._send(404, {"error": "no such neighbourhood"})
-                    return self._send(200, savebackup.compare(old, now["sims"], now["families"]))
+                    return self._send(200, savebackup.compare(old, now["sims"], now["families"],
+                                                              savebackup.with_files(self.watcher.hood_path(hood) or "")))
                 if self.app.game_open() and not body.get("anyway"):
                     return self._send(200, {"ok": False, "game": True})
                 why = self.watcher.start_backup(hood)

@@ -844,6 +844,9 @@ class MadeFolder:
             self._closed("undo it", place)
             src = os.path.join(folder, file_name)
             if not os.path.lexists(src):
+                import modchanges
+                if place == "downloads" and modchanges.Changes(os.path.dirname(self.home)).set_aside(src):   # (2374: recorded as gone, it came back with no Undo)
+                    raise Refused(f"Couldn't undo it: “{file_name}” is set aside in the Downloads check. Press Undo there first, then take it out here.")
                 rec["undone"] = {"when": round(time.time()), "gone": True}
                 self._write_manifest(m, "record the undo")
                 return rec

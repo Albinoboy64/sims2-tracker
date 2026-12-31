@@ -164,6 +164,7 @@
   }
   // the recipe as the server takes it (studio_server._make_recipe, paint.recipe_from)
   function recipeOut(quick = false) {
+    if (M.kind === "hairstyles") return null;   // (2367: its shape is the photo's, so there's nothing painted to send)
     return {textures: M.recipes.map((r, k) => {
       if (r.keep) return "keep";
       const lay = layerUrl(r, k, quick);
@@ -194,7 +195,7 @@
   const areaOf = r => r?.areas ? r.areas[M.areaAt] || r.areas[M.areaAt = 0] : null;
   const tint = r => { const a = areaOf(r); return a ? a.colour || a.own : r.colour; };
   const tintTo = (r, c) => { const a = areaOf(r); if (a) a.colour = c; else r.colour = c; };
-  const asGame = () => M.recipes.every((r, k) => r.keep || r.areas && !r.areas.some(a => a.colour) && !layerOf(r, k));   // (nothing changed yet: shown as the game has it)
+  const asGame = () => M.kind !== "hairstyles" && M.recipes.every((r, k) => r.keep || r.areas && !r.areas.some(a => a.colour) && !layerOf(r, k));   // (nothing changed yet: shown as the game has it)
   // (furniture: each part's game colour to start from, by its mesh group, as furniture.plan takes them)
   const starts = () => M.kind === "furniture" ? Object.fromEntries(M.recipes.map((r, k) => [M.plan.textures[k].subset, r.start || M.plan.textures[k].default])) : null;
   const ask = (more = {}) => ({hood: M.hood, kind: M.kind, key: M.item.key, ...(more.recipe ? {} : {recipe: recipeOut()}), ...(M.kind === "furniture" ? {starts: starts()} : {}),
