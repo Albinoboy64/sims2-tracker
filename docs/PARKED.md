@@ -7,16 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 9.08 (30 Dec 2026) went out with it. The two "for now" sentences about solid beards and shaped glasses stay (31 Dec 2026: the game draws its own shapes).
-
-- New photo Sim: a beard well below the chin becomes a Solid beard, the game's own full one in the photo's outline. Choose it under Facial hair, and drag the outline on the photo or use the sliders. Where only the outline shows a beard, a button offers one. Into the game it goes painted on the face for now.
-- New photo Sim: earrings in the photo are picked with Glasses and jewellery: studs and hoops, in gold, silver or the nearest stone. Hanging ones are offered, not put on.
-- Photo Sims: "Shape the glasses to the photo" gives their pair the photo's lenses. The outline is drawn on the photo, to drag into place or change with sliders. Into the game they go in the game's own shape for now.
-- Photo Sims have a Necklace menu: the game's own chains, chokers, beads and pendants. It goes into the game with them, and shows with everyday clothes.
-- Studio draws chandelier, fan and shell earrings with their holes, not as solid plates.
-- Photo Sims go into the game with their facial hair as in the photo, in its own outline and colour. It turns grey when they become elders, and follows a new hair colour.
-- Photo Sims go into the game in glasses and jewellery in the colours you've made.
-- Photo Sims: the window says so when a man's facial hair is left off because he goes into the game as a teen or a child.
+Everything waiting here went out in 9.09 (31 Dec 2026).
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 

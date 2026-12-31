@@ -2,6 +2,15 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.09", ["New photo Sim: a beard well below the chin becomes a Solid beard, the game's own full one in the photo's outline. Choose it under Facial hair, and drag the outline on the photo or use the sliders. Where only the outline shows a beard, a button offers one. Into the game it goes painted on the face for now.",
+            "New photo Sim: earrings in the photo are picked with Glasses and jewellery: studs and hoops, in gold, silver or the nearest stone. Hanging ones are offered, not put on.",
+            "Photo Sims: \"Shape the glasses to the photo\" gives their pair the photo's lenses. The outline is drawn on the photo, to drag into place or change with sliders. Into the game they go in the game's own shape for now.",
+            "Photo Sims have a Necklace menu: the game's own chains, chokers, beads and pendants. It goes into the game with them, and shows with everyday clothes.",
+            "Studio draws chandelier, fan and shell earrings with their holes, not as solid plates.",
+            "Photo Sims go into the game with their facial hair as in the photo, in its own outline and colour. It turns grey when they become elders, and follows a new hair colour.",
+            "Photo Sims go into the game in glasses and jewellery in the colours you've made.",
+            "Photo Sims: the window says so when a man's facial hair is left off because he goes into the game as a teen or a child."],
+    []],
   ["9.08", ["New photo Sim: tick \"Match the shape, whatever its colour\" and the closest clothes are chosen by their shape (sleeves, length, dress or trousers). It uses the picture-matching model Find online has.",
             "New photo Sim: \"In the photo's colours…\" under Clothes shows them on your Sim with the top, bottom and shoes each in the photo's colour. Change any of them, then put them in the game; your Sim wears them.",
             "Photo Sims: once you've picked an eyeshadow, eyeliner or blush, its button under In the game makes it again in the photo's colour, as Lipstick in the photo's colour does.",
