@@ -2,6 +2,8 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.12", ["In Scene, two Sims who cuddle in bed or on a sofa stay side by side on it when it stops, instead of standing in one spot. Standing up from the far side of a double bed no longer leaves a Sim in the middle of it."],
+    []],
   ["9.11", ["Restoring, deleting and copying backups is safer: a second copy on another drive, or another tracker's backups, can no longer be cleared by mistake.",
             "Notes: two notes can be changed at once, and a note changed on the phone meanwhile is never written over without asking.",
             "Moving a household in Rotation has an Undo.",

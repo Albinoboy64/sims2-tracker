@@ -7,9 +7,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 9.11 (31 Dec 2026).
-
-- In Scene, two Sims who cuddle in bed or on a sofa stay side by side on it when it stops, instead of standing in one spot. Standing up from the far side of a double bed no longer leaves a Sim in the middle of it.
+Everything waiting here went out in 9.11 to 9.12 (31 Dec 2026).
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
