@@ -3865,6 +3865,6 @@ passed them and the records match the game's own bearded Sims'. Not tried: the g
 | Glasses in the photo's shape (P8) | the game's own shape | the same | the same |
 | Solid beard in the photo's outline (P9) | the game's own shape | turned grey | the same |
 
-The game's own facial hair is one item a hair colour, five sharing a family ID (grey for elders); ours was one alone. The mended one followed blond and red hair in Create-a-Sim and came back as the photo's with the
+The game's own facial hair is one item a hair colour, five sharing a family ID (grey for elders); ours was one alone. On by the owner's yes the same day: P2, P3 and P7. The mended one followed blond and red hair in Create-a-Sim and came back as the photo's with the
 photo's hair colour. A saved Sim's own mesh is shown only in the Sim Bin's stored picture: for anything worn beside the face the game goes back to the item's. Not tried: plastic surgery, dyeing hair at a mirror in
 play, Undo after the Sim is in a family.

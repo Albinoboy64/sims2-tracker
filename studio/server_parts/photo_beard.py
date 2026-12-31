@@ -17,8 +17,8 @@ FHAIR_AT = {
     "k": ((.16, .73), (.22, .705), (.31, .665), (.37, .62), (.37, .70), (.30, .76), (.20, .805), (.16, .82)),
     "u": ((.175, .715), (.24, .655), (.32, .60), (.372, .55), (.375, .64), (.32, .675), (.22, .715))}
 # Into the game as a new facial hair item, a copy of one the game sells with this picture in place of its own (studio/makeup.py), worn by the
-# saved Sim. Seen listed and worn on the Legacy copy, 31 Dec 2026; off until the owner's yes. Until then they go in with the game's nearest.
-FHAIR_IN_GAME = False
+# saved Sim. Seen listed and worn on the Legacy copy, and on by the owner's yes, 31 Dec 2026.
+FHAIR_IN_GAME = True
 
 
 def _photo_fhair(v):

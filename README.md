@@ -1618,14 +1618,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Facial hair as in the photo:** it's painted flat on the face, as the game's stubble is, so a long or thick one needs **Solid beard**, which comes in
   the game's four hair colours and grey for elders.
-  Pale beards and light stubble are sometimes missed; pick As in the photo under Facial hair if so. Into the game they go with the
-  nearest of the game's own, and a solid beard goes in painted, until each has been tried there (the window says so).
+  Pale beards and light stubble are sometimes missed; pick As in the photo under Facial hair if so. It goes into the game the same way, except with a
+  hair colour of your own, when they have the nearest of the game's. A solid beard goes in painted, as the game can't keep its shape yet (the window says so).
 - **Custom glasses and jewellery on photo Sims:** the game's own are offered, and new
-  colours of them you made in Make for the game; others from Downloads aren't yet. A
-  photo Sim wears a colour you made in Studio, but goes into the game in the game's own
-  colour until that has been tried there (the window says so). The game's thin frames, and
-  its thin rims for men and teens, can't be made in another colour. A necklace is left off in the
-  game, and glasses shaped to a photo go in with the game's own shape, until each has been tried there.
+  colours of them you made in Make for the game; others from Downloads aren't yet. If you take
+  the file of a colour you made out of Downloads, the glasses turn plain white in the game. The game's thin frames, and
+  its thin rims for men and teens, can't be made in another colour. Glasses shaped
+  to a photo go into the game with the game's own shape, as it can't keep the photo's yet.
 
 - **The Live link's folder** (Documents\EA Games\<game>\TS2Tracker) is trusted for
   history: a program that writes made-up lines there could add made-up reloads, Sim

@@ -124,6 +124,21 @@ class PutBack(unittest.TestCase):
             self.assertTrue(self.back("Sims 2 Tracker Bea 1.package", place="savedsims")["ok"], "left for the check")
         self.assertEqual((len(calls), self.world.worn), (1, []))
 
+    def test_a_photo_sim_in_made_glasses(self):
+        """(P3, 31 Dec 2026) the colours made in Make for the game are looked up once the index is read, and only for a Sim who wears one."""
+        from studio import worn
+        seen, self.planner = [], types.SimpleNamespace(install=types.SimpleNamespace(ready=lambda downloads: seen.append(downloads)))
+        self.record("Sims 2 Tracker Bea 1.package", place="savedsims", uses=["MADE_ACC_IN_GAME"])
+        calls = self.saved()
+        notes = mock.Mock(return_value=[])
+        with mock.patch.object(worn, "notes_for", notes), mock.patch.object(ss, "made_accessories", lambda planner: {"fam": "a made pair"} if seen else None):
+            self.ready = False
+            self.assertIn("aren't read yet", self.back("Sims 2 Tracker Bea 1.package", place="savedsims")["error"])
+            self.assertEqual((calls, seen), ([], []))
+            self.ready = True
+            self.assertTrue(self.back("Sims 2 Tracker Bea 1.package", place="savedsims")["ok"])
+        self.assertEqual((list(notes.call_args.args[3]), seen, calls[-1][3]["uses"]), (["a made pair"], [self.made.downloads], ["MADE_ACC_IN_GAME"]))
+
     def test_a_table_and_decor_are_checked_against_the_games_objects(self):
         source = types.SimpleNamespace(objects=lambda: "the game's objects", scene="the game's models")
         for kind in ("table", "decor"):

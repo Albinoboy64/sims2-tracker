@@ -7,13 +7,15 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything up to 9.08 (30 Dec 2026) went out with it. The "for now" sentence about necklaces comes off once NECKLACE_IN_GAME is on; the two about solid beards and shaped glasses stay (31 Dec 2026: the game draws its own shapes).
+Everything up to 9.08 (30 Dec 2026) went out with it. The two "for now" sentences about solid beards and shaped glasses stay (31 Dec 2026: the game draws its own shapes).
 
 - New photo Sim: a beard well below the chin becomes a Solid beard, the game's own full one in the photo's outline. Choose it under Facial hair, and drag the outline on the photo or use the sliders. Where only the outline shows a beard, a button offers one. Into the game it goes painted on the face for now.
 - New photo Sim: earrings in the photo are picked with Glasses and jewellery: studs and hoops, in gold, silver or the nearest stone. Hanging ones are offered, not put on.
 - Photo Sims: "Shape the glasses to the photo" gives their pair the photo's lenses. The outline is drawn on the photo, to drag into place or change with sliders. Into the game they go in the game's own shape for now.
-- Photo Sims have a Necklace menu: the game's own chains, chokers, beads and pendants. It's left off in the game for now.
+- Photo Sims have a Necklace menu: the game's own chains, chokers, beads and pendants. It goes into the game with them, and shows with everyday clothes.
 - Studio draws chandelier, fan and shell earrings with their holes, not as solid plates.
+- Photo Sims go into the game with their facial hair as in the photo, in its own outline and colour. It turns grey when they become elders, and follows a new hair colour.
+- Photo Sims go into the game in glasses and jewellery in the colours you've made.
 - Photo Sims: the window says so when a man's facial hair is left off because he goes into the game as a teen or a child.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
@@ -830,11 +832,11 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   drawn exam) and the game's tones drawn lit like the photo (built, left off and taken out in 8.89, E40: it moved 9 of 367 Monk
   photos and nothing on the held-back half, as it needs the whites of the eyes to know the light). Real photos with a
   grey card in them, labelled for skin tone, would settle both (STAGE_LEDGER, Phase 4b group 1).
-- **A photo Sim's own facial hair in the game** (P2, 30 Dec 2026, `FHAIR_IN_GAME`, off): passed its Legacy sitting on 31 Dec 2026, once mended (2353), and waits for the owner's yes. A full
+- **A photo Sim's own facial hair in the game** (P2, 30 Dec 2026, `FHAIR_IN_GAME`): on by the owner's yes since its Legacy sitting on 31 Dec 2026, once mended (2353). A full
   black beard on dark skin, a grey one on an elder and stubble: right in the Sim Bin, Create-a-Sim (listed first under facial hair) and play, saved and loaded again. Made in one hair colour it went at
   the birthday that made him an elder; now it's made in all five under one family ID, and followed his hair to blond, red and back in Create-a-Sim and turned grey at his birthday in play.
   On an elder a dark one read from the photo is greyed, as the game greys their hair (2340); the player's own colour is kept. If the game's goatee can't be read they go in with the nearest, and are told.
-  Not with hair in a colour of its own: the game takes off facial hair made for another hair colour.
+  Not with hair in a colour of its own: the game takes off facial hair made for another hair colour. They have the game's nearest then, and are told. Not tried: plastic surgery, dyeing at a mirror in play, Undo once they're in a family.
 - **Earrings in the photo** (P5, 30 Dec 2026): hanging ones have no close match in the game (none in plain gold or silver, none for men), so they're only offered. A black stone gets a clear one, as the
   game has no black. The window never says there are no earrings: hidden ears often read as bare. About one in five is missed, mostly in dark photos or among curls.
 - **A solid beard in the photo's outline in the game** (P9, 30 Dec 2026, `SOLID_IN_GAME`, off): doesn't work as built (Legacy sitting, 31 Dec 2026). The game keeps the saved Sim's shape only in the Sim Bin's
@@ -971,11 +973,11 @@ The list from the Phase 7 audit (20 Dec 2026) was mended on 26 Dec 2026 (`tests/
   the game's own items (`tools/make_accessory_table.py`: each item's mesh, mask and materials). A Downloads item has
   no row there, and finding its parts means reading its own records, which can't be tried without real custom
   content on this PC. (P3, 30 Dec 2026: colours made in Make for the game are offered, as they keep the game's mesh.)
-- **Made glasses and jewellery on a photo Sim in the game** (P3, 30 Dec 2026, `MADE_ACC_IN_GAME`, off): passed its Legacy sitting on 31 Dec 2026 and waits for the owner's yes. A woman in green thin rims
+- **Made glasses and jewellery on a photo Sim in the game** (P3, 30 Dec 2026, `MADE_ACC_IN_GAME`): on by the owner's yes since its Legacy sitting on 31 Dec 2026. A woman in green thin rims
   and one in red sunglasses: right in the Sim Bin, Create-a-Sim and play, saved and loaded, and after a birthday. With the made file taken out of Downloads the glasses stay on in plain white, and nothing breaks.
 - **Glasses in the photo's shape in the game** (P8, 30 Dec 2026, `LENS_IN_GAME`, off): doesn't work as built, for the same reason as the solid beard above (Legacy sitting, 31 Dec 2026): the game draws its own
   frame. It would need a made item with its own mesh too. Until then they go in with the game's own shape, and the window says so.
-- **A necklace on a photo Sim in the game** (P7, 30 Dec 2026, `NECKLACE_IN_GAME`, off): passed its Legacy sitting on 31 Dec 2026 and waits for the owner's yes. A gold chain on a woman and a girl and hemp on a
+- **A necklace on a photo Sim in the game** (P7, 30 Dec 2026, `NECKLACE_IN_GAME`): on by the owner's yes since its Legacy sitting on 31 Dec 2026. A gold chain on a woman and a girl and hemp on a
   man: right in the Sim Bin, Create-a-Sim and play, saved and loaded, after a birthday, and over a school shirt's tie as the game's own lies. With everyday clothes only, as the game's jewellery.
   Only those Create-a-Sim lists are offered: the rest are sold in the holiday shops or found.
 - **Frames that can't be made in the photo's colour** (P3): the game's thin frames have no catalogue entry of their own, and its thin rims for men and teens

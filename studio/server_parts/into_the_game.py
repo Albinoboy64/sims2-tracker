@@ -481,11 +481,10 @@ DOWNLOADS_HAIR_IN_GAME = True   # day: moved in, saved and loaded, and the made 
 # premade Sims' are (studio/worn.py). Seen on the Legacy copy, 25 Dec 2026: the Sim Bin, Create-a-Sim, moved in, saved and
 # opened again, and older; on by the owner's yes. () leaves them all off.
 ACC_IN_GAME = ("glasses", "earrings", "nose")
-NECKLACE_IN_GAME = False   # (P7, 30 Dec 2026: their necklace too. Seen right on the Legacy copy, 31 Dec 2026; off till the owner's yes: till then it's left off, and the page says so)
+NECKLACE_IN_GAME = True   # (P7, 30 Dec 2026: their necklace too. Seen right on the Legacy copy and on by the owner's yes, 31 Dec 2026)
 LENS_IN_GAME = False   # (P8, 30 Dec 2026: their glasses in the shape of the photo's, studio/lensshape.py. Off: on the Legacy copy the game drew its own shape, 31 Dec 2026, so
 # they go in with the game's own shape, and the page says so)
-MADE_ACC_IN_GAME = False   # (P3, 30 Dec 2026: the same in a colour made in Make for the game. Seen right on the Legacy copy, 31 Dec 2026; off till the owner's yes: till then they go in
-# wearing the game's own colour of them, and the page says so)
+MADE_ACC_IN_GAME = True   # (P3, 30 Dec 2026: the same in a colour made in Make for the game. Seen right on the Legacy copy and on by the owner's yes, 31 Dec 2026)
 
 
 WEAR_IN_GAME = True   # (1096, 1134: a photo Sim's clothes that aren't for every day, written under what they're for. Seen on the Legacy copy,
@@ -778,7 +777,8 @@ def photo_sim_into_game(h, sc, body):
                 blush = set(photo_makeup().get("blush") or {}) | own_blush
                 rest = [x for x in out[2:] if x not in blush]
                 return out[:2] + [got[0]] + rest
-    no_fhair = False
+    # (31 Dec 2026: with hair in a colour of its own they have the game's nearest, and are told)
+    no_fhair = bool(FHAIR_IN_GAME and spec.get("hairg") and spec.get("beard") and _fhair_worn(spec, stage))
     if FHAIR_IN_GAME and MAKEUP_IN_GAME and spec.get("fhair") and spec.get("beard") and not spec.get("hairg") and not solid_worn(spec, stage):   # (P2: facial hair in the photo's own outline, in the
         # place of the game's nearest; not with hair in a colour of its own: the game takes off facial hair made for another hair colour)
         from studio import makeup

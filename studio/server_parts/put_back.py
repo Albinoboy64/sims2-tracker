@@ -121,9 +121,16 @@ def made_put_back(h, sc, body):
             new = made.save(None, raw, parts, what, place=place, kind=kind, uses=uses)
         elif place == "savedsims":
             from studio import savedsim, worn
+            own = ()
+            if "MADE_ACC_IN_GAME" in (rec.get("uses") or ()):   # (P3: made glasses or jewellery are looked up in the index, so it's read first)
+                planner = h._get_planner()
+                if not h._planner_ready(planner):
+                    return {"error": "Couldn't put it back: the game's 3D files aren't read yet. Try again in a moment."}
+                planner.install.ready(made.downloads)
+                own = made_accessories(planner).values()
             world = _saved_sim_world(install, made.downloads)
             try:   # (1001: their glasses and jewellery, checked as when they first went in)
-                notes = worn.notes_for(install, photo_accessories(), raw, made_accessories(h._get_planner()).values() if MADE_ACC_IN_GAME else ())
+                notes = worn.notes_for(install, photo_accessories(), raw, own)
             except (dbpf.Damaged, savedsim.Cannot, struct.error):
                 notes = []   # (the check below says what's wrong with it)
             except OSError as e:   # (1040: one of the game's own files gone, or held by something)

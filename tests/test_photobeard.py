@@ -255,9 +255,23 @@ class IntoTheGame(unittest.TestCase):
         self.assertIn("error", got)
         self.assertNotIn("fhair", self.put(True)[0].get("off", []))
 
-    def test_waits_for_its_sitting(self):
-        self.assertIs(ss.FHAIR_IN_GAME, False)
-        self.assertFalse(ss._made_switched_on({"place": "downloads", "kind": "makeup", "what": "the facial hair “Facial hair Dev”", "uses": ["FHAIR_IN_GAME"]}), "Put it back waits with it")
+    def test_told_with_hair_in_a_colour_of_its_own(self):
+        """the game takes off facial hair made for another hair colour, so they have the game's nearest, and are told"""
+        from studio import savedsim
+        tone = "11111111-2222-3333-4444-555555555555"
+        with mock.patch.object(savedsim, "pick_own_hair", lambda *a: True), mock.patch.object(ss, "_custom_looks", lambda planner, s, stage: (s, {})), \
+                mock.patch.object(ss, "_custom_left", lambda *a: []):
+            got, seen = self.put(True, hairg=tone)
+        self.assertNotIn("error", got)
+        self.assertIn("uuface-beard-brown", seen["names"])
+        self.assertIn("fhair", got["off"])
+
+    def test_on_since_its_sitting(self):
+        rec = {"place": "downloads", "kind": "makeup", "what": "the facial hair “Facial hair Dev”", "uses": ["FHAIR_IN_GAME"]}
+        self.assertIs(ss.FHAIR_IN_GAME, True, "31 Dec 2026")
+        self.assertTrue(ss._made_switched_on(rec))
+        with mock.patch.object(ss, "FHAIR_IN_GAME", False):
+            self.assertFalse(ss._made_switched_on(rec), "Put it back waits with it")
 
 
 if __name__ == "__main__":

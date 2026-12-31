@@ -896,9 +896,9 @@ class WornTests(unittest.TestCase):
 
     def test_glasses_in_a_made_colour(self):
         """(P3, 30 Dec 2026) in a colour made in Make for the game: their own material and family, and only while that material is in a file
-        the tracker made. Off till its Legacy sitting: until then they go in with the game's own colour."""
+        the tracker made. On since its Legacy sitting, 31 Dec 2026."""
         from studio import worn
-        self.assertIs(studio_server.MADE_ACC_IN_GAME, False)
+        self.assertIs(studio_server.MADE_ACC_IN_GAME, True)
         mat, fam = "##0x1c050000!s2t_red_glasses_m0", "f0214530-46fe-5d3b-a81e-23991fbf68d7"
         own = {"family": fam, "items": ["afaccessoryeyeglassesnoframe_black"], "mats": {"frame": mat}}
         got = self.make({"glasses": self.ALL["glasses"]}, made={"glasses": own})
@@ -1135,7 +1135,7 @@ class WornTests(unittest.TestCase):
         self.assertEqual(worn.chosen(acc, table, 1, 1, ("glasses", "earrings")), ([("earrings", ["l"])], ["glasses"]), "none made for a child")
         self.assertEqual(worn.chosen(None, table, 3, 1, ("glasses",)), ([], []))
         self.assertEqual(sorted(studio_server.ACC_IN_GAME + ("necklace", "beard")), sorted(studio_server.photo_accessories()["looks"]), "every menu's, seen in the Legacy copy")
-        self.assertIs(studio_server.NECKLACE_IN_GAME, False, "P7: till its own sitting")
+        self.assertIs(studio_server.NECKLACE_IN_GAME, True, "P7: since its own sitting, 31 Dec 2026")
 
 
 @unittest.skipUnless(HAVE, "needs the Studio and the Legacy copy's install")
