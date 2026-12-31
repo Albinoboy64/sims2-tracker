@@ -324,6 +324,17 @@ def _parse_7z(text):
     return out
 
 
+def _one_of_each(files):
+    """(2376) Raises ValueError when an archive holds two packages of one name in one folder: Windows doesn't tell capitals
+    apart, so the last one unpacked over the first, unasked. files: [(name, what tells its bytes apart)]."""
+    seen = {}
+    for name, what in files:
+        plain = name.replace("\\", "/").removeprefix("./")
+        if plain.lower().endswith(".package") and seen.setdefault(plain.lower(), what) != what:
+            raise ValueError(f"It has more than one {plain.rsplit('/', 1)[-1]} in the same folder: "
+                             "unpack it yourself and choose the one you want.")
+
+
 def _safe_listing(text, parse, dest=None):
     """True if every entry stays inside the folder it's unpacked into, none is a link, and it isn't far too big.
     Raises ValueError for an archive that's unsafe. False if it couldn't be listed or the listing couldn't be read
@@ -337,6 +348,7 @@ def _safe_listing(text, parse, dest=None):
         n = name.replace("\\", "/")
         if kind == "link" or n.startswith("/") or ":" in n or ".." in n.split("/"):
             raise ValueError("That archive has files that would land outside its folder (or links), so it wasn't unpacked.")
+    _one_of_each((name, n) for n, (name, _, kind) in enumerate(entries) if kind == "file")   # (a listing can't say whether two are the same)
     if len(entries) > MAX_FILES or sum(e[1] for e in entries) > MAX_UNPACKED:
         raise ValueError("That archive unpacks to far more than any mod would, so it wasn't unpacked.")
     if dest:   # the space its listing says it needs, not only a guess from its size (readiness review)
@@ -361,6 +373,7 @@ def unpack(archive, dest):
             for n in z.namelist():
                 if not _inside(os.path.join(dest, n), dest):
                     raise ValueError("That archive tries to put files outside its folder, so it wasn't unpacked.")
+            _one_of_each((i.filename, (i.CRC, i.file_size)) for i in infos if not i.is_dir())
             z.extractall(dest)
     elif low.endswith((".rar", ".7z")):
         # Listed first, so nothing that would land outside `dest` (or is a link, or is far too big) is ever

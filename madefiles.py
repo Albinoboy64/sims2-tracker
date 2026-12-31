@@ -49,12 +49,31 @@ def _rows(path):
         if isinstance(rows, list) else []
 
 
+def back_in_the_game(rows, folder):
+    """(2374) An item taken out of the game whose very file is in `folder` (Downloads' made items) again counts as in the
+    game, so it has its Undo: the Mod archive and a saved mod list can put one back. Changes the rows; the newest of a
+    name only, and none when another of that name is in the game. A file that isn't the one made is left alone."""
+    seen = {r["file"].lower() for r in rows if r.get("place", "downloads") == "downloads" and not r.get("undone") and isinstance(r.get("file"), str)}
+    for r in reversed(rows):
+        if r.get("place", "downloads") != "downloads" or not r.get("undone") or not isinstance(r.get("file"), str) or r["file"].lower() in seen:
+            continue
+        path = os.path.join(folder, r["file"])
+        if os.path.isfile(path) and changed_since_made(folder, r["file"], r) is False:
+            seen.add(r["file"].lower())
+            r.pop("undone")
+    return rows
+
+
+def _made_folder(game):
+    return os.path.join(game, "Downloads", FOLDER)
+
+
 def all_made(data_dir, game):
     """(Phase 3.1) Every record Studio kept for this game folder, any place (Downloads, SavedSims, Music) and undone
     ones too, as dicts with a usable "file" name; [] when there's no record or it can't be read."""
     if not data_dir or not game:
         return []
-    return _rows(record_path(data_dir, game)) or []
+    return back_in_the_game(_rows(record_path(data_dir, game)) or [], _made_folder(game))
 
 
 def every_record(data_dir):
@@ -80,7 +99,7 @@ def made_in_downloads(data_dir, game):
     if not data_dir or not game:
         return {}
     out = {}
-    for r in _rows(record_path(data_dir, game)) or []:
+    for r in all_made(data_dir, game):
         if r.get("undone") or r.get("place", "downloads") != "downloads":
             continue
         out[f"{FOLDER}/{r['file']}"] = {"what": r.get("what") if isinstance(r.get("what"), str) else "",

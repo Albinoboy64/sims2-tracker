@@ -38,6 +38,7 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       const gone = {home: "9~N1", hood: "Old Town", folder: "N1", live: null, stored: [], kept: {key: "9~N1", name: "Old Town", backups: [{name: "a.zip", made: 1.79e9, size: 5}]}};   // (605)
       ok(/Not in your game right now · 1 backup</.test(verListHtml({hoods: [gone]}, true)) && /data-bk-row="a.zip"/.test(verBackupsHtml(gone, {})), "its backups are counted and shown");
       ok(!/New version/.test(verHoodHtml(gone, {})), "no New version button to point at");
+      ok(/Restore one of its backups/.test(verHoodHtml(gone, {})) && /no backups or other versions here/.test(verHoodHtml({...gone, kept: null}, {})), "one with no backups isn't told to restore one (2366)");
       const b = {count: 2, done: 0, failed: 0, bytes: 1e8, wait: false, more: false};
       ok(/^<b>Backing up both neighbourhoods/.test(firstBackupText(b)) && /^<b>Both neighbourhoods are/.test(firstBackupText({...b, done: 2})), "two are both");
       ok(/done so far/.test(firstBackupText({...b, count: 4, more: true})), "no number while the rest are read");
@@ -308,6 +309,7 @@ window.messageChecks = async ({check, ok, eq, until, q, closeAll}) => {
       await until(() => [...document.querySelectorAll("#toast .toast")].some(t => /changed somewhere else/.test(t.textContent)), "said");
       eq([box(a)?.value, notesFor(g).find(n => n.id === a).text], ["half typed", "from the phone"], "nothing written, and the edit kept");
       await until(() => !at(a, "save").disabled, "Save again"); at(a, "save").click(); await until(() => !box(a), "saved on the second press");
+      ok(![...document.querySelectorAll("#toast .toast")].some(t => /changed somewhere else/.test(t.textContent)), "Not saved goes once it is");
       eq([notesFor(g).find(n => n.id === a).text, panelDirty], ["half typed", false]);
     } finally { for (const id of ids) await put({id, delete: true}); panelDirty = false; await refresh(true); await closeAll(); }
   });

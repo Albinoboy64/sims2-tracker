@@ -331,7 +331,7 @@ class ChangeSetTests(TempCase):
         self.changes.recover(self.inst)
         self.assertFalse(os.path.exists(os.path.join(self.dl, "a.package" + safefile.TEMP)))
         self.assertIn("a.package", self.files())
-        self.assertIsNone(self.changes.status(self.inst)["pending"])
+        self.assertIsNone(self.changes.status(self.inst), "nothing had moved, so no set is left open (2375)")
 
     def test_a_half_made_set_is_tidied_at_start(self):
         work = os.path.join(self.data, modchanges.ROOT_NAME, f"game-{self.inst}", "2026-12-01 10.00.00" + safefile.TEMP)

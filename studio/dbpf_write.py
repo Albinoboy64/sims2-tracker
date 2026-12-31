@@ -546,7 +546,8 @@ class MadeFolder:
     (0.73b) A photo Sim as a saved Sim goes into the game's SavedSims folder instead (next to Downloads), checked by
     cc_check.check_saved_sim, with the same record and Undo."""
 
-    def __init__(self, downloads, data_dir, game_open):
+    def __init__(self, downloads, data_dir, game_open, tracker_data=None):
+        self.tracker_data = tracker_data   # (2374) the tracker's own data folder, where what's set aside from Downloads is noted
         self.downloads = os.path.abspath(downloads)
         self.folder = os.path.join(self.downloads, FOLDER)
         self.saved_sims = os.path.join(os.path.dirname(self.downloads), "SavedSims")
@@ -600,6 +601,7 @@ class MadeFolder:
 
     def manifest(self):
         """The record of what was made. Refused if it's there but can't be read: saving over it would lose it."""
+        import madefiles
         path = os.path.join(self.home, MANIFEST)
         if not os.path.exists(path):
             return {"made": []}
@@ -608,6 +610,7 @@ class MadeFolder:
                 m = json.load(f)
             if not isinstance(m, dict) or not isinstance(m.get("made"), list) or not all(_good_record(r) for r in m["made"]):
                 raise ValueError("not a record of made files")
+            madefiles.back_in_the_game(m["made"], self.folder)
             return m
         except (OSError, ValueError, UnicodeError):
             raise Refused("Couldn't go on: the tracker's record of the files it made (manifest.json in its data folder) "
@@ -845,8 +848,8 @@ class MadeFolder:
             src = os.path.join(folder, file_name)
             if not os.path.lexists(src):
                 import modchanges
-                if place == "downloads" and modchanges.Changes(os.path.dirname(self.home)).set_aside(src):   # (2374: recorded as gone, it came back with no Undo)
-                    raise Refused(f"Couldn't undo it: “{file_name}” is set aside in the Downloads check. Press Undo there first, then take it out here.")
+                if place == "downloads" and self.tracker_data and modchanges.Changes(self.tracker_data).set_aside(src):   # (2374: recorded as gone, it came back with no Undo)
+                    raise Refused(f"Couldn't undo it: “{file_name}” is set aside in the Downloads check. Put it back there first, then take it out here.")
                 rec["undone"] = {"when": round(time.time()), "gone": True}
                 self._write_manifest(m, "record the undo")
                 return rec

@@ -149,10 +149,8 @@ def _tells(method):
     def run(self, inst, *a, **k):
         try:
             return method(self, inst, *a, **k)
-        except BaseException:
-            self._close_empty(inst)   # (2375)
-            raise
         finally:
+            self._close_empty(inst)   # (2375: after one that failed, and one that found nothing to move)
             downloads = a[0] if a and isinstance(a[0], str) else k.get("downloads")
             notices.notify(notices.DOWNLOADS, folder=downloads, why=method.__name__)
     return run
@@ -303,13 +301,14 @@ class Changes:
 
     def _close_empty(self, inst):
         """(2375) A change that failed before anything moved leaves no open set: the page has nothing to undo in one, and
-        "Find the problem file" waited for it to be finished."""
+        "Find the problem file" waited for it to be finished. (A file that wouldn't move has its empty folder in the set already.)"""
         with self.lock:
             try:
                 folder = self._open_dir(inst)
                 state = self._state(folder) if folder else None
                 if state and not state["actions"] and not state.get("pending") and not state.get("undoing") \
-                        and set(os.listdir(folder)) <= {"state.json", "snapshot.json"}:
+                        and not [f for at, _, fs in os.walk(folder) for f in fs
+                                 if not f.endswith(safefile.TEMP) and (at != folder or f not in ("state.json", "snapshot.json"))]:
                     shutil.rmtree(folder)
             except (OSError, ValueError, KeyError, TypeError):   # (what went wrong first is what's said)
                 pass
@@ -517,7 +516,13 @@ class Changes:
             entry = {"kind": "rename", "rel": rel, "new": new_rel, "sha256": sha256(src), "reason": reason, "at": time.time()}
             state["pending"] = entry   # written first: a crash halfway is finished by recover()
             self._save(folder, state)
-            _move_checked(src, dst)
+            try:
+                _move_checked(src, dst)
+            except BaseException:
+                if os.path.exists(src) and not os.path.exists(dst):
+                    state["pending"] = None   # (2375: nothing moved, so no step is left pending)
+                    self._save(folder, state)
+                raise
             state["actions"].append(entry)
             state["pending"] = None
             self._save(folder, state)
@@ -618,16 +623,21 @@ class Changes:
             folder = self._open_dir(inst)
             if not folder:
                 return None
-            kept = 0
+            kept, state = 0, self._state(folder)
             if keep:
-                state = self._state(folder)
                 for entry in state["actions"]:
                     path = self._kept(folder, entry) if entry["kind"] == "aside" else ""
                     if path and os.path.isfile(path) and keep(entry, path):
                         kept += 1
                         entry["archived"] = True   # (noted: if the set can't go to the Recycle Bin, Undo says where it is)
                         self._save(folder, state)   # (2369: after each, so one that fails doesn't lose where the others are)
-            hoodversions.shorten(folder)
+            moved = hoodversions.shorten(folder)
+            if moved:   # (2393: noted first. If the Recycle Bin won't have the set it stays open, and Undo has to find them)
+                for entry in state["actions"]:
+                    if entry["kind"] == "aside":
+                        was = os.path.normcase(os.path.relpath(self._kept(folder, entry), folder))
+                        entry["kept"] = moved.get(was, entry.get("kept") or os.path.join("files", entry["rel"]))
+                self._save(folder, state)
             hoodversions.recycle(folder)
             return kept
 

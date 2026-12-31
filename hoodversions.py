@@ -527,27 +527,35 @@ def too_long(path):
 
 def shorten(folder):
     """(2370) A change set about to go to the Recycle Bin: files whose path is too long for it move to a short name in the
-    folder's own "long names", with a list of where each was. Only for the tracker's own folders of kept files."""
+    folder's own "long names", with a list of where each was. Only for the tracker's own folders of kept files. Returns
+    {where each was, in lower case: where it is now}, both inside the folder."""
     folder = os.path.abspath(folder)
-    long = too_long(folder)
+    long, moved = too_long(folder), {}
     if not long:
-        return
+        return moved
     pre = "\\\\?\\" if os.name == "nt" and not folder.startswith("\\\\") else ""
     into, names = os.path.join(folder, "long names"), []
+    taken = {os.path.splitext(n)[0] for n in os.listdir(into)} if os.path.isdir(into) else set()   # (2393: shortened before, and the bin said no)
+    number = 0
     try:
         os.makedirs(pre + into, exist_ok=True)
         for p in long:
             if os.path.isfile(pre + p):
-                short = f"{len(names) + 1}{os.path.splitext(p)[1][:12]}"
+                number += 1
+                while str(number) in taken:
+                    number += 1
+                short, was = f"{number}{os.path.splitext(p)[1][:12]}", os.path.relpath(p, folder)
                 os.replace(pre + p, pre + os.path.join(into, short))
-                names.append(f"{short}\t{os.path.relpath(p, folder)}")
+                names.append(f"{short}\t{was}")
+                moved[os.path.normcase(was)] = os.path.join("long names", short)
         for p in sorted(long, key=len, reverse=True):
             if os.path.isdir(pre + p):
                 os.rmdir(pre + p)
-        with open(pre + os.path.join(into, "where they were.txt"), "w", encoding="utf-8") as f:
+        with open(pre + os.path.join(into, "where they were.txt"), "a", encoding="utf-8") as f:
             f.write("\n".join(names) + "\n")
     except OSError:
         log.warning("Couldn't shorten the names in %s for the Recycle Bin", folder, exc_info=True)
+    return moved
 
 
 def recycle(path, warn=True):

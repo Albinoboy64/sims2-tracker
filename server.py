@@ -703,6 +703,12 @@ class Watcher(threading.Thread):
                 return kept[-1]
             # An automatic backup stops if the game starts meanwhile (it's made again after you play).
             self.backup_progress[key] = 0
+            copy_root = self.store.setting("backup_copy_dir")
+            if copy_root:
+                try:
+                    savebackup.note_copies(copy_root, key, savebackup.folder_for(self.data_dir, key))
+                except OSError as e:   # (the copy itself says so, below)
+                    log.warning("Couldn't look at the second copies in %s: %s", copy_root, e)
             made = savebackup.make_backup(path, self.data_dir, key, name, keep=keep, check=check,
                                           progress=lambda done, total: self.backup_progress.__setitem__(key, savebackup.percent(done, total)),
                                           should_stop=self.game_started if auto else None, spare=self.moved.spared(key))
@@ -713,7 +719,6 @@ class Watcher(threading.Thread):
                 result["kept"] = (f"{name}: {kept[0]} from your previous backup aren't there any more, so that backup "
                                   "has been kept as well. If you moved them out or deleted them on purpose, "
                                   "you can delete the kept backup.")
-            copy_root = self.store.setting("backup_copy_dir")
             if copy_root:
                 try:
                     if not os.path.isdir(copy_root):
@@ -3300,11 +3305,12 @@ class Handler(BaseHTTPRequestHandler):
             sources = self.app.sources.all(inst_id)
             if picked:
                 job["text"] = "Unpacking the file you picked…"
-                pkgs = ccsources.unpack(picked, os.path.join(work, "x", "picked"))
+                root = os.path.join(work, "x", "picked")
+                pkgs = ccsources.unpack(picked, root)
                 src = sources.get(file_rel)
                 # only files linked to the same Mod The Sims page: files linked to other sites have no page (audit P9)
                 rels = sorted(r for r, e in sources.items() if src and src.get("page") and e.get("page") == src["page"]) or [file_rel]
-                items.append(self._update_plan(os.path.basename(picked), None, None, rels, pkgs, folder, every=True))
+                items.append(self._update_plan(os.path.basename(picked), None, None, rels, pkgs, folder, every=True, root=root))
             for k, number in enumerate(pages):
                 if stopped():
                     return
@@ -3321,14 +3327,15 @@ class Handler(BaseHTTPRequestHandler):
                     savebackup.check_space(incoming, len(data), "this update")   # always 1 GB left for the game (SV3)
                     with open(dest, "wb") as out:
                         out.write(data)
+                    root = os.path.join(work, "x", str(number), str(f["file"]))
                     try:
-                        pkgs = ccsources.unpack(dest, os.path.join(work, "x", str(number), str(f["file"])))
+                        pkgs = ccsources.unpack(dest, root)
                     except (ValueError, OSError, zipfile.BadZipFile) as e:
                         skipped.append(f"{f['name']} ({page['title']}): {said_why(e)}")
                         missed.setdefault(number, set()).add(str(f["file"]))   # (146) offered again at the next check
                         continue
                     try:
-                        plan = self._update_plan(page["title"], number, page, rels, pkgs, folder)
+                        plan = self._update_plan(page["title"], number, page, rels, pkgs, folder, root=root)
                     except ValueError as e:   # (2376)
                         skipped.append(f"{f['name']} ({page['title']}): {said_why(e)}")
                         missed.setdefault(number, set()).add(str(f["file"]))
@@ -3485,16 +3492,18 @@ class Handler(BaseHTTPRequestHandler):
             shutil.rmtree(work, ignore_errors=True)
 
     @staticmethod
-    def _update_plan(title, number, page, rels, pkgs, folder, every=False):
+    def _update_plan(title, number, page, rels, pkgs, folder, every=False, root=""):
         """What one download replaces: a package with the same name as one of yours replaces it; the rest of the
-        download's packages are added beside them (only if it replaces something, or the player picked it)."""
+        download's packages are added beside them (only if it replaces something, or the player picked it). `root`: the folder it was unpacked into."""
+        def where(p):   # (the tracker's own folder is never named)
+            at = os.path.relpath(os.path.dirname(os.path.realpath(p)), os.path.realpath(root)) if root else os.path.basename(os.path.dirname(p))
+            return "outside any folder" if at == "." else f"in “{at}”"
         same = {}
         for p in pkgs:   # (2376) one name in two folders is two versions to choose from: the last one went in, unasked
             same.setdefault(os.path.basename(p).lower(), []).append(p)
         for ps in same.values():
             if len({modchanges.sha256(p) for p in ps}) > 1:
-                where = " and ".join(f"“{os.path.basename(os.path.dirname(p))}”" for p in ps[:3])
-                raise ValueError(f"It has more than one {os.path.basename(ps[0])}, in {where}: unpack it yourself and choose the one you want.")
+                raise ValueError(f"It has more than one {os.path.basename(ps[0])}, {' and '.join(where(p) for p in ps[:3])}: unpack it yourself and choose the one you want.")
         pkgs = [ps[0] for ps in same.values()]
         by_name = {os.path.basename(r).lower(): r for r in rels}
         home = os.path.dirname(rels[0]) if rels else ""

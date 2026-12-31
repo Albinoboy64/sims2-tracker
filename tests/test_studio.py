@@ -5476,6 +5476,7 @@ class StudioRoutes(TempCase):
         put("downloads", "Sims 2 Tracker Cream wall.package", wall, kind="covering", what="the wall “Cream”")
         put("downloads", "Sims 2 Tracker Blue hair.package", pkg(1), kind="recolour", what="the hair recolour “Blue”")
         put("downloads", "Sims 2 Tracker Old.package", pkg(2), kind="table", what="the table “Old”", undone={"at": 1})
+        os.remove(os.path.join(made.folder, "Sims 2 Tracker Old.package"))   # (as Undo moves it out: one still there counts as in the game, 2374)
         put("downloads", "Sims 2 Tracker Moved.package", pkg(3), kind="decor", what="the decor “Moved”")
         with open(os.path.join(made.folder, "Sims 2 Tracker Moved.package"), "ab") as f:
             f.write(b"!")
@@ -5523,7 +5524,7 @@ class StudioRoutes(TempCase):
                         {"sims": ["a%d.package" % i for i in range(51)]}, {"hood": 1}):
                 self.assertEqual(self.req("POST", "/api/studio/made/sims2pack", dict(ask, **bad))[0], 400, bad)
         self.assertEqual(sorted(os.listdir(made.folder)), ["Sims 2 Tracker Blue hair.package", "Sims 2 Tracker Cream wall.package", "Sims 2 Tracker Marks.package",
-                                                           "Sims 2 Tracker Moved.package", "Sims 2 Tracker Old.package", "Sims 2 Tracker Rose.package"])
+                                                           "Sims 2 Tracker Moved.package", "Sims 2 Tracker Rose.package"])
 
     def test_lot_maker_room_routes(self):
         """(Phase 6 stage 2b) a lot with one room: placed on flat ground in the middle, walls and floor only from the

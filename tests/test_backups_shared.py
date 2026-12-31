@@ -67,6 +67,30 @@ class SharedFolderTests(TempCase):
         a(3)
         self.assertEqual(self.there(), ["Pleasantview 2026-01-01 10.00.zip", "Pleasantview 2026-01-03 10.00.zip"])
 
+    def test_and_before_an_older_one_is_cleared_out_here(self):
+        """2359: keeping only the newest, the one here had gone before the copy was compared with it."""
+        data, a = self.pc("a")
+        a(1)
+        folder = savebackup.folder_for(data, self.home)
+        os.remove(os.path.join(folder, savebackup.COPIED))
+        savebackup.note_copies(self.usb, self.home, folder)
+        os.remove(os.path.join(folder, "Pleasantview 2026-01-01 10.00.zip"))
+        a(2)
+        self.assertEqual(self.there(), ["Pleasantview 2026-01-02 10.00.zip"])
+
+    def test_the_copy_of_one_kept_here_stays_while_it_does(self):
+        """2394: the last good backup was kept here, and its copy in the second folder deleted."""
+        data, a = self.pc("a")
+        a(1)
+        folder, good = savebackup.folder_for(data, self.home), "Pleasantview 2026-01-01 10.00"
+        kept = os.path.join(folder, good + savebackup.KEPT_MARK + ".zip")
+        os.rename(os.path.join(folder, good + ".zip"), kept)   # (as make_backup marks it)
+        a(2), a(3)
+        self.assertEqual(self.there(), [good + ".zip", "Pleasantview 2026-01-03 10.00.zip"])
+        os.remove(kept)
+        a(4)
+        self.assertEqual(self.there(), ["Pleasantview 2026-01-04 10.00.zip"])
+
     def test_only_its_own_follow_a_version(self):
         data, a = self.pc("a")
         _, b = self.pc("b")

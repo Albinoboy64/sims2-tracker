@@ -335,7 +335,7 @@ def _ingame_place(h, sc, hood_key):
     if not install:
         raise Bad("the game that plays this neighbourhood wasn't found")
     gid = madefiles.game_id(game)   # (the id madefiles reads the record under, so the two never drift apart)
-    made = dbpf_write.MadeFolder(discovery.downloads_of(game), os.path.join(sc.root, "games", gid), _game_running)
+    made = dbpf_write.MadeFolder(discovery.downloads_of(game), os.path.join(sc.root, "games", gid), _game_running, os.path.dirname(sc.root))
     return game, install, made
 
 

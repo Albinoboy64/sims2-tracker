@@ -1875,6 +1875,10 @@
       instances = [{id: 9, label: "The Sims 2", path: "C:\\Games\\Sims2", available: true}];
       showWelcome(null);
       ok(/Found your game/.test(q("#main").textContent) && /C:\\Games\\Sims2\\Neighborhoods/.test(q("#main").textContent), "the watched folder isn't named");
+      const cant = cantRead;   // 2364: the only neighbourhood can't be read: it's named, not "there are none"
+      welcomeFrom({instances, unreadable: [{instance: 9, folder: "N007"}], progress: null});
+      ok(/N007 can't be read/.test(q("#main").textContent) && /no other saved neighbourhoods/.test(q("#main").textContent), "a damaged only neighbourhood isn't named");
+      cantRead = cant;
       showWelcome({busy: true, pct: 40, message: "Reading"});
       eq(qa("#main .prog, #status .prog").length, 1, "more than one progress bar");
       instances = keep;

@@ -673,6 +673,7 @@ async function watchDeep() {
    the only game folders are ones the player hid. */
 let welcomeHidden = 0;
 function welcomeFrom(res) {
+  cantRead = res.unreadable || [];
   welcomeHidden = res.instances.some(i => !i.hidden) ? 0 : res.instances.length;
   if (!deepWatching && res.deep) welcomeDeep = {...welcomeDeep, ...res.deep};
   showWelcome(res.progress);
@@ -686,11 +687,13 @@ function showWelcome(progress) {
   const busy = progress && progress.busy;
   $("#status").textContent = busy ? "Reading your saves" : "No neighbourhoods yet";   // the one progress bar is in the page
   const games = instances.filter(i => i.available);
+  const lost = cantRead.filter(x => games.some(i => i.id === x.instance)).map(x => x.folder);   // (2364)
   const where = games.map(i => `<li><b>${esc(i.label || "The Sims 2")}</b>${i.edition ? ` (${esc(i.edition)})` : ""}<br><code>${esc(i.path)}\\Neighborhoods</code></li>`).join("");
   const m = $("#main"), html = `<div class="welcome"><h2>Welcome to Sims 2 Tracker</h2>`
     + (busy ? progOfHtml(progress, "Looking for your Sims 2 games…") + `<p>The first time takes a moment for each neighbourhood.</p>`
     : games.length ? `<p>Found your game. The tracker is watching:</p><ul class="welcome-where">${where}</ul>
-      <p>There are no saved neighbourhoods there yet. Start The Sims 2, open a neighbourhood (Pleasantview, for example), play for a moment and <b>save</b>. It appears here a few seconds after the game finishes saving.</p>
+      ${lost.length ? `<p><b>${esc(lost.join(", "))} can't be read.</b> ${lost.length === 1 ? "Its neighbourhood file looks" : "Their neighbourhood files look"} damaged, or the game is using ${lost.length === 1 ? "it" : "them"}. The tracker tries again at the next save. See whether the game still opens ${lost.length === 1 ? "it; if it doesn't, put back a copy of that folder" : "them; if it doesn't, put back copies of those folders"} if you have one.</p>
+      <p>There are no other` : "<p>There are no"} saved neighbourhoods there yet. Start The Sims 2, open a neighbourhood (Pleasantview, for example), play for a moment and <b>save</b>. It appears here a few seconds after the game finishes saving.</p>
       <p class="hint">Saves somewhere else? <button class="btn small" data-act="add-loc">Add a game folder…</button></p>`
     : welcomeHidden ? `<p><b>${welcomeHidden === 1 ? "Your game folder is" : `Your ${welcomeHidden} game folders are`} hidden from the tracker.</b> Nothing was deleted: show ${welcomeHidden === 1 ? "it" : "one"} again in Settings.</p>
       <p><button class="btn primary" data-act="games">Game folders</button></p>`

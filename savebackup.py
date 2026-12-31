@@ -401,6 +401,24 @@ def own_copies(dest, own):
     return out
 
 
+def note_copies(copy_root, key, own):
+    """(2359) Before a backup is made: copies from before they were noted are matched with the backups here while those
+    are still here. Clearing out the older ones first left one copy in the second folder for good."""
+    dest = copy_folder_for(copy_root, key)
+    if os.path.isdir(dest) and os.path.isdir(own) and not os.path.exists(os.path.join(own, COPIED)):
+        safefile.write_json(os.path.join(own, COPIED), {n: b["size"] for n, b in own_copies(dest, own).items()})
+
+
+def _copies_of_kept(mine, own):
+    """(2394) The copies of backups kept here because something went missing after them ("(kept)" here, the old name in the
+    second folder). They stay as long as the one here does."""
+    kept = {}
+    for e in os.scandir(own):
+        if e.is_file() and is_kept(e.name):
+            kept[e.name[:-len(KEPT_MARK + ".zip")]] = e.stat().st_size
+    return {n for n, b in mine.items() if kept.get(n[:-4], kept.get(re.sub(r" \(\d+\)$", "", n[:-4]))) == b["size"]}
+
+
 def move_copies(copy_root, old, new, own):
     """A neighbourhood's second copies follow it to its new name; another PC's stay where that PC looks for them.
     `own`: its own backup folder, already moved."""
@@ -448,7 +466,9 @@ def copy_out(zip_path, copy_root, key, keep=KEEP_DEFAULT):
     mine = own_copies(dest, own)
     noted = {k: v for k, v in {**_copied(own), **{k: b["size"] for k, b in mine.items()}}.items() if k != name}
     safefile.write_json(os.path.join(own, COPIED), dict([*noted.items(), (name, os.path.getsize(final))][-500:]))
-    zips = sorted((b for b in own_copies(dest, own).values() if not is_safety(b["name"])), key=lambda b: b["made"], reverse=True)
+    mine = own_copies(dest, own)
+    spared = _copies_of_kept(mine, own)
+    zips = sorted((b for b in mine.values() if not is_safety(b["name"]) and b["name"] not in spared), key=lambda b: b["made"], reverse=True)
     kept_names = {b["name"] for b in keep_backups(zips, keep)}
     # (deleted, not recycled: a USB stick has no Recycle Bin, and Windows would ask; the main copies are recycled)
     for old in ([] if is_shared(dest) else [b for b in zips if b["name"] not in kept_names]):

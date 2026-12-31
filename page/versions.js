@@ -318,7 +318,8 @@ function verHoodHtml(h, r) {
   html += h.live ? verCard(h, h.live, true, locked)
     : `<div class="ver-card gone-card"><b>Nothing in your game right now.</b><p class="hint">${h.maxis
         ? `Get a brand-new ${esc(h.hood)}, as it came with the game, or put a version back below.`
-        : h.stored.length ? "Put a version back below to play it again." : "Restore one of its backups, in the Backups tab, to play it again."}</p>`
+        : h.stored.length ? "Put a version back below to play it again."
+        : h.kept?.backups?.length ? "Restore one of its backups, in the Backups tab, to play it again." : "It has no backups or other versions here, so there's nothing to put back."}</p>`
       + (h.maxis ? `<div class="kind-grid">${kindHtml("maxis", `data-ver-act="maxis-fresh" data-home="${esc(h.home)}"`, {why: locked ? (r.game ? CLOSE_FIRST : "Another change is running") : "",
           what: "Copies a brand-new one into your game, as it came with the game.", game: "Your other versions aren't changed", fx: "ok"})}</div>` : "") + `</div>`;
   html += `<h3 class="sec">Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;

@@ -6,6 +6,7 @@ import json
 import os
 import time
 import unittest
+import warnings
 import zipfile
 
 from helpers import TempCase, T, bhav, package, page_html, wait_for
@@ -187,6 +188,23 @@ class UnpackTests(TempCase):
         finally:
             ccsources.MAX_UNPACKED = old
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "out", "a.package")))
+
+    def test_two_of_one_name_in_one_folder_are_never_chosen_between(self):
+        """2376: the second one in the zip was unpacked over the first, unasked; Windows doesn't tell capitals apart."""
+        for second, same in (("Mod/a.package", False), ("mod/A.package", False), ("Mod/a.package", True)):
+            z = os.path.join(self.tmp, "two.zip")
+            with warnings.catch_warnings(), zipfile.ZipFile(z, "w") as f:
+                warnings.simplefilter("ignore")   # (Python says a name is there twice)
+                f.writestr("Mod/a.package", b"one")
+                f.writestr(second, b"one" if same else b"two")
+            with self.subTest(second=second, same=same):
+                if same:
+                    self.assertEqual(len(ccsources.unpack(z, os.path.join(self.tmp, "same"))), 1)
+                else:
+                    with self.assertRaisesRegex(ValueError, "more than one [aA].package in the same folder"):
+                        ccsources.unpack(z, os.path.join(self.tmp, "out"))
+        with self.assertRaisesRegex(ValueError, "more than one A.package"):
+            ccsources._safe_listing("x", lambda t: [("mod/a.package", 1, "file"), ("mod\\A.package", 1, "file")])
 
     def test_rar_and_7z_listings_are_checked_before_unpacking(self):
         """v6.48/v6.50: .rar/.7z archives are listed first; anything landing outside, links and huge totals are

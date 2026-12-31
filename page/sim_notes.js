@@ -111,13 +111,13 @@ function wireNotes(subject, famId) {
     } else if (act === "save") {
       const text = li.querySelector("textarea").value.trim();
       if (!text && !note.pics?.length) return toast("A note needs some text or a photo. Delete removes it.", false);
-      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, text, pics: note.pics || [], since: noteEdits.get(id)?.since ?? note.updated}); noteEdits.delete(id); keepDraft(); await reload("Saved"); $("#dBody").querySelector(`[data-note="${id}"] [data-note-act="edit"]`)?.focus(); }
+      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, text, pics: note.pics || [], since: noteEdits.get(id)?.since ?? note.updated}); noteEdits.delete(id); keepDraft(); document.querySelector(`#toast [data-one="noteSave"][data-of="${id}"]`)?.remove(); await reload("Saved"); $("#dBody").querySelector(`[data-note="${id}"] [data-note-act="edit"]`)?.focus(); }
       catch (e) {
         if (e?.status !== 409) return toast(couldnt("save", e), true);
         keepDraft(); await redraw();   // (theirs stays in its box; Cancel shows the newer one)
         const now = notesFor(subject).find(n => n.id === id), mine = noteEdits.get(id);
         if (now && mine) mine.since = now.updated;
-        toast("Not saved: this note was changed somewhere else while you were editing it. Press Save again to keep yours, or Cancel to see the newer one.", true);
+        toast("Not saved: this note was changed somewhere else while you were editing it. Press Save again to keep yours, or Cancel to see the newer one.", true, 0, {one: "noteSave", of: String(id)});
       }
     } else if (act === "delete") {
       const meta = b.parentElement;

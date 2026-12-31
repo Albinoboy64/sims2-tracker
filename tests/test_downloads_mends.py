@@ -1,5 +1,5 @@
 """The last full check of 9.10: small faults in the Downloads check, the Mod archive, backups and the Save check (2361, 2364,
-2369, 2370, 2372, 2374, 2375, 2376). Temporary folders only; nothing goes to the real Recycle Bin."""
+2369, 2370, 2372, 2375, 2376). Temporary folders only; nothing goes to the real Recycle Bin."""
 import json
 import os
 import shutil
@@ -17,7 +17,6 @@ import modarchive
 import modchanges
 import savebackup
 import server
-from studio import dbpf_write
 
 OLD = 200_000_000   # (a date in 1976)
 
@@ -86,20 +85,6 @@ class Sets(TempCase):
         self.assertTrue(os.path.isfile(os.path.join(self.dl, "readme.zip")))
         self.changes.undo(self.inst)
         self.assertFalse(os.path.exists(os.path.join(self.dl, "readme.zip")))
-
-    def test_a_made_item_set_aside_isnt_recorded_as_gone(self):
-        made = dbpf_write.MadeFolder(self.dl, self.data, lambda: False)
-        rel = os.path.join(dbpf_write.FOLDER, "s2t_x.package")
-        path = package(os.path.join(self.dl, rel), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("m"), False)])
-        rec = {"file": "s2t_x.package", "sha256": dbpf_write.sha256(path), "kind": "recolour", "state": "saved"}
-        with mock.patch.object(made, "manifest", lambda: {"made": [rec]}), mock.patch.object(made, "_write_manifest", lambda *a: None):
-            self.changes.put_aside(self.inst, self.dl, [rel], "test")
-            with self.assertRaisesRegex(dbpf_write.Refused, "set aside in the Downloads check"):
-                made.undo("s2t_x.package")
-            self.assertNotIn("undone", rec)
-            self.changes.undo(self.inst)
-            self.assertIn("undone", made.undo("s2t_x.package"))
-            self.assertFalse(os.path.exists(path))
 
     def test_a_mod_backup_takes_a_file_dated_before_1980(self):
         os.utime(os.path.join(self.dl, "a.package"), (OLD, OLD))
@@ -171,8 +156,11 @@ class Plans(TempCase):
         dl, x = os.path.join(self.game, "Downloads"), os.path.join(self.tmp, "x")
         one, two = (package(os.path.join(x, d, "sofa.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav(d), False)]) for d in ("Red", "Blue"))
         plan = lambda pkgs: server.Handler._update_plan("Sofa", None, None, [os.path.join("Hacks", "sofa.package")], pkgs, dl, every=True)   # noqa: E731
-        with self.assertRaisesRegex(ValueError, "more than one sofa.package, in “Red” and “Blue”"):
+        with self.assertRaisesRegex(ValueError, "more than one sofa.package, in “Red” and in “Blue”"):
             plan([one, two])
+        top = package(os.path.join(x, "sofa.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("top"), False)])
+        with self.assertRaisesRegex(ValueError, "sofa.package, outside any folder and in “Blue”:"):   # (the tracker's own folder isn't named)
+            server.Handler._update_plan("Sofa", None, None, [], [top, two], dl, every=True, root=x)
         same = os.path.join(x, "Copy", "sofa.package")
         os.makedirs(os.path.dirname(same))
         shutil.copy2(one, same)
