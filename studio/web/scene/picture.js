@@ -155,7 +155,7 @@
   // (2383) a Sim posed asleep has their eyes shut, as the game's own sleeping loops do (both lids at 1), unless they've an expression of
   // their own or a movement of their own is on them
   const ASLEEP = /^(o-sleepback|u-sleepside|u-nap|u-doze|u-cribsleep|b-sleep|c-bedspoon.*)$/;
-  const asleep = a => !isPet(a) && !a.rec.motion && ASLEEP.test(a.rec.stance || "") ? {l_eye: 1, r_eye: 1} : null;
+  const asleep = a => !isPet(a) && !a.rec.motion && (a.sk?.shut || ASLEEP.test(a.rec.stance || "")) ? {l_eye: 1, r_eye: 1} : null;
   // the expression with the face sliders added on top
   const faceWeights = a => {
     const base = isPet(a) ? petFaces(a).find(x => x[0] === a.rec.expr)?.[2] || null : (S.expressions || {})[a.rec.expr] || asleep(a), extra = a.rec.face || {};

@@ -125,23 +125,29 @@
   // The marks laid on the head's texture: each mark's middle in the triangle of matched face points round it (the
   // photo's points to the head's vertices, headMap), interpolated across that triangle into the head's UVs, and its
   // size and turn carried by the same triangle's stretch. Gives the photo Sim's stored marks (studio_server.MARK_KINDS).
-  function marksOnHead(marks, L, W, H, map) {
+  function marksOnHead(marks, L, W, H, map, wide = false) {   // (wide: 2396, below)
     if (!map?.uv) return [];
-    const pts = [];
-    for (let k = 0; k < Math.min(468, L.length); k++) if (map.vert[k] >= 0) pts.push([L[k].x * W, L[k].y * H, map.vert[k]]);
+    // (2396: the head's lid edges take their colour from one half of the texture for both eyes, so a face point there on the other side
+    // would send a mark across the face: only points whose place on the texture is on their own side are used)
+    const pts = [], own = k => (map.L[k][0] - map.L[1][0]) * (map.uv[2 * map.vert[k]] - 0.5), on = [];
+    for (let k = 0; k < Math.min(468, L.length); k++) if (map.vert[k] >= 0) on.push(k);
+    const way = map.L?.length ? Math.sign(on.reduce((s, k) => s + own(k), 0)) : 0;
+    for (const k of on) if (!way || own(k) * way > -0.02) pts.push([L[k].x * W, L[k].y * H, map.vert[k]]);
     const uvOf = v => [map.uv[2 * v], map.uv[2 * v + 1]], out = [];
     for (const m of marks) {
-      const near = pts.map(p => [p, Math.hypot(p[0] - m.x, p[1] - m.y)]).sort((a, b) => a[1] - b[1]).slice(0, 10).map(x => x[0]);
-      let best = null;
+      const near = pts.map(p => [p, Math.hypot(p[0] - m.x, p[1] - m.y)]).sort((a, b) => a[1] - b[1]).slice(0, wide ? 24 : 10).map(x => x[0]);
+      let best = null, by = null;
       for (let a = 0; a < near.length; a++) for (let b = a + 1; b < near.length; b++) for (let c = b + 1; c < near.length; c++) {
         const A = near[a], B = near[b], C = near[c], den = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
         if (Math.abs(den) < 1e-6) continue;
         const wa = ((B[1] - C[1]) * (m.x - C[0]) + (C[0] - B[0]) * (m.y - C[1])) / den, wb = ((C[1] - A[1]) * (m.x - C[0]) + (A[0] - C[0]) * (m.y - C[1])) / den, wc = 1 - wa - wb;
-        if (wa < -0.02 || wb < -0.02 || wc < -0.02) continue;
-        const area = Math.abs(den);
+        const area = Math.abs(den), low = Math.min(wa, wb, wc);
+        if (low < -0.02) { if (wide && low > -0.5 && area > 40 && (!by || low > by.low)) by = {A, B, C, wa, wb, wc, low}; continue; }
         if (!best || area < best.area) best = {A, B, C, wa, wb, wc, area};
       }
-      if (!best) continue;
+      // (2396) on some of the game's heads the points round an eye leave a gap: a place none of their triangles holds is taken from the
+      // one it's least outside of (wide, for under the eyes; a photo's own marks are still left out there)
+      if (!(best ||= by)) continue;
       const {A, B, C, wa, wb, wc} = best, ua = uvOf(A[2]), ub = uvOf(B[2]), uc = uvOf(C[2]);
       const u = wa * ua[0] + wb * ub[0] + wc * uc[0], v = wa * ua[1] + wb * ub[1] + wc * uc[1];
       // (the triangle's stretch, photo pixels to texture: J = [uv(B)-uv(A), uv(C)-uv(A)] * inverse([B-A, C-A]))
@@ -328,7 +334,7 @@
   // rough over a band this wide)
   function underEyeMarks(map, rgb, a, where) {
     const P = map.L, L = P.map(p => ({x: p[0] / PH_SIZE, y: p[1] / PH_SIZE})), out = [];
-    const onTex = pts => marksOnHead(pts.map(([x, y]) => ({k: "mole", x, y, turn: 0, len: 1, wid: 1, rgb: [0, 0, 0], n: 0})), L, PH_SIZE, PH_SIZE, map);
+    const onTex = pts => marksOnHead(pts.map(([x, y]) => ({k: "mole", x, y, turn: 0, len: 1, wid: 1, rgb: [0, 0, 0], n: 0})), L, PH_SIZE, PH_SIZE, map, true);
     for (const [top, low] of UE_RINGS) {
       const mid = k => [(P[top[k]][0] + P[low[k]][0]) / 2, (P[top[k]][1] + P[low[k]][1]) / 2], n = top.length;
       const got = onTex([mid(0), mid(n - 1), mid(n >> 1), P[top[n >> 1]], P[low[n >> 1]]]);

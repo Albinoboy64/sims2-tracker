@@ -17,9 +17,9 @@
     photoDialog();
     toast(`${name} stays saved. This photo starts a new Sim.`, false, 9000);
   }
-  // another face in the photo; for a Sim who's saved, said first
+  // another face in the photo; for a Sim who's saved, said first (and nothing asked on the way back to the face they're saved with)
   async function faceTaken(ph, k, run, no) {
-    if (ph.id && !await sure("Use the other face?", `<b>${esc(ph.spec?.name || "This Sim")}</b> is saved with the first face, and Save would change them to this one. For a second Sim from the same photo, choose New photo Sim instead.`, "Use this face")) return no?.();
+    if (ph.id && k !== ph.savedPick && !await sure("Use the other face?", `<b>${esc(ph.spec?.name || "This Sim")}</b> is saved with Face ${ph.savedPick + 1}, and Save would change them to Face ${k + 1}. For a second Sim from the same photo, choose New photo Sim instead.`, "Use this face")) return no?.();
     ph.pick = k; ph.spec = ph.spec ? {...ph.spec, name: ph.spec.name} : null; run();
   }
   const faceModelOnce = () => {   // (one, however many ask at once; made again if the browser took its drawing context)

@@ -131,7 +131,7 @@
       if (!mine(a)) continue;
       const h = hoodOf(a.rec), sim = whoOf(a.rec.guid, h);
       if (!hoodNow(h) || readOf(h, sim) === a.read) continue;
-      if (a.sk) a.pending = {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())};
+      if (a.sk) a.pending = {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice()), ...(a.sk.shut ? {shut: true} : {})};
       a.sim = sim; a.stage = null; a.sk = null; a.read = ""; a.err = "";
     }
   }

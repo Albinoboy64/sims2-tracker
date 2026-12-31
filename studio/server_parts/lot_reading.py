@@ -1054,14 +1054,14 @@ def lot_openings(planner, pkg, gone=()):
 
 
 def _roof_over(roofs):
-    """roof_at(x, y, above): the height of the lowest roof over (x, y) that's higher than above (the lot's roof
-    triangles [(p0, p1, p2)], seen from above), or None."""
-    boxes = [(min(p[0] for p in T), max(p[0] for p in T), min(p[1] for p in T), max(p[1] for p in T), T) for T in roofs]
+    """roof_at(x, y, above, foot): the height of the lowest roof over (x, y) that's higher than above (the lot's roof
+    triangles [(p0, p1, p2)], seen from above), or None. foot: only of the roofs that start within a metre of that height."""
+    boxes = [(min(p[0] for p in T), max(p[0] for p in T), min(p[1] for p in T), max(p[1] for p in T), min(p[2] for p in T), T) for T in roofs]
 
-    def roof_at(x, y, above):
+    def roof_at(x, y, above, foot=None):
         best = None
-        for x0, x1, y0, y1, ((ax, ay, az), (bx, by, bz), (cx, cy, cz)) in boxes:
-            if not (x0 - 1e-6 <= x <= x1 + 1e-6 and y0 - 1e-6 <= y <= y1 + 1e-6):
+        for x0, x1, y0, y1, z0, ((ax, ay, az), (bx, by, bz), (cx, cy, cz)) in boxes:
+            if not (x0 - 1e-6 <= x <= x1 + 1e-6 and y0 - 1e-6 <= y <= y1 + 1e-6) or foot is not None and abs(z0 - foot) > 1.0:
                 continue
             d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
             if abs(d) < 1e-9:
@@ -1130,17 +1130,31 @@ def lot_wall_parts(planner, pkg, lv, place, turn, openings=(), roofs=()):
         under, attic = {}, kind == LOT_ATTIC
         if roof_at:   # (a roof over the wall, both sides of it, lower than its top: the wall stops at the roof; an attic
             # wall, the game's gables, goes from its floor up to the roof over it, however high)
-            for k in range(int(math.ceil(ln / LOT_ROOF_STEP)) + 1):
-                s = min(ln, k * LOT_ROOF_STEP)
+            def over(zs):
+                """The heights that count for the wall: all of them on one roof. (2381) Two roofs, one each side, as a lower room's beside
+                an upstairs with its own: their heights jump at the wall, by more than their slopes come to there, and the wall goes up
+                between them, to the higher one."""
+                a, b, _, c, d = zs
+                if None in zs or abs(c - b - (b - a + d - c) / 3) <= 0.02:
+                    return [z for z in zs if z is not None]
+                return [a, b] if a > d else [c, d]
+
+            steps = [min(ln, k * LOT_ROOF_STEP) for k in range(int(math.ceil(ln / LOT_ROOF_STEP)) + 1)]
+            across = (-0.2, -0.05, 0.0, 0.05, 0.2)
+            if attic:   # (2381: an attic wall's own roof starts at its foot and is over all of it, on one side or both: not a lower room's
+                # roof that runs up to it, nor the eaves of a taller one that reach over its end)
+                own = [[roof_at(x1 + ux * s + nx * d, y1 + uy * s + ny * d, bot(s) - 0.05, bot(s)) for d in across] for s in steps]
+                sides = [c for c in ((0, 1), (3, 4)) if all(row[c[0]] is not None and row[c[1]] is not None for row in own)]
+            for k, s in enumerate(steps):
                 X, Y, above = x1 + ux * s, y1 + uy * s, bot(s) - 0.05   # (a roof from the wall's foot up: one whose eaves
                 # sit on this floor covers the walls built on it, which the game hides under it)
-                zs = [roof_at(X + nx * d, Y + ny * d, above) for d in (-0.2, 0.0, 0.2)]
+                zs = [roof_at(X + nx * d, Y + ny * d, above) for d in across]
                 if attic:   # (the lowest of the roof over its middle and its faces: on a slope neither face shows through)
-                    near = [z for z in (*zs, *[roof_at(X + nx * d, Y + ny * d, above) for d in (-0.05, 0.05)]) if z is not None]
+                    near = over(own[k]) if len(sides) == 2 else [own[k][c] for c in sides[0]] if sides else [z for z in zs if z is not None]
                     if near:
                         under[s] = min(near) - LOT_ROOF_GAP
-                elif None not in zs and min(zs) < rim(s) - 0.01:
-                    under[s] = min(zs) - LOT_ROOF_GAP
+                elif None not in zs and min(over(zs)) < rim(s) - 0.01:
+                    under[s] = min(over(zs)) - LOT_ROOF_GAP
             if not attic:   # (2381: under it at one point only: it runs up to the roof's edge, and isn't under it)
                 at = sorted(under)
                 under = {s: under[s] for s in at if any(s != o and abs(s - o) <= LOT_ROOF_STEP + 1e-6 for o in at)}

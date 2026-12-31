@@ -451,7 +451,7 @@ def tables_check(h, sc, body):
     import gamegate
     facts = gamegate.inspect_bytes(raw)
     return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]),
-            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": MEASURED_IN_GAME and all(globals()[n] for n in _sizes_uses(body["kind"])), **_plain_words(body, *[_make_title(body, "tables")] * 2)}
+            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "cost_medium": gamegate.cost([facts], 1)["bytes"], "tested": MEASURED_IN_GAME and all(globals()[n] for n in _sizes_uses(body["kind"])), **_plain_words(body, *[_make_title(body, "tables")] * 2)}
 
 
 SAME_THERE = "Couldn't put it in the game: the same thing is already there. Change it a little, or Undo the one in the game first."
@@ -693,7 +693,7 @@ def decor_check(h, sc, body):
     import gamegate
     facts = gamegate.inspect_bytes(raw)
     return {"ok": rep.ok, "problems": rep.problems[:5], "size": len(raw), "resources": len(res["resources"]),
-            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "tested": DECOR_IN_GAME, **_plain_words(body, *[_make_title(body, "decor")] * 2)}
+            "height": round(res["height"] * 100), "cost": gamegate.cost([facts])["bytes"], "cost_medium": gamegate.cost([facts], 1)["bytes"], "tested": DECOR_IN_GAME, **_plain_words(body, *[_make_title(body, "decor")] * 2)}
 
 
 def decor_put(h, sc, body):

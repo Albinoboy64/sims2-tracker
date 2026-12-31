@@ -709,12 +709,14 @@ def lots_view(h, sc, body):
     out = []
     planner._png("lm-lawn", lambda: (4, 4, 0, bytes(LOT_VIEW_LAWN + (255,)) * 16))
     V = [place(X, Y, lawn - 0.01) for X, Y in ((0, 0), (w, 0), (w, d), (0, d))]   # (1 cm under the floors, so they never fight)
-    out.append({"mesh": dict(face3d.mesh_json(V, [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2), (0, 2, 3)], [(0, 0, 1)] * 4), ground=1), "tex": "lm-lawn"})
+    out.append({"mesh": dict(face3d.mesh_json(V, [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2), (0, 2, 3)], [(0, 0, 1)] * 4), ground=1, **({"light": 0.6} if where == "middle" else {})), "tex": "lm-lawn"})   # (the view's light comes from the sides, for its walls)
     try:
         out += lot_floor_parts(planner, p, lv, (0, w, 0, d), place)
         tris = []   # (18 Dec: the roofs first, so the attic walls under a gable stop at the roof, not 3 m up through it)
         roofs = lot_view_roofs(planner, p, lv, place, tris)
         out += lot_wall_parts(planner, p, lv, place, turn, roofs=tris)[0]
+        if where == "middle":   # (2392: a slope catches the light of two sides and the sky; as light as the walls, a grey roof looked white)
+            roofs = [dict(r, mesh=dict(r["mesh"], light=0.3)) for r in roofs]
         out += roofs
     except Exception as e:  # noqa: BLE001 - one odd covering shouldn't stop the view
         log.info("Studio: the Lot maker's view couldn't draw a covering: %s", e)

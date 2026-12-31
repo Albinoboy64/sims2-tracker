@@ -957,7 +957,8 @@
     const a = act(i);
     if (!a?.sk || p2.bones.join() !== a.sk.names.join()) return;
     a.pins = null;
-    await change(["s" + i], () => { a.sk.q = p2.pose.q.map(x => x.slice()); a.sk.t = p2.pose.t.map(x => x.slice()); limit(a); });
+    await change(["s" + i], () => { a.sk.q = p2.pose.q.map(x => x.slice()); a.sk.t = p2.pose.t.map(x => x.slice()); delete a.sk.shut; limit(a); });
+    express(a);
     posed(a); draw(); sideAndTop();
   }
   function posesHtml(a, dis) {

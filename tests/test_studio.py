@@ -1021,6 +1021,14 @@ class SceneFiles(TempCase):
         with self.assertRaises(studio.Bad):
             self.sc.get("fedcba9876543210")
 
+    def test_a_pose_held_asleep_keeps_its_shut_eyes(self):   # (2383)
+        pose = {"q": [[0, 0, 0, 1]] * 2, "t": [[0, 0, 0]] * 2}
+        for shut, kept in ((True, {"shut": True}), (False, {})):
+            r = self.sc.save(a_scene(sims=[{"guid": "0000a001", "pose": {**pose, "shut": shut}}]))
+            self.assertEqual(self.sc.get(r["id"])["scene"]["sims"][0]["pose"], {**pose, **kept})
+        with self.assertRaises(studio.Bad):
+            self.sc.save(a_scene(sims=[{"guid": "0000a001", "pose": {**pose, "shut": 1}}]))
+
     def test_saved_poses(self):
         pose = {"name": "Wave", "bones": ["root", "l_hand"], "pose": {"q": [[0, 0, 0, 1], [0.1, 0, 0, 0.99]], "t": [[0, 0, 0], [0, 0.3, 0]]}}
         r = self.sc.save_pose(pose)
@@ -5626,6 +5634,8 @@ class StudioRoutes(TempCase):
             got = self.req("POST", "/api/studio/tables/check", ask)[1]
             self.assertTrue(got["ok"], got)
             self.assertEqual((got["height"], got["resources"]), (80, 15))
+            self.assertLess(0, got["cost_medium"])   # (2395: at the game's Medium too, which the memory line asks by)
+            self.assertLessEqual(got["cost_medium"], got["cost"])
             self.assertIn("from the list", self.req("POST", "/api/studio/tables/check", dict(ask, top_finish="floor_other"))[1]["error"])
             # (8.47) the other furniture: drawn from the server's own boxes, and held until its sitting
             from studio import madeshapes

@@ -57,13 +57,14 @@ def _place(v):
 def _pose(v):
     if v is None:
         return None
-    v = _dict(v, ("q", "t"), "poses")
+    v = _dict(v, ("q", "t", "shut"), "poses")
     q, t = v.get("q"), v.get("t")
     if not isinstance(q, list) or not isinstance(t, list) or len(q) != len(t) or not 0 < len(q) <= MAX_BONES:
         raise Bad("a pose in the scene is damaged")
     if any(not isinstance(r, list) or len(r) != 4 for r in q) or any(not isinstance(r, list) or len(r) != 3 for r in t):
         raise Bad("a pose in the scene is damaged")
-    return {"q": [[_num(c, -2, 2) for c in r] for r in q], "t": [[_num(c, -100, 100) for c in r] for r in t]}
+    return {"q": [[_num(c, -2, 2) for c in r] for r in q], "t": [[_num(c, -100, 100) for c in r] for r in t],
+            **({"shut": True} if _flag(v.get("shut")) else {})}   # (2383: held asleep, their eyes shut)
 
 
 GUID = r"[0-9a-fA-F]{1,16}"

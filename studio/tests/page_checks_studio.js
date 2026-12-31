@@ -1584,7 +1584,7 @@
       const ring = (ids, x0, x1, y) => ids.forEach((k, i) => { L[k] = {x: x0 + (x1 - x0) * i / (ids.length - 1), y}; });
       ring([130, 25, 110, 24, 23, 22, 26, 112, 243], 0.30, 0.45, 0.40); ring([143, 111, 117, 118, 119, 120, 121, 128, 245], 0.30, 0.45, 0.47);
       ring([359, 255, 339, 254, 253, 252, 256, 341, 463], 0.70, 0.55, 0.40); ring([372, 340, 346, 347, 348, 349, 350, 357, 465], 0.70, 0.55, 0.47);
-      L[205] = {x: 0.36, y: 0.6}; L[425] = {x: 0.64, y: 0.6}; L[10] = {x: 0.5, y: 0.2}; L[152] = {x: 0.5, y: 0.8};
+      L[205] = {x: 0.36, y: 0.6}; L[425] = {x: 0.64, y: 0.6}; L[1] = {x: 0.5, y: 0.52}; L[10] = {x: 0.5, y: 0.2}; L[152] = {x: 0.5, y: 0.8};
       g.fillStyle = "#c89878"; g.fillRect(0, 0, 400, 400);
       const same = SS.underEyeRead(cv, L);
       ok(same && Math.abs(same.dL) < 0.5 && same.ratio.every(r => Math.abs(r - 1) < 0.02), "the same skin: no darker under the eyes");
@@ -1751,6 +1751,10 @@
       eq(ue.map(x => [x.k, x.c, x.a, x.where]), [["undereye", "#785046", 0.55, "under the eyes"], ["undereye", "#785046", 0.55, "under the eyes"]], "two, as asked");
       ok(Math.abs(ue[0].u - 0.375) < 0.02 && Math.abs(ue[1].u - 0.625) < 0.02 && ue.every(x => Math.abs(x.v - 0.435) < 0.02), "each under its eye: " + ue.map(x => [x.u, x.v]).join(" "));
       ok(ue.every(x => x.e > 1.2), "wider than tall");
+      // (2396) the game's heads take both eyes' lid edges from one half of the texture (the second went across the nose): those points are left out, and both patches stay put
+      const lids = map.uv.slice(); for (const k of [359, 255, 339, 254, 253, 252, 256, 341, 463]) lids[2 * k] = 1 - lids[2 * k];
+      const kept2396 = SS.underEyeMarks({...map, uv: lids}, [120, 80, 70], 0.55, "under the eyes");
+      ok(kept2396.length === 2 && kept2396.every((x, n) => Math.abs(x.u - ue[n].u) < 0.03 && Math.abs(x.v - ue[n].v) < 0.03), "with the lid edges on one half: " + kept2396.map(x => [x.u, x.v]).join(" "));
     });
 
     await check("Studio: Try on lists clothes and hair, and says why when it can't", async () => {
@@ -2218,6 +2222,12 @@
         eq(thigh(), turn["o-sit"], "with the head turned: sits too");
         await open(sim(0, "o-sit", undefined, bent(2, [0, 0, 0.6, 0.8])));
         eq(thigh(), [0, 0, 0.6, 0.8], "a leg moved by hand is kept");
+        // (2383) held out of a cuddle asleep, a pose keeps its shut eyes, in the scene saved too; another pose opens them
+        await open(sim(0, "", undefined, {...stood, shut: true}));
+        const lid = () => { const v = X.state.view, ex = v.express; let w; v.express = x => { w = x; }; try { X.kit.express(X.state.actors[0]); } finally { v.express = ex; } return w; };
+        eq([lid(), X.kit.sceneDoc().sims[0].pose.shut], [{l_eye: 1, r_eye: 1}, true], "held asleep: eyes shut, and saved so");
+        await open(sim(0, "", undefined, stood));
+        eq([lid(), X.kit.sceneDoc().sims[0].pose.shut], [null, undefined], "held awake: open");
         await open(sim(0, "c-kisscheek-a", 1, stood), sim(1, "c-kisscheek-b", 0, stood));
         eq(thigh(), turn["c-kisscheek-a"], "a couple pose too");
         const {...spec} = (await api("/api/studio/photosims")).sims.find(x => x.id === made[1]);

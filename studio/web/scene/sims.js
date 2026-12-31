@@ -53,7 +53,7 @@
       timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}})), camtrack: S.scene.camtrack || null};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
-    return {...r, keys: r.keys || [], sound: r.sound || null, motion: r.motion || null, wear: r.wear || null, place: {...r.place}, seat: r.seat && {...r.seat}, ...(r.oneSpot ? {oneSpot: {...r.oneSpot}} : {}), pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
+    return {...r, keys: r.keys || [], sound: r.sound || null, motion: r.motion || null, wear: r.wear || null, place: {...r.place}, seat: r.seat && {...r.seat}, ...(r.oneSpot ? {oneSpot: {...r.oneSpot}} : {}), pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice()), ...(a.sk.shut ? {shut: true} : {})} : r.pose};
   };
   const put = (part, v) => {
     if (part === "items") {
@@ -379,6 +379,7 @@
     if (a.rec.keys?.some(k => oldSide(a, k.t))) a.rec.keys = a.rec.keys.map(k => ({...k, t: sideFix(a, k.t.map(x => x.slice()))}));
     if (!p || !a.sk || p.q.length !== a.sk.q.length || stoodUp(a, p)) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); if (a.sk) holdStill(a); return; }
     a.sk.q = p.q.map(x => x.slice()); a.sk.t = p.t.map(x => x.slice());
+    if (p.shut) a.sk.shut = true; else delete a.sk.shut;
   }
   function syncItems() {   // the furniture's drawings follow the scene's list (each kind and style fetched once)
     const ck = (key, model, dress) => `${key}|${model || ""}|${dressText(dress)}`, have = new Map(S.items.map(it => [ck(it.key, it.stage?.model, it.stage?.dress), it]));

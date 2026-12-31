@@ -3,8 +3,9 @@
   // Scene reads a placed lot's), drawn by Scene's S3View. Its canvas is kept across redraws of the screen (a new
   // canvas would need a new 3D context each time); drag it to turn round the lot.
   const VIEW3_HINT = `${VIEW_HINT}. Doors, windows and furniture aren't drawn here.`;   // (2392)
-  // (2392) the game's daylight on a lot, as Scene has it (GAME_STATES.day; the lot isn't turned half round here): under a portrait's lights a grey roof looked cream
-  const DAYLIGHT = [[[1.5, 1.2, 2], [0.728, 0.78, 0.681]], [[-1.5, -1.2, 2], [0.15, 0.166, 0.15]], [[1, 1, -1], [0.188, 0.166, 0.184]], [[1, -1.2, 1], [0.188, 0.197, 0.182]], [[-2, 2, 1], [0.656, 0.69, 0.639]], [[0, 0, 1], [0.188, 0.207, 0.205]]];
+  // (2392) a plain daylight: under a portrait's lights a grey roof looked cream, and under Scene's day a white wall was nearly black on its
+  // shaded side. Light from every side and above, so each wall shows its own colours, and a sun to tell the sides apart
+  const DAYLIGHT = [[[1, 0, 0], 1], [[-1, 0, 0], 1], [[0, 1, 0], 1], [[0, -1, 0], 1], [[0, 0, 1], 0.5], [[1.5, 1.2, 2], 0.35]].map(([from, k]) => [from, [k, k, k]]);
   const V3 = {mode: "plan", on: false, cv: null, view: null, yaw: Math.PI / 2, tilt: -0.75, zoom: 1, gen: 0, msg: "", t: 0};   // (pi / 2: from the street)
   let scripts3dP = null;
   const scripts3d = () => (scripts3dP ||= ["/studio/s3math.js", "/studio/s3view.js"].reduce((p, src) => p.then(() => window[src.includes("math") ? "S3" : "S3View"] ? null

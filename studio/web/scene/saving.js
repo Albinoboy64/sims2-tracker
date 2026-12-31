@@ -2,7 +2,7 @@
   function sceneDoc() {   // the scene object as it's saved: poses written in from the skeletons
     const sc = S.scene;
     return {...sc, sims: sc.sims.map((r, i) => {
-      const a = act(i), pose = a?.sk ? {q: a.sk.q.map(x => x.map(c => Math.round(c * 1e5) / 1e5)), t: a.sk.t.map(x => x.map(c => Math.round(c * 1e5) / 1e5))} : r.pose || null;
+      const a = act(i), pose = a?.sk ? {q: a.sk.q.map(x => x.map(c => Math.round(c * 1e5) / 1e5)), t: a.sk.t.map(x => x.map(c => Math.round(c * 1e5) / 1e5)), ...(a.sk.shut ? {shut: true} : {})} : r.pose || null;
       const {oneSpot, ...kept} = r;   // (1.04: asMade's flag isn't saved; a partner that never opened would keep it, and the server refuses it)
       const spot = oneSpotOf(r);   // (1.06 review: a couple half moved is saved on the spot they shared, to be moved again when it opens)
       const place = {...r.place, ...(spot || {})};   // (Part 9: a turn past half a circle is saved as its own within one, so it never grows out of range)

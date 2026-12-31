@@ -375,19 +375,21 @@
     return out;
   }
   // (E5) an interaction stopped where it is, both kept as they are at that moment: their own poses from then on
+  // (2383) held asleep, their eyes stay shut: marked on the pose itself (shut), so it goes when another pose is put on them
+  const SLEEPERS = {bedspoon: [0, 1], cribtuck: [1]};
   async function holdPair() {
     const p = S.playing;
     if (!p?.key || !p.who?.every(a => a?.sk && a.shown?.bones)) return;
-    const kept = p.who.map(a => ({a, i: S.actors.indexOf(a), sk: poseFrom(a.sk, a.shown.bones), place: {...a.rec.place}})).filter(x => x.i >= 0);
+    const kept = p.who.map((a, n) => ({a, i: S.actors.indexOf(a), shut: !!SLEEPERS[p.key]?.includes(n), sk: poseFrom(a.sk, a.shown.bones), place: {...a.rec.place}})).filter(x => x.i >= 0);
     stopPlay();
     await change(kept.map(x => "s" + x.i), async () => {
-      for (const {a, i, sk, place} of kept) {
+      for (const {a, i, sk, place, shut} of kept) {
         const r = simRec(i);
         a.pins = null; a.pending = null;
         if (r.seat || /^(o|u|c|b)-/.test(r.stance || "")) { r.seat = null; r.stance = ""; r.with = ""; }   // (held where the interaction has them, no longer in a seat's own pose)
         Object.assign(r.place, place); r.hands = ""; r.look = "";
         await refresh();
-        if (a.sk && a.sk.q.length === sk.q.length) { a.sk.q = sk.q; a.sk.t = sk.t; }
+        if (a.sk && a.sk.q.length === sk.q.length) { a.sk.q = sk.q; a.sk.t = sk.t; if (shut) a.sk.shut = true; else delete a.sk.shut; express(a); }
       }
     });
     for (const {a} of kept) posed(a);

@@ -241,7 +241,7 @@
   }
   function photoDialog(edit = null) {
     const ph = {run: 0, sexTouched: !!edit, accOn: PH.accOn ?? (edit ? !!Object.keys(edit.acc || {}).length : undefined), sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0, more: [], moreN: 0, unread: [...(edit?.photos || [])]};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
-    if (ph.id) { ph.saved = photoKey(ph); lowSeed(ph.id, ph.spec); }   // (8.38: as opened; 1451: and a bottom that was found is still one)
+    if (ph.id) { ph.saved = photoKey(ph); ph.savedPick = edit.pick || 0; lowSeed(ph.id, ph.spec); }   // (8.38: as opened; 1451: and a bottom that was found is still one)
     ph.keep = ph.savedKeep = edit ? !!edit.photo : store.get("scPhKeep", true);   // (8.41: kept unless the player unticks it, which is remembered)
     PH.open = ph;   // (the bench reads the whole fit from here: the dialog shows one slider group, in steps of 5)
     ph.byShape = !!store.get("scPhByShape", false);   // (P1)
@@ -1831,11 +1831,11 @@
             } catch (er) { return toast(`Couldn't keep the other photos: ${stopped(why(er))} Try again, or untick Keep the photos.`, true); }
           }
           let got;
-          const sent = photoKey(ph);   // (8.38: what's being saved; anything changed while it's on its way is still unsaved)
+          const sent = photoKey(ph), pick = ph.pick || 0;   // (8.38: what's being saved; anything changed while it's on its way is still unsaved)
           try { got = await api("/api/studio/photosim", {sim: photoSent(ph), id: ph.id}); }   // (Phase 2: custom skin, colours and make-up; the photo's colours)   // (0.70c: glasses and jewellery, when ticked; 0.72: the body shape)
           catch (er) { return toast(couldnt("save them", er), true); }
           window.Studio?.photosChanged?.();
-          ph.saved = sent; ph.savedKeep = keep; lowKeep(got.id || ph.id, ph.spec);
+          ph.saved = sent; ph.savedPick = pick; ph.savedKeep = keep; lowKeep(got.id || ph.id, ph.spec);
           box.querySelector("#scPhLeave")?.remove();   // (Close without saving? is answered)
           const mates = S.actors.map(a => [a, mateOf(a.rec)]).filter(([, m]) => ph.id && m?.photo === ph.id).map(([a, m]) => [a, m, ageOf(m)]);
           await photoSims(true);

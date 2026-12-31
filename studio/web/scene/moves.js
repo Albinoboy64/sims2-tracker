@@ -118,7 +118,7 @@
     if (bad) { S.err = couldnt("keep that pose", bad[1]?.error || "the tracker didn't answer"); return sideAndTop(); }
     const sks = got.map(([i, g]) => [i, M.skeleton(g.studio)]).filter(([i, sk]) => act(i) === was.get(i) && act(i).sk && sk.q.length === act(i).sk.q.length);
     if (!sks.length) return;
-    await change(sks.map(([i]) => "s" + i), () => { for (const [i, sk] of sks) { const a = act(i); a.sk.q = sk.q; a.sk.t = sk.t; simRec(i).hands = ""; if (m.key.startsWith("seat:")) holdStill(a); } });
+    await change(sks.map(([i]) => "s" + i), () => { for (const [i, sk] of sks) { const a = act(i); a.sk.q = sk.q; a.sk.t = sk.t; delete a.sk.shut; simRec(i).hands = ""; if (m.key.startsWith("seat:")) holdStill(a); } });
     for (const [i] of sks) posed(act(i));
     draw(); sideAndTop();
   }
@@ -192,7 +192,7 @@
       // (on a seat, the hips where the seat's own way of sitting has them, so they sit on it)
       const rt = sk.at.root_trans;
       if (seat && rt !== undefined && a.start0?.t[rt]) sk.t[rt] = a.start0.t[rt].slice();
-      a.sk.q = sk.q; a.sk.t = sk.t; r.hands = "";
+      a.sk.q = sk.q; a.sk.t = sk.t; delete a.sk.shut; r.hands = "";
       a.camPose = {key, sig: JSON.stringify(a.sk.q)};
     });
     if (!S.open || act(i) !== a) return;

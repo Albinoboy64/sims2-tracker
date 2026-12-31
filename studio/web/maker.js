@@ -29,14 +29,14 @@
     {key: "outdoors", title: "Roofs, fences and ground", text: "Roof coverings, fences and ground paints in new colours or from a picture.", status: "ready", as: "walls"},
     {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas, bookcases, wardrobes, drawers and beds to your own sizes, used by Sims like the game's.", status: "ready"},
     {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "ready"},
-    {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for adults.", status: "ready"},
+    {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for their age.", status: "ready"},
     {key: "photohair", title: "Hair from a photo", text: "A new hairstyle made from the hair in a photo, in its own colour, for every age.", status: "ready"},
     {key: "shapes", title: "New shapes", text: "Clothes, hair, glasses and jewellery made looser, longer or larger, or reshaped in Blender.", status: "ready"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
   // (Phase 5) the start screen's groups, in the order players look for them; the Lot maker joins Homes in Phase 6
   const GROUPS = [["A Sim's looks", ["hair", "photohair", "hairstyles", "makeup", "eyes", "skins", "accessories", "pets"]], ["Clothes", ["clothes", "shapes"]],
                   ["Homes", ["furniture", "paintings", "walls", "outdoors", "tables", "decor"]]];
-  const LOOKS = new Set(GROUPS[0][1]);   // (made for a Sim's looks: Use on a photo Sim afterwards, P19)
+  const LOOKS = new Set(GROUPS[0][1].filter(k => k !== "pets"));   // (made for a Sim's looks, not a pet's: Use on a photo Sim afterwards, P19)
   const STYLES = [["even", "Even"], ["streaks", "Streaks"], ["ombre", "Ombré"], ["tips", "Tips"]];
   // (2390) hair's own words where it isn't hair
   const styleWord = (k, w) => ["walls", "accessories"].includes(M.kind) ? {ombre: "Fade", tips: "Edge"}[k] || w : w;
@@ -401,7 +401,7 @@
       + (M.kind === "furniture" && t.colours?.length > 1 ? `<label class="sc-field"><span>Base it on</span><select id="mkStart">${t.colours.map(([v, w]) => `<option value="${esc(v)}"${(r.start || t.default) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>` : "")
       + (many || M.kind === "furniture" ? `<label class="mk-check"><input type="checkbox" id="mkKeep"${r.keep ? " checked" : ""}> Keep the game's colours${/hat/i.test(t.label) ? " for the hat" : ""}</label>` : "") + (M.plan.unread ? `<p class="hint">One of its pictures couldn't be read, so that part stays as the game has it.</p>` : "")
       + (r.keep ? "" : `<div class="mk-sect">Colour</div>` + (t.areas ? partsTool(r, t) : "") + (["clothes", "furniture"].includes(M.kind) && r.style === "even" ? "" : `<div class="mk-seg" role="radiogroup" aria-label="Style">${STYLES.map(([k, w]) => `<button type="button" class="chip-btn${r.style === k ? " on" : ""}" role="radio" aria-checked="${r.style === k}" data-mk-style="${k}">${styleWord(k, w)}</button>`).join("")}</div>`)
-        + `<div class="mk-row">${sw("mkColour", tint(r), r.style === "even" ? "Colour" : "Main colour")}${r.style === "even" ? "" : sw("mkSecond", r.second, r.style === "tips" ? styleWord("tips", "Tips") : r.style === "ombre" ? "Ends" : "Streaks")}</div>${colourMore()}`
+        + `<div class="mk-row">${sw("mkColour", tint(r), r.style === "even" ? "Colour" : "Main colour")}${r.style === "even" ? "" : sw("mkSecond", r.second, r.style === "tips" ? styleWord("tips", "Tips") : r.style === "ombre" ? (styleWord("ombre", "") ? "Fades to" : "Ends") : "Streaks")}</div>${colourMore()}`
         + (r.style === "even" ? "" : `<label class="sc-field"><span>How much of the second colour</span><input type="range" id="mkAmount" min="5" max="95" step="5" value="${r.amount}"></label>`)
         + `<details class="mk-more"${M.photo ? " open" : ""}><summary>Colour from a photo</summary>${photoTool()}`
         + `<div class="mk-row"><label class="mk-check"><input type="radio" name="mkPickFor" value="colour"${M.pickFor === "colour" ? " checked" : ""}> Main colour</label>`
@@ -469,7 +469,7 @@
     if (M.kind === "furniture") return `In Buy mode, it's one more colour of this piece, listed first with a star.`;
     if (outdoor()) return `In Build mode's ${{roof: "roof coverings", fence: "fences", terrain: "ground paints"}[M.plan.what]}, with the game's own.`;
     if (M.kind === "walls") return `In Build mode's ${M.plan.what === "floor" ? "floor coverings" : "wall coverings"}, with the game's own ${esc(M.plan.subsort || "")}.`;
-    if (M.kind === "makeup") return `In Create-a-Sim's face choices, it's one more ${esc(M.plan.what)}, listed first with a star.`;
+    if (M.kind === "makeup") return `In Create-a-Sim's face choices, it's with the game's ${esc(M.plan.what)}, listed first with a star.`;
     if (M.kind === "accessories") return `In Create-a-Sim's ${M.plan.what === "glasses" ? "glasses" : "jewellery"}, listed first with a star. Lenses keep the game's colour.`;
     if (M.kind === "pets") return `In Create-a-Sim's pets, among the coat colours for ${esc(M.plan.from)}, for the coat or any marking.`;
     if (M.kind === "skins") return `In Create-a-Sim's skin tones, marked with a star, for every age.`;
@@ -1004,7 +1004,7 @@
     draw();
   }
   async function askPut(hood, check = null) {
-    const c = check && check.cost != null ? `&adds=${check.cost}&medium=${check.cost_medium}` : "";
+    const c = check && check.cost != null ? `&adds=${check.cost}&medium=${check.cost_medium ?? check.cost}` : "";
     const g = (await api(`/api/memorypeak?hood=${encodeURIComponent(hood)}${c}`).catch(() => null))?.gauge;
     const w = g?.near ? `⚠ ${g.line}` : "";   // (E39: only when it's close to the game's limit)
     const none = (await api(`/api/studio/made/ready.json?hood=${encodeURIComponent(hood)}`).catch(() => null))?.downloads === false;   // (E15)

@@ -1261,7 +1261,11 @@ button.tile:hover { border-color: var(--accent); }
 .chal-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); padding: 6px 0; }
 .chal-edit input, .chal-edit select, #chalKind, #chalPreset, #chalFounder, #miniName, #miniPts { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .chal-edit input[type=checkbox] { padding: 0; }
-.chal-edit input[type=number] { width: 88px; }
+#chalKind { max-width: 100%; }
+.chal-edit input[type=number] { width: max(88px, 4rem); appearance: textfield; }   /* (no arrows: they took the room the number needs) */
+.chal-edit input[type=number]::-webkit-inner-spin-button { appearance: none; }
+.chal-edit small input[type=number] { width: max(100px, 5.5rem); }
+.chal-edit select[data-f=mode], .chal-edit-head .h-mode { width: max(110px, 6.4rem); }
 .chal-edit input[data-f=label] { flex: 1 1 100%; min-width: 0; }   /* (2392: its name in full, the rest under their headings below it) */
 .chal-edit input[data-f=category] { flex: 0 1 120px; width: 120px; min-width: 60px; }
 
@@ -1379,8 +1383,7 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .chal-src { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; white-space: nowrap; vertical-align: 1px; }
 .chal-edit-head { font-size: .75rem; font-weight: 600; color: var(--muted); padding: 2px 0; }
 .chal-edit .h-on { flex: none; width: 1.75rem; }
-.chal-edit-head .h-mode { width: 110px; }
-.chal-edit-head .h-num { width: 88px; }
+.chal-edit-head .h-num { width: max(88px, 4rem); }
 .chal-edit-head .h-cat { flex: 0 1 120px; width: 120px; min-width: 60px; }
 .chal-edit-head .h-x { width: 28px; }
 .chal-saved { color: var(--accent-strong); font-weight: 600; }

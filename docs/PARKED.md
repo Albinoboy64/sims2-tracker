@@ -13,7 +13,7 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 - Moving a household in Rotation has an Undo.
 - In Studio, a saved scene can be renamed, and an unsaved one you open again can't be lost.
 - Photo Sims keep every choice you make by hand when they're matched again, and sleeping Sims in Scene have their eyes shut.
-- The Lot maker's 3D view shows walls and roofs in their right colours.
+- The Lot maker's 3D view shows walls and roofs in their right colours, and walls beside or above a lower roof are no longer missing there or on lots in Scene.
 - Text at the largest sizes no longer overlaps or runs off the panel.
 - Many smaller mends to wording, the keyboard and messages.
 

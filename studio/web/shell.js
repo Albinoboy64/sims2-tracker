@@ -412,7 +412,7 @@
     if (plan.error) return toast(plan.error, true);
     const ticks = plan.private.map((p, i) => `<label class="sh-tick"><input type="checkbox" data-sh-key="${esc(p.key)}"${p.ticked ? " checked" : ""}> <span>${esc(p.label)}${p.size ? ` <span class="hint">(${shSize(p.size)})</span>` : ""}</span></label>`).join("");
     const html = `<p>${SH_WHAT[kind] || ""}</p>` + shList("In the file", plan.lines) + shList("Left out", plan.left_out)
-      + (plan.needs?.length ? shList("Your friend needs these too", [...new Set(plan.needs.map(x => x.what))].map(w => { const n = new Set(plan.needs.filter(x => x.what === w).map(x => x.name)).size; return n > 1 ? `${n} of: ${w}` : `A ${w}`.replace(/^A (custom (clothes|glasses|earrings|eyebrows|brows))/, "$1").replace(/^c/, "C"); }))
+      + (plan.needs?.length ? shList("Your friend needs these too", [...new Set(plan.needs.map(x => x.what))].map(w => { const n = new Set(plan.needs.filter(x => x.what === w).map(x => x.name)).size; return n > 1 ? `${n} of: ${w}` : `A ${w}`.replace(/^A (custom (clothes|glasses|earrings|eyebrows|brows|stubble|eyeshadow|eyeliner|blush|lipstick|facial hair|nose jewellery))/, "$1").replace(/^c/, "C"); }))
         + `<p class="hint">They come from your Downloads folder and aren't in the file. Without them your friend sees the game's choice instead.</p>` : "")
       + (ticks ? `<h3 class="sh-h">${kind === "all" ? "Your own photos and video" : "Photos and video of real people"}</h3>${ticks}`
         + `<p class="hint">${kind === "all" ? "This file is for you. It can hold your own photos, so use Share to send things to others." : `Left out unless you tick them. ${esc(plan.hint)}`}</p>` : "")
@@ -465,7 +465,7 @@
         const WORDS = {photo: "Photo Sims", scene: "A scene", made: "Made items", video: "A video project", all: "All of someone's Studio work", lot: "A lot"};
         const html = `<p>${esc(WORDS[pv.kind] || "Studio work")} shared from Sims 2 Tracker ${esc(pv.made_with || "")}${pv.made ? ` on ${esc(shDate(pv.made))}` : ""}.</p>`
           + shList("Will be added to your Studio", pv.adds) + shList("Not on this PC", pv.missing)
-          + (pv.made_items ? `<h3 class="sh-h">Made items for your game</h3><p>${pv.made_items === 1 ? "1 made item" : `${pv.made_items} made items`}. ${pv.made_items === 1 ? "It's" : "They're"} made again from your own game's files and checked like everything Studio makes, and go into your game only when you press <b>Put in the game</b> in Make for the game, with Undo.</p>` : "")
+          + (pv.made_items ? `<h3 class="sh-h">Made items for your game</h3><p>${pv.made_items === 1 ? "1 made item" : `${pv.made_items} made items`}. ${pv.made_items === 1 ? "It's" : "They're"} made again from your own game's files and checked like everything Studio makes, and ${pv.made_items === 1 ? "goes" : "go"} into your game only when you press <b>Put in the game</b> in Make for the game, with Undo.</p>` : "")
           + shList("Left out by the sender", pv.left_out)
           + `<p class="hint">Nothing of yours is replaced: anything already here stays as it is.</p>`;
         if (!await ask({title: `Open “${pv.title || f.name}”`, html, ok: "Add to my Studio"})) { api("/api/studio/share/upload", {op: "cancel", token}).catch(() => {}); return; }
