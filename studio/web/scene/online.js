@@ -1567,7 +1567,8 @@
         }
         if (t.id === "scPhAcc") { ph.accOn = t.checked; if (t.checked) sp.acc = accSeen(ph); else { delete sp.acc; delete sp.macc; if (sp.lens) ph.lensKept = sp.lens; delete sp.lens; } settings(); show(); }
         const lensed = lensChange(ph, t);   // (P8)
-        if (lensed) { if (lensed === "all") settings(); show(); }
+        if (lensed === "look") { const said = prog.textContent; t.disabled = true; waitText(prog, "Looking for the glasses in the photo…"); await lensLook(ph, sp); if (!box.isConnected) return; prog.textContent = said; }
+        if (lensed) { if (lensed !== "sim") settings(); show(); }
         if (t.id.startsWith("scPhAcc-")) { const k = t.id.slice(8), m = {...(sp.acc || {})}, c = {...(sp.macc || {})}, [own, fam, look] = t.value.startsWith("c:") ? t.value.split(":") : []; delete c[k]; if (own) { m[k] = look; c[k] = fam; } else if (t.value) m[k] = t.value; else delete m[k]; sp.acc = m; if (Object.keys(c).length) sp.macc = c; else delete sp.macc; if (k === "glasses") { if (!m.glasses && sp.lens) { ph.lensKept = sp.lens; delete sp.lens; } settings(); } show(); }
         if (t.id.startsWith("scPhMk-")) { const k = t.id.slice(7), m = {...(sp.makeup || {})}; delete m[k]; if (t.value && !cid) m[k] = t.value; sp.makeup = m; setCmk(k, cid); show(); }
         if (t.id.startsWith("scPhMark-")) { const m = sp.marks?.[+t.id.slice(9)]; if (m) { if (t.checked) delete m.off; else m.off = true; show(); } }

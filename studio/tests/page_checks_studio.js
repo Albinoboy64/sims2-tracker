@@ -1701,6 +1701,9 @@
         ok(none.lensPlain && plain.gap === 0.74 && plain.rim === 0.02, "(2346) a plain outline when none were seen: " + JSON.stringify(plain));
         const again = SS.lensFind(none, true);
         ok(!none.lensPlain && Math.abs(again.gap - 0.76) < 0.02, "and looked for when asked");
+        const back = {src: cv, L}, tick = {id: "scPhLens", checked: true}, afresh = SS.lensFind(back);
+        ok(!back.lensPlain && Math.abs(afresh.gap - 0.76) < 0.02, "(2350) not looked at yet isn't none seen");
+        eq([SS.lensChange({src: cv, L, spec: {}}, tick), SS.lensChange({src: cv, L, glasses: null, spec: {}}, tick)], ["look", "all"], "(2350) a saved one's photo is looked at first");
       }
       // P9: a solid beard's outline by its sliders, held to what the game's can take; only one well below the chin is worn unasked
       {

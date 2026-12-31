@@ -53,6 +53,9 @@ class LensShapeTests(unittest.TestCase):
         self.assertEqual(ss._photo_spec(spec)["lens"], ROUND)
         self.assertNotIn("lens", ss._photo_spec({**spec, "acc": {"nose": "noseringc_gold"}}), "never without glasses")
         self.assertNotIn("lens", ss._photo_spec({**spec, "lens": {"r": []}}))
+        self.assertEqual(ss._photo_spec({**spec, "lens": {**ROUND, "side": -0.107}})["lens"], {**ROUND, "side": -0.107}, "(2350) where they are in the photo is kept")
+        for bad in (2, float("nan"), "0", True, None):
+            self.assertNotIn("lens", ss._photo_spec({**spec, "lens": {**ROUND, "side": bad}}))
 
     def test_the_lenses_take_the_shape_asked_for(self):
         P, lens, ends = pair()

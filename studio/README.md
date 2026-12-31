@@ -123,7 +123,8 @@ Create parts) fill the window.
   take an outline of 16 distances, how far apart they are, how low and how thick the rim is, all in parts of the distance between the eyes' outer corners, so it fits every age. Those
   corners are at one place in the texture on every one of the game's heads. The rim keeps its place round the lens, the bridge and arms follow it, the ears' ends stay, the lenses' own curve is
   kept, and the pair comes up to 1 cm forward where it would cut into the face. The first outline is the closed line round both eyes that best keeps to thin lines and edges the two lenses share;
-  the player sees it on the photo and moves it. Where the photo's reading found no glasses it starts from a plain outline (2346), with a button to look anyway. Kept with the photo Sim as `lens`. `LENS_IN_GAME` is off until a Legacy sitting.
+  the player sees it on the photo and moves it. Where the photo's reading found no glasses it starts from a plain outline (2346), with a button to look anyway. Kept with the photo Sim as `lens`, with how far
+  to one side they sit in the photo (`side`); a saved Sim opened again has its photo looked at for glasses when the box is ticked, not before (2350). `LENS_IN_GAME` is off until a Legacy sitting.
 - **The photo's facial hair** (P2, 30 Dec 2026, waiting for a release; `scene/beard_match.js`, `web/beard_looks.json`, `tools/beard_looks.py`, `server_parts/photo_beard.py`).
   - **Read** at fixed places of the head's own face texture, found on the photo from its face points: seven parts a side, each one's lightness, colour and grain against the bare cheek. Rules set on
     labelled photos say if there's any, then some or full at the moustache, chin and jaw; the sides of the mouth, under the lip and the cheeks follow by colour. The hair's colour is the darker half

@@ -4,12 +4,13 @@ they sit and how thick the rim is. Only the game's own points move, so its mesh,
 
 A photo Sim keeps it as "lens": {"r": how far the edge of the wearer's left lens is from its middle at LENS_N even angles, from the side away from
 the nose, upwards first; "gap": between the lenses' middles; "drop": how far those are below the line through the eyes; "rim": how thick the
-rim is}, all as parts of the distance between the eyes' outer corners, which every one of the game's heads has at one place in its
+rim is; "side", only for drawing it on the photo again: how far the pair sits to one side there}, all as parts of the distance between the eyes' outer corners, which every one of the game's heads has at one place in its
 texture (EYES)."""
 import math
 
 LENS_N = 16
 LIMITS = {"r": (0.08, 0.6), "gap": (0.4, 1.1), "drop": (-0.25, 0.35), "rim": (0.004, 0.09)}
+SIDE = (-1, 1)
 EYES = ((0.2854, 0.3953), (0.2892, 0.3942))   # (the outer corners in the texture; its two halves lie over each other)
 INNER = ((0.3563, 0.3770), (0.3601, 0.3759))
 CLEAR, FORWARD = 0.0015, 0.010                # metres they keep in front of the face, and the most they move forward for it
@@ -19,10 +20,11 @@ MOST = 0.012                                  # metres a point may go forward or
 def checked(v):
     """A photo Sim's "lens", or None if there's none it could be."""
     num = lambda x, k: type(x) in (int, float) and math.isfinite(x) and LIMITS[k][0] <= x <= LIMITS[k][1]   # noqa: E731
-    if not isinstance(v, dict) or set(v) != set(LIMITS) or not isinstance(v["r"], list) or len(v["r"]) != LENS_N or not all(num(x, "r") for x in v["r"]) \
+    side = v.get("side", 0) if isinstance(v, dict) else 0
+    if not isinstance(v, dict) or set(v) - {"side"} != set(LIMITS) or type(side) not in (int, float) or not SIDE[0] <= side <= SIDE[1] or not isinstance(v["r"], list) or len(v["r"]) != LENS_N or not all(num(x, "r") for x in v["r"]) \
             or not all(num(v[k], k) for k in ("gap", "drop", "rim")):
         return None
-    return {"r": [round(float(x), 3) for x in v["r"]], **{k: round(float(v[k]), 3) for k in ("gap", "drop", "rim")}}
+    return {"r": [round(float(x), 3) for x in v["r"]], **{k: round(float(v[k]), 3) for k in ("gap", "drop", "rim")}, **({"side": round(float(side), 3)} if side else {})}
 
 
 def eyes_of(points, uv):

@@ -90,22 +90,23 @@
     return {r, gap, drop, rim, side: at.side, sure: best.sure};
   }
   // ---- the panel: the photo close up with the outline on it, to pull into shape, and the same by sliders
-  const LENS_LIM = {r: [0.08, 0.6], gap: [0.4, 1.1], drop: [-0.25, 0.35], rim: [0.004, 0.09]}, lensIn = (k, v) => Math.max(LENS_LIM[k][0], Math.min(LENS_LIM[k][1], v));
+  const LENS_LIM = {r: [0.08, 0.6], gap: [0.4, 1.1], drop: [-0.25, 0.35], rim: [0.004, 0.09], side: [-1, 1]}, lensIn = (k, v) => Math.max(LENS_LIM[k][0], Math.min(LENS_LIM[k][1], v));
   const LENS_SLIDE = [["w", "Width", 0.2, 1], ["h", "Height", 0.2, 1], ["gap", "Apart", 0.4, 1.1], ["drop", "Lower on the face", -0.25, 0.35], ["rim", "Frame thickness", 0.004, 0.09]];
-  const lensTidy = l => ({r: l.r.map(v => +lensIn("r", v).toFixed(3)), gap: +lensIn("gap", l.gap).toFixed(3), drop: +lensIn("drop", l.drop).toFixed(3), rim: +lensIn("rim", l.rim).toFixed(3)});
+  const lensTidy = l => ({r: l.r.map(v => +lensIn("r", v).toFixed(3)), gap: +lensIn("gap", l.gap).toFixed(3), drop: +lensIn("drop", l.drop).toFixed(3), rim: +lensIn("rim", l.rim).toFixed(3), side: +lensIn("side", l.side || 0).toFixed(3)});   // (side: how far they sit to one side in this photo, for drawing them on it only)
   const lensSpan = r => { const X = r.map((v, k) => v * Math.cos(2 * Math.PI * k / LENS_N)), Y = r.map((v, k) => v * Math.sin(2 * Math.PI * k / LENS_N)); return {w: Math.max(...X) - Math.min(...X), h: Math.max(...Y) - Math.min(...Y)}; };
   const lensPhoto = ph => !!(ph.src && ph.L);
   const LENS_FINE = 0.015;   // (2345: a finer rim than this breaks up on the Sim, so none starts finer; the slider goes there)
-  // the photo's outline, or a plain one: also where no glasses were seen in it, unless it's asked for (again)
+  const lensSide = ph => lensPhoto(ph) && ph.spec?.lens?.side || 0;
+  // the photo's outline, or a plain one: also where the photo was read and no glasses were seen in it, unless it's asked for (again)
   function lensFind(ph, again = false) {
     let got = null;
-    ph.lensPlain = lensPhoto(ph) && !ph.glasses && !again;   // (2346)
+    ph.lensPlain = lensPhoto(ph) && ph.glasses !== undefined && !ph.glasses && !again;   // (2346)
     if (lensPhoto(ph) && !ph.lensPlain) try {
       const cv = document.createElement("canvas"); cv.width = ph.src.width; cv.height = ph.src.height;
       cv.getContext("2d", {willReadFrequently: true}).drawImage(ph.src, 0, 0);
       got = lensGuess(cv, ph.L);
     } catch (er) { console.warn("the glasses' outline:", er); }
-    ph.lensSide = got?.side || 0; ph.lensFor = ph.L;
+    ph.lensFor = ph.L;
     return lensTidy(got ? {...got, rim: Math.max(LENS_FINE, got.rim)} : {...LENS_START, r: lensRound(0.25, 0.2)});
   }
   function lensHtml(ph, sp) {
@@ -119,18 +120,18 @@
         + (lensPhoto(ph) ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhLensAgain" title="Finds the outline in the photo afresh">${ph.lensPlain ? "Find them in the photo" : "Start again from the photo"}</button></div>` : "") + `</div>`);
   }
   // what the close-up shows: the photo levelled by the eyes, or a plain ground; to and from the eyes' own terms
-  const lensView = (ph, cv) => { const q = cv.width / 1.8, x = ph.lensSide || 0; return {q, to: (a, b) => [cv.width / 2 + (a - x) * q, cv.height / 2 + (b - 0.06) * q], from: (X, Y) => [(X - cv.width / 2) / q + x, (Y - cv.height / 2) / q + 0.06]}; };
+  const lensView = (ph, cv) => { const q = cv.width / 1.8, x = lensSide(ph); return {q, to: (a, b) => [cv.width / 2 + (a - x) * q, cv.height / 2 + (b - 0.06) * q], from: (X, Y) => [(X - cv.width / 2) / q + x, (Y - cv.height / 2) / q + 0.06]}; };
   function paintLens(set, ph) {
     const cv = set.querySelector("#scPhLensCv"), l = ph.spec?.lens;
     if (!cv || !l) return;
-    if (lensPhoto(ph) && ph.lensFor !== ph.L) { lensFind(ph); ph.lensPlain = false; }   // (a saved one opened again: where the pair sits in this photo)
+    ph.lensFor = ph.L;   // (also one saved before, opened again)
     const g = cv.getContext("2d"), V = lensView(ph, cv);
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#3a3f45"; g.fillRect(0, 0, cv.width, cv.height);
     if (lensPhoto(ph)) {
       const F = lensFrame(ph.L, ph.src.width, ph.src.height), o = F.to(0, 0), u = F.to(1, 0), c = V.to(0, 0), k = V.q / F.d;
       g.save(); g.translate(...c); g.rotate(-Math.atan2(u[1] - o[1], u[0] - o[0])); g.scale(k, k); g.translate(-o[0], -o[1]); g.imageSmoothingQuality = "high"; g.drawImage(ph.src, 0, 0); g.restore();
     } else { g.strokeStyle = "#8a9099"; g.lineWidth = 3; for (const s of [1, -1]) { g.beginPath(); g.ellipse(...V.to(s * 0.35, 0), 0.15 * V.q, 0.055 * V.q, 0, 0, 7); g.stroke(); } }
-    const side = ph.lensSide || 0;
+    const side = lensSide(ph);
     for (const s of [1, -1]) {
       const at = (t, more = 0) => { const r = lensAt(l.r, t) + more; return V.to(side + s * (l.gap / 2 + r * Math.cos(t)), l.drop - r * Math.sin(t)); };
       const ring = more => { g.beginPath(); for (let a = 0; a <= 96; a++) g[a ? "lineTo" : "moveTo"](...at(2 * Math.PI * a / 96, more)); g.closePath(); };
@@ -142,7 +143,7 @@
   // a drag on the close-up: near the outline it pulls that part of it, inside a lens it moves the pair
   function lensDrag(set, ph, done) {
     let hold = null;
-    const where = e => { const cv = e.target, b = cv.getBoundingClientRect(), [x, y] = lensView(ph, cv).from((e.clientX - b.left) * cv.width / b.width, (e.clientY - b.top) * cv.height / b.height); return [x - (ph.lensSide || 0), y]; };
+    const where = e => { const cv = e.target, b = cv.getBoundingClientRect(), [x, y] = lensView(ph, cv).from((e.clientX - b.left) * cv.width / b.width, (e.clientY - b.top) * cv.height / b.height); return [x - lensSide(ph), y]; };
     const round = (l, s, x, y) => { const X = s * x - l.gap / 2, Y = l.drop - y; return [Math.hypot(X, Y), Math.atan2(Y, X)]; };
     set.addEventListener("pointerdown", e => {
       const l = ph.spec?.lens;
@@ -178,9 +179,17 @@
     } else ph.spec.lens = lensTidy({...l, [k]: v});
     return true;
   }
-  // a change in the panel: "all" when the settings are drawn again too, "sim" for their picture only
+  // the outline once the photo has been looked at for glasses: a saved photo Sim opened again hasn't been (2350)
+  async function lensLook(ph, sp) {
+    const L = ph.L, gl = await glassesFrom(ph.src, L).catch(er => { console.warn("glasses:", er); });
+    if (ph.L !== L || ph.spec !== sp) return;
+    ph.glasses = gl;   // (undefined when it couldn't be read: then the outline is looked for)
+    if (sp.acc?.glasses) sp.lens = lensFind(ph);
+  }
+  // a change in the panel: "look" when the photo has to be looked at first, "all" when the settings are drawn again too, "sim" for their picture only
   function lensChange(ph, t) {
     const sp = ph.spec;
+    if (t.id === "scPhLens" && t.checked && ph.glasses === undefined && lensPhoto(ph) && !(ph.lensKept && ph.lensFor === ph.L)) return "look";
     if (t.id === "scPhLens") { if (t.checked) sp.lens = ph.lensKept && (!lensPhoto(ph) || ph.lensFor === ph.L) ? ph.lensKept : lensFind(ph); else { ph.lensKept = sp.lens; delete sp.lens; } return "all"; }
     return /^scPhLens-/.test(t.id) && sp?.lens ? "sim" : "";
   }
