@@ -3775,6 +3775,10 @@ and to choose the two weights, and nothing of theirs ships; the figures above ar
 On the tuning half all three were right for 51% (24% before) and 62% (35%). The weights hardly matter: arms and legs covered at 0.2 to 0.6 and the whole figure at 0.2 to 0.5 give 43 to 46% and 69 to 71% on
 the judged half. No photos of children, teens or elders, and no Downloads clothes, were tried.
 
+**The owner's blind sheet** (31 Dec 2026, 11 of these photos, the two ways' first choices drawn side by side in mixed order, one person's view): the choice by colour was closer in 9, the choice by shape in 2.
+Some had a better bottom half and a worse top, or the other way about. Several went against the kind of clothes in the photo (a jacket and trousers for a long navy dress), and the owner confirmed they marked the closest. So the
+percentages above, which count only the kind, sleeves and length, don't say what looks closest to a person: matching by shape stays off unless ticked. Not tried: each half chosen on its own, or shape and colour together.
+
 ## Five ideas measured, one kept (27 Dec 2026, after 8.88)
 
 - **The closest bottom (637): kept.** 24 of the game's own Sims drawn in their clothes, their outfit looked for: in the first five 11 times before, 13 with the bottom
