@@ -2,6 +2,11 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.10", ["Eyebrows and facial hair you make in Make for the game now come in every hair colour, grey for elders, so they stay on when a Sim's hair changes. For ones you made before, press Undo and make them again.",
+            "Facial hair and brows in the photo's colour are closer to the photo, above all on dark skin.",
+            "When Studio sees no facial hair in a man's photo it says so, with what to choose if he has some.",
+            "Opening a saved photo Sim just after starting the tracker shows how far it has got reading the game's files."],
+    []],
   ["9.09", ["New photo Sim: a beard well below the chin becomes a Solid beard, the game's own full one in the photo's outline. Choose it under Facial hair, and drag the outline on the photo or use the sliders. Where only the outline shows a beard, a button offers one. Into the game it goes painted on the face for now.",
             "New photo Sim: earrings in the photo are picked with Glasses and jewellery: studs and hoops, in gold, silver or the nearest stone. Hanging ones are offered, not put on.",
             "Photo Sims: \"Shape the glasses to the photo\" gives their pair the photo's lenses. The outline is drawn on the photo, to drag into place or change with sliders. Into the game they go in the game's own shape for now.",
