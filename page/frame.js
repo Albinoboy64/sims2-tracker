@@ -517,6 +517,7 @@ $("#dBody").addEventListener("click", e => {
   if (go === "rotation") return openPanel({kind: "rotation"});
   if (go === "studio") return openPanel({kind: "studio"});
   if (go === "live") return openPanel({kind: "live"});
+  if (go === "backup" && t.getAttribute("aria-disabled")) return;
   if (go === "backup") return verAction({dataset: {verAct: "backup-live", key: current}}).then(() => setTimeout(() => panel?.kind === "today" && renderPanel(), 1500));
   if (go === "tour") return startTour("basics");
 });
@@ -840,7 +841,8 @@ async function todayExtras() {
 }
 $("#dBody").addEventListener("click", e => { if (e.target.closest("[data-today-again]") && panel?.kind === "today") todayExtras(); });
 $("#dBody").addEventListener("click", e => {
-  if (e.target.closest('[data-today="backup"]')) verAction({dataset: {verAct: "backup-live", key: current}}).then(() => setTimeout(todayExtras, 1500));
+  const b = e.target.closest('[data-today="backup"]');
+  if (b && !b.getAttribute("aria-disabled")) verAction({dataset: {verAct: "backup-live", key: current}});   // (its bar takes its place, and watchBackup draws this again at the end)
 });
 $("#dBody").addEventListener("click", e => { if (e.target.closest('[data-today="health"]')) $("#healthBtn").click(); });
 $("#dBody").addEventListener("click", e => {   // a goal on Today opens the Sim at their goal card

@@ -419,7 +419,7 @@ document.addEventListener("keydown", e => {
   if (e.target.closest?.("input, textarea, select, [contenteditable]") && !(k === "z" && e.target.dataset.untouched) || !data) return;   // (untouched: sim_notes.js)
   if (k === "b") {
     e.preventDefault();
-    verAction({dataset: {verAct: "backup-live", key: current}}).then(() => { if (panel?.kind === "today") setTimeout(todayExtras, 1500); });
+    verAction({dataset: {verAct: "backup-live", key: current}});
   } else if (k === "z") {
     const act = [...document.querySelectorAll("#toast .toast.show .toast-act:not([disabled])")].filter(b => b.textContent === "Undo").pop();
     if (!act) return;

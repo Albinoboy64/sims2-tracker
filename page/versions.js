@@ -409,9 +409,23 @@ const backupWatched = new Set();
 /* (1672) The keyboard was on Back up now, which goes while the backup is made: it waits on the backup's bar, and is on the
    button again after, unless it's been moved meanwhile. */
 let backupKey = false;
-const BACKUP_BTN = '[data-ver-act="backup-live"], [data-today="backup"], [data-h-backup]';
+const BACKUP_BTN = '[data-ver-act="backup-live"], [data-today="backup"], [data-h-backup], [data-today-start="backup"]';
+/* (1672, 2400) Every Back up now in sight for this neighbourhood says it's being done as it's pressed: the tracker takes a second or two
+   to answer. What comes back is called with true once the backup's started (each has its bar in its place, or beside it in the
+   Save check), or with false to put the words back. */
+function backupSaid(hood) {
+  const on = [...document.querySelectorAll(BACKUP_BTN)].filter(b => (b.dataset.key || current) === hood && b.getClientRects().length && !b.disabled && !b.getAttribute("aria-disabled"))
+    .map(b => { const words = b.querySelector("b") || b, was = words.textContent; words.textContent = "Backing up…"; b.setAttribute("aria-disabled", "true"); return {b, words, was}; });
+  return started => {
+    for (const {b, words, was} of on.filter(x => x.b.isConnected)) {
+      if (started && b.dataset.today) { b.outerHTML = backupProgHtml(hood, 0); continue; }
+      if (started && b.matches("[data-h-backup]")) { b.disabled = true; if (!$("#dActions [data-backup-prog]")) $("#dActions").insertAdjacentHTML("beforeend", backupProgHtml(hood, 0)); }
+      if (!started || !b.dataset.verAct) { words.textContent = was; b.removeAttribute("aria-disabled"); }
+    }
+  };
+}
 function backupKeys(done) {
-  const on = document.activeElement, lost = !on || on === document.body;
+  const on = document.activeElement, lost = !on || on === document.body || on.disabled;   // (a button just greyed still counts as having the keyboard for a moment)
   if (backupKey && !lost && !on.matches("[data-backup-prog]")) backupKey = on.matches(BACKUP_BTN);
   if (!backupKey) return;
   const seen = sel => [...document.querySelectorAll(sel)].find(x => x.getClientRects().length && !x.disabled);
@@ -440,7 +454,7 @@ async function watchBackup(hood) {
       document.querySelectorAll(`[data-backup-prog="${CSS.escape(hood)}"]`).forEach(el => el.remove());
       if (panel?.kind === "health" && current === hood) $("#dActions [data-h-backup]")?.removeAttribute("disabled");
       const last = r.last;
-      if (!last || last.at < since) { if (i >= 4) return backupKeys(true); continue; }
+      if (!last || last.at < since) { if (i < 4) continue; if (panel?.kind === "today" && current === hood) await todayExtras(); return backupKeys(true); }
       if (!last.ok) toast(couldnt(`back up ${name}`, last.message), true);
       else if (last.copy_error) toast(last.copy_error, true);
       else toast(`Backed up ${name}${last.kept ? `. ${last.kept}` : ""}`, false, last.kept ? 12000 : 0);
@@ -514,11 +528,13 @@ async function verAction(btn) {
   const today = vDate(Date.now() / 1000);
   if (act === "backup-live") {
     backupKey = !!document.activeElement?.matches(BACKUP_BTN);
-    if (btn.matches?.("button")) { if (btn.getAttribute("aria-disabled")) return; (btn.querySelector("b") || btn).textContent = "Backing up…"; btn.setAttribute("aria-disabled", "true"); }   // (1672: a small one said nothing for 3 s; drawn again below)
+    if (btn.matches?.("[aria-disabled]")) return;   // (pressed already)
+    const said = backupSaid(key);
     try {
       let r = await api(`/api/backup/${encodeURIComponent(key)}`, {});
       if (r.game && await sure("Back up while the game is open?", "A backup is safest with the game closed, or at least not while it's saving.", "Back up anyway"))
         r = await api(`/api/backup/${encodeURIComponent(key)}`, {anyway: true});
+      said(!!r.started);
       if (r.started) {   // the bar says it where one is drawn; a message only where none is (it covered the bar's words: review of 8617a8e)
         watchBackup(key);
         setTimeout(() => { if (![...document.querySelectorAll("[data-backup-prog]")].some(b => b.dataset.backupProg === key && b.getClientRects().length)) toast("Backing up. Your game isn't changed, and you can keep using the tracker"); }, 400);
@@ -526,7 +542,7 @@ async function verAction(btn) {
       if (r.busy) toast("A backup is already being made");
       if (panel?.kind === "versions") await renderVersionsPanel();
       backupKeys(!r.started && !r.busy);
-    } catch (e) { toast(couldnt("back up", e), true); if (panel?.kind === "versions") keepFocus(renderVersionsPanel); }
+    } catch (e) { said(false); toast(couldnt("back up", e), true); if (panel?.kind === "versions") keepFocus(renderVersionsPanel); }
     return;
   }
   if (act === "backup-stored") return verRun({action: "backup", key});

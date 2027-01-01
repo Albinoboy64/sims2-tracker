@@ -807,21 +807,8 @@ $("#drawer").addEventListener("click", async e => {
     if (next) next.focus(); else if (head) { head.tabIndex = -1; head.focus(); }
     return;
   }
-  if (e.target.closest("[data-h-backup]")) {
-    backupKey = !!document.activeElement?.matches(BACKUP_BTN);
-    try {
-      let r = await api(`/api/backup/${encodeURIComponent(current)}`, {});
-      if (r.game && await sure("Back up while the game is open?", "A backup is safest with the game closed, or at least not while it's saving.", "Back up anyway"))
-        r = await api(`/api/backup/${encodeURIComponent(current)}`, {anyway: true});
-      if (r.started) {
-        const b = e.target.closest("[data-h-backup]");   // the bar below says it (no message over it)
-        b.disabled = true;
-        if (!$("#dActions [data-backup-prog]")) $("#dActions").insertAdjacentHTML("beforeend", backupProgHtml(current, 0));
-        watchBackup(current); backupKeys();
-      }
-      if (r.busy) toast("A backup is already being made");
-    } catch (err) { toast(couldnt("back up", err), true); }
-  }
+  const hb = e.target.closest("[data-h-backup]");
+  if (hb && !hb.getAttribute("aria-disabled")) verAction({dataset: {verAct: "backup-live", key: current}});   // (2400: as everywhere else)
 });
 $("#healthBtn").onclick = () => hasData() && openPanel({kind: "health"});
 /* Brothers and sisters with identical genes, both born since the tracker started watching: the sign that the

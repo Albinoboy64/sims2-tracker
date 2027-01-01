@@ -3075,6 +3075,18 @@
         await until(() => go, "asked for"); go(); await until(() => q("#drawer [data-backup-prog]") && document.activeElement?.matches("[data-backup-prog]"), "the keyboard on its bar", 10000);
         busy = false; await until(() => document.activeElement?.matches(sel), "the keyboard back on Back up now", 15000);
         eq([made, /Backing up/.test(document.activeElement.textContent)], [1, false], "once, and it can be pressed again");
+        // (2400) Today's and the Save check's the same, and the words come back if the game is open and they say no
+        const press = async (open, sel, bar) => {
+          await closeAll(); openPanel(open); const b = await until(() => q(sel), "Back up now in " + open.kind, 15000); await sleep(300);
+          const at = q(sel); busy = true; go = null; at.focus(); at.click(); at.click();
+          ok(/Backing up/.test(at.textContent) && document.activeElement === at, `${open.kind}: said at once, with the keyboard still on it: ${at.textContent}`);
+          await until(() => go, "asked for"); go(); await until(() => document.activeElement?.matches("[data-backup-prog]") && document.activeElement.closest(bar), `${open.kind}: the keyboard on its bar`, 3000);
+          busy = false; await until(() => document.activeElement?.matches(sel), `${open.kind}: the keyboard back on it`, 15000);
+          eq([q(sel).textContent, q(sel).disabled, q(sel).getAttribute("aria-disabled")], ["Back up now", false, null], open.kind + ": as it was");
+        };
+        made = 0; await press({kind: "today"}, '#todayBackup [data-today="backup"]', "#todayBackup"); await press({kind: "health"}, "#dActions [data-h-backup]", "#dActions"); eq(made, 2, "once each");
+        const was = window.api; window.api = async (p, b) => p.startsWith("/api/backup/") ? {game: true} : was(p, b);
+        try { const b = q("#dActions [data-h-backup]"); b.click(); await until(() => q("#ask").open, "the question"); q("#askNo").click(); await until(() => b.textContent === "Back up now" && !b.getAttribute("aria-disabled"), "the words back after No"); } finally { window.api = was; }
         // a message's button, by mouse: the keyboard is where it was, or on the same control drawn again
         const box = q("#dBody").appendChild(document.createElement("p")), draw = () => { box.innerHTML = '<button class="btn" id="t1672" type="button">Remove</button>'; }; draw();
         q("#t1672").focus(); toast("Removed it", false, 9000, {action: {label: "Undo", run: draw}});
