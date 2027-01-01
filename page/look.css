@@ -23,7 +23,7 @@
 .d-head .face.icon { display: none; }
 .d-head:has(.face.icon) .d-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .d-head:has(.face.icon) .d-title h2 { font-size: 1rem; }
-.d-head:has(.face.icon) .d-title p { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-head:has(.face.icon) .d-title p { margin: 0; min-width: 0; line-height: 1.35; }   /* (2412) wraps rather than cut */
 .d-head-act { align-self: center; }
 .d-actions { padding-top: 6px; align-items: center; }
 .d-head:has(.face:not(.icon)) + *, .d-top:not(:has(.face.icon)) + .d-actions { padding-top: 0; }

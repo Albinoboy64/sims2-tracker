@@ -285,7 +285,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   life-stage portrait, their family, the game's own memories and milestones,
   which you can save as a picture. A heart and a thumb by their name
   rate their looks. Under it are **Pose in Scene**, **Family tree** and Find a
-  partner; ⋯ has their household, See in 3D, 👑 Mark as heir, Similar faces
+  partner; ⋯ has their household, See in 3D, Mark as heir, Similar faces
   and **Missing custom content** (the Sims check in the Downloads check).
 - **A Sim's menu in the table:** right-click a Sim's row, or press Shift+F10 (or
   the menu key) on it, to open their page, rate their looks, mark or unmark the
@@ -330,7 +330,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   pixels tall.
 - **Households:** each household's name stays at the top while you scroll
   through its Sims. Its rotation number opens Rotation with that household lit
-  up, and its 🏆 chip shows the challenge and its score (or offers ＋ Challenge or
+  up, and its trophy chip shows the challenge and its score (or offers ＋ Challenge or
   goal). A small dot marks something that changed in the last save: select it for
   that Sim's Timeline.
 - **Looks:** rate any Sim pretty (the heart) or ugly (the thumb) with one click in the Looks
@@ -496,10 +496,10 @@ sent anywhere.
 
 ### Legacy & challenges
 
-- **🏆 Legacy & challenges:** open a household and press **🏆 Start a challenge**: the
+- **Legacy & challenges:** open a household and press **Start a challenge**: the
   **Legacy Challenge (Core)**, the **Advanced Legacy Challenge** or a **Custom**
   one with your own rules. The tracker keeps the score from your saves,
-  counting from the family's first day, and shows 🏆 with the challenge and its
+  counting from the family's first day, and shows a trophy with the challenge and its
   score on the household's row. A Sim's goals stay with the Sim; a challenge
   started later shows them too (worth no points unless you give them some), so
   they never change a legacy score. One challenge runs per household; two legacy families

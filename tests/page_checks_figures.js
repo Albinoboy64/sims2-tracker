@@ -65,7 +65,7 @@ window.figureChecks = async ({check, ok, eq, until, sleep, settle, q, qa, closeA
     eq(weddingsOf([ev(A, "Tina Other", nt), ev(T, "", fullName(A))]).length, 1, "a new Tina");
     eq(weddingsOf([ev(A, "Tina Other", nt)]).length, 0, "the same Tina with another surname");
     const said = (old, now) => { const d = document.createElement("div"); d.innerHTML = describe({field: "custom_ltw", old, new: now}); return d.textContent.trim(); };
-    eq([said("", "Rich"), said("Rich", "Richer"), said("Rich", "Rich")], ["🎯 Custom goal set: Rich", "🎯 Custom goal changed: Richer (was Rich)", "🎯 Custom goal changed: Rich"], "the Timeline's words");
+    eq([said("", "Rich"), said("Rich", "Richer"), said("Rich", "Rich")], ["Custom goal set: Rich", "Custom goal changed: Richer (was Rich)", "Custom goal changed: Rich"], "the Timeline's words");
   });
 
   await check("224: Babies offers no alien pregnancy with a child, and says they're too young", async () => {

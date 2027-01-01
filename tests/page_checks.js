@@ -643,8 +643,8 @@
       ok(q("#dActions [data-lookalikes]") && q("#dActions [data-act='tree']"), "Similar faces or Family tree went missing from the ⋯ menu");
       const was = isHeir(s), prefs = data.prefs;
       try {
-        if (!hasLegacy()) {   // (8.37, item 14) no legacy yet: no 👑 Heir button
-          ok(!q("#dActions [data-heir]"), "👑 Heir offered without a legacy");
+        if (!hasLegacy()) {   // (8.37, item 14) no legacy yet: no Mark as heir button
+          ok(!q("#dActions [data-heir]"), "Mark as heir offered without a legacy");
           data.prefs = {...(prefs || {}), legacy_founder: s.guid}; renderPanel();
         }
         q("#dActions .sim-more").open = true; q("#dActions [data-heir]").focus(); q("#dActions [data-heir]").click();
@@ -685,7 +685,7 @@
       await until(() => panel?.kind === "sim" && panel.guid === s.guid && q("#goalCard"), "the Sim's goal card from Today");
       await closeAll();
       // 8.37 (interface item 16): a goal no longer starts a challenge. The household still offers ＋ Challenge, with
-      // a 🎯 tag for its goals, and Today shows no "Your challenge" for it.
+      // a target tag for its goals, and Today shows no "Your challenge" for it.
       const hadChal = challengeFor(s.family_id);
       loadChallenges();
       await until(() => chal?.hood === current && (chal.challenges || []).some(c => c.fam_id === s.family_id), "the household's goals loaded");
@@ -693,7 +693,7 @@
         ok(!challengeFor(s.family_id), "a goal started a challenge");
         render(); await settle();
         ok(q(`#grid [data-chal-start="${s.family_id}"]`), "＋ Challenge gone from a household with only goals");
-        ok(q(`#grid tr.hh[data-fam="${s.family_id}"] .tag.chal[data-sim]`)?.textContent.includes("🎯"), "no 🎯 goals tag on the household");
+        ok(q(`#grid tr.hh[data-fam="${s.family_id}"] .tag.chal[data-sim]`)?.querySelector("svg.ic"), "no goals tag with its icon on the household");
         ok(chalList().every(c => c.fam_id !== s.family_id), "the household's goals are listed as a challenge (Today, Challenges)");
         await api(`/api/challenges/${encodeURIComponent(current)}`, {action: "create", fam: s.family_id, preset: "custom", founder: null}).then(r => setChal(r, current));
         const made = challengeFor(s.family_id);
@@ -929,7 +929,7 @@
       changedIds = new Set(); render(); await settle();
       eq(q("#grid tr.hh > *").tagName + q("#grid tr.hh > *").getAttribute("scope"), "THrowgroup", "household rows aren't headings for their Sims");
       ok(/by household/.test(q("#grid caption")?.textContent || ""), "the table has no caption");
-      ok(!qa("#grid tbody tr:not(.hh) .heir").some(x => x.textContent.includes("🏆")), "a 🏆 still shows beside a name");
+      ok(!qa("#grid tbody tr:not(.hh) .heir").some(x => x.querySelectorAll("svg").length > 1), "a trophy still shows beside a name");
       const noChal = data.families.find(f => f.household && !challengeFor(f.id) && q(`#grid [data-chal-start="${f.id}"]`));
       if (noChal) {
         q(`#grid [data-chal-start="${noChal.id}"]`).click();
@@ -1346,7 +1346,7 @@
       chal = {hood: current, challenges: [core], presets: {custom: "Custom challenge", core: "Legacy Challenge (Core)", advanced: "Advanced Legacy Challenge"},
               rules_url: {core: "https://simslegacychallenge.com/x"}, kinds: {memory: {label: "A memory", auto: true, opts: {kinds: "strs"}}, manual_count: {label: "You keep count", auto: false, opts: {}}}};
       render();
-      ok(/🏆\s*Legacy Core · 4 points/.test(q('#main [data-chal="c0ffee01"]')?.textContent || ""), "the household shows its challenge and score: " + q('#main [data-chal="c0ffee01"]')?.textContent);
+      ok(/^\s*Legacy Core · 4 points/.test(q('#main [data-chal="c0ffee01"]')?.textContent || "") && q('#main [data-chal="c0ffee01"] svg.ic'), "the household shows its challenge and score: " + q('#main [data-chal="c0ffee01"]')?.textContent);
       eq(challengeFor(1)?.id, "c0ffee01", "the running challenge");
       window.fetch = async (url, opts) => { sent.push([String(url), opts && JSON.parse(opts.body)]); return new Response(JSON.stringify(chal), {status: 200}); };
       try {
@@ -2963,7 +2963,7 @@
 
     // ---------- Part 8, batch 2 ----------
     // Emoji the owner keeps (CLAUDE.md: Looks, heir, challenge, goal, warning), and plain symbols used as controls or marks
-    const P2_OK = new Set([..."👑🏆🎯⚠♥▶◀⏸✎★✓✗↺©®™"]);
+    const P2_OK = new Set([..."⚠♥▶◀⏸✎★✓✗↺©®™"]);
     const p2Bad = text => [...new Set([...String(text).matchAll(/\p{Extended_Pictographic}/gu)].map(m => m[0]).filter(c => !P2_OK.has(c)))];
     await check("Part 8 batch 2: no decorative emoji in the page's own text (P2)", async () => {
       await closeAll();
@@ -3422,7 +3422,7 @@
       ok(t.querySelector(".toast-act") && t.querySelector(".toast-x"), "Undo and close buttons");
       t.querySelector(".toast-act").click();
       ok(window.__undone, "Undo ran");
-      ok(ic("settings").startsWith("<svg") && /aria-hidden="true"/.test(ic("👑")), "icons and hidden emoji");
+      ok(ic("settings").startsWith("<svg") && /aria-hidden="true"/.test(ic("crown")) && ic("no such icon") === "", "icons, hidden from screen readers");
     });
 
     await check("1553: a setting found from anywhere has the keyboard once it's drawn, and keeps it", async () => {

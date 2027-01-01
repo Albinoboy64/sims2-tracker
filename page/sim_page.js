@@ -42,7 +42,7 @@ function nodeHtml(s, rel, focus) {
     + `<button type="button" class="nm" data-node-open="${s.guid}" title="Open ${esc(fullName(s))}'s page">${esc(fullName(s))}</button><span class="sub">${esc(sub)}</span></span>`
     + (focus ? "" : `<button type="button" class="center" title="Show ${esc(s.first)}'s family tree" aria-label="Show ${esc(fullName(s))}'s family tree" data-center="${s.guid}">⤢</button>`)
     + `<button type="button" class="node-more" data-node-more="${s.guid}" title="More" aria-label="More for ${esc(fullName(s))}" aria-haspopup="menu">⋯</button>`
-    + (isHeir(s) ? `<span class="crown" title="Heir">👑</span>` : "")
+    + (isHeir(s) ? `<span class="crown" title="Heir">${srIcon("crown", "heir")}</span>` : "")
     + `</div>`;
 }
 function renderTree() {
@@ -411,7 +411,7 @@ async function setHeir(guid, on) {   // (1344) one heir a generation: whoever it
   try {
     await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : "", ...(old.length ? {off: old.map(x => x.guid)} : {})});   // (1436: one save, so a failed one leaves the heir there was)
     for (const {guid: was} of old) (data.notes[was] = data.notes[was] || {}).heir = "";
-    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? `👑 Marked as heir${old.length ? `, in place of ${andList(old.map(x => x.first || fullName(x)))}` : ""}` : "No longer the heir"); render(); if (panel && ["sim", "challenge"].includes(panel.kind)) keepFocus(renderPanel); if (treeFocus) renderTree(); }
+    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? `Marked as heir${old.length ? `, in place of ${andList(old.map(x => x.first || fullName(x)))}` : ""}` : "No longer the heir"); render(); if (panel && ["sim", "challenge"].includes(panel.kind)) keepFocus(renderPanel); if (treeFocus) renderTree(); }
   catch (e) { toast(couldnt(on ? "mark the heir" : "unmark the heir", e), true); }   // (8.35) not just "save"
 }
 

@@ -116,7 +116,7 @@
   $("#studioGroup").hidden = false;
   $("#studioGroup .rail-head").remove();
   $("#studioGroup").insertAdjacentHTML("beforeend", `<button class="rail-item" type="button" id="studioHomeBtn" data-also="faces scene videos photo sims make for the game lot maker" title="Pictures, videos and things for the game, made from your Sims" aria-expanded="false" aria-controls="studioTools">`
-    + `<span class="ic-slot" data-ic="sparkle" aria-hidden="true"></span><span class="lbl">Studio</span><span class="fold-chev" aria-hidden="true">›</span></button><div class="rail-sub" id="studioTools"></div>`);
+    + `<span class="ic-slot" data-ic="palette" aria-hidden="true"></span><span class="lbl">Studio</span><span class="fold-chev" aria-hidden="true">›</span></button><div class="rail-sub" id="studioTools"></div>`);
   drawIcons($("#studioGroup"));
   const group = $("#studioTools"), studioFold = on => {
     store.set("studioOpen", on); document.documentElement.toggleAttribute("data-studio-open", on);
@@ -138,10 +138,11 @@
     ["lotMakerBtn", "Lot maker", "Make a lot and put it in the game's lot bin"]];
   Studio.homePanel = () => {
     store.set("startStudio", true);   // Start here's "Try Studio" is done
-    $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("sparkle")}</span><div class="d-title"><h2 id="dName">Studio</h2><p>Pictures, videos and things for the game, made from your Sims</p></div>` + closeBtn;
-    $("#dActions").innerHTML = `<button class="btn small" type="button" data-studio-tour="studio">Take the tour</button><button class="btn small" type="button" data-studio-guide="scene" title="How to do each thing in Studio">Guide</button>`;
+    $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("palette")}</span><div class="d-title"><h2 id="dName">Studio</h2><p>Pictures, videos and things for the game</p></div>` + closeBtn;
+    const fresh = !store.get("studioToured", false);   // (2411) the card below has the tour's button until it's been taken
+    $("#dActions").innerHTML = `${fresh ? "" : `<button class="btn small" type="button" data-studio-tour="studio">Take the tour</button>`}<button class="btn small" type="button" data-studio-guide="scene" title="How to do each thing in Studio">Guide</button>`;
     setTabs([]);
-    $("#dBody").innerHTML = (store.get("studioToured", false) ? "" : `<div class="studio-new"><p><b>New to Studio?</b> The tour shows where each tool is and what it's for, in a minute.</p><button class="btn small primary" type="button" data-studio-tour="studio">Take the tour</button></div>`)
+    $("#dBody").innerHTML = (!fresh ? "" : `<div class="studio-new"><p><b>New to Studio?</b> The tour shows where each tool is and what it's for, in a minute.</p><button class="btn small primary" type="button" data-studio-tour="studio">Take the tour</button></div>`)
       + `<ul class="studio-home">` + HOME.filter(([id]) => $("#" + id)).map(([id, name, what]) => `<li><span><b>${esc(name)}</b><span class="hint">${esc(what)}</span></span><button class="btn small" type="button" data-studio-home="${id}" aria-label="Open ${esc(name)}">Open</button></li>`).join("") + `</ul>`
       + `<p class="hint">Nothing here changes your game until you choose to put something in it, with the game closed, and each thing put in has Undo in Tracker's changes.</p>`;
   };
@@ -507,6 +508,7 @@
     shown.list = photoList = list.sims || [];
     if (shown.partner) { const x = photoParents().find(v => v.id === shown.partner); if (x) return photoPartner(x); shown.partner = ""; }
     const sims = shown.list.slice().sort((a, b) => (b.made || 0) - (a.made || 0)), recs = inGame.sims || [];
+    $("#phNew").hidden = !sims.length;   // (2411) with none yet, the button is under the words instead
     if (!sims.length) {
       $("#dBody").innerHTML = `<div class="empty"><h2>No photo Sims yet</h2>Make a Sim from one or more photos of a face, then pose them in Scene, share them or put them in the game.`
         + `<p><button class="btn small primary" type="button" data-ph-new>New photo Sim…</button></p></div>`;
@@ -519,7 +521,7 @@
         // one line a Sim: their face, who they are, the two things done most, and the rest under ⋯
         const item = (attr, label, small) => `<button type="button" class="menu-item" ${attr}>${label}<small>${small}</small></button>`, called = esc(x.name || "A photo Sim");
         return `<div class="ph-row" data-ph="${esc(x.id)}"><span class="face ${x.sex === "m" ? "Male" : "Female"} ph-face" aria-hidden="true">${esc([...(x.name || "?")][0].toUpperCase())}</span>`
-          + `<div class="ph-who"><b title="${called}">${called}</b><small>${esc(PHOTO_AGES_WORDS[x.age] || x.age || "Adult")}${x.made ? ` · <span title="Made ${esc(when(x.made))}">made ${esc(when(x.made).split(",")[0])}</span>` : ""}</small>`
+          + `<div class="ph-who"><b title="${called}">${called}</b><small>${esc(PHOTO_AGES_WORDS[x.age] || x.age || "Adult")}${x.made ? ` · <span title="Made ${esc(when(x.made))}">made ${esc(whenDay(x.made))}</span>` : ""}</small>`
           + `<small>${last ? `In the game${last.state === "pending" ? " (waiting for the game to read it)" : ""}` : "Not in the game"}</small></div>`
           + `<div class="ph-acts"><button class="btn small subtle" type="button" data-ph-edit>Change…</button><button class="btn small subtle" type="button" data-ph-pose>Pose in Scene</button>`
           + `<details class="menu"><summary class="btn small subtle" aria-label="More for ${called}" title="More">${ic("more_horizontal")}</summary><div class="menu-panel">`

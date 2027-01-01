@@ -141,8 +141,10 @@ async function openStats(fid) {
   const tiles = [["Households", hh.length, ""], ["Sims in households", living.length, ""], ["Townies & other Sims", data.sims.filter(s => !s.playable && !s.dead && !s.gone && (s.first || s.last)).length, ""],
     ["Pets in households", (data.pets || []).filter(p => p.playable && !p.dead && !p.gone).length, `${(data.pets || []).filter(p => !p.playable && !p.dead && !p.gone).length} for sale, up for adoption or stray`],
     ["Total Family Funds", money(hh.reduce((a, f) => a + (f.funds || 0), 0)), ""],
-    ["Births & new Sims", count(e => e.field === "new"), "since tracking began"], ["Weddings", weddingsOf(ev).length, "since tracking began"],
-    ["Promotions", promotionsOf(ev).length, "since tracking began"], ["Deaths", count(e => e.field === "dead" && e.new === "Yes"), "since tracking began"]];
+    ["Births & new Sims", count(e => e.field === "new"), ""], ["Weddings", weddingsOf(ev).length, ""],
+    ["Promotions", promotionsOf(ev).length, ""], ["Deaths", count(e => e.field === "dead" && e.new === "Yes"), ""]];
+  const NOW = ["Townies & other Sims", "Pets in households"], THERE = ["Households", "Sims in households", "Total Family Funds"];   // (2410) today's figures sit with today's
+  const small = list => list.map(([b, v, sm]) => `<div class="tile"><b>${b}</b><span>${typeof v === "number" ? v.toLocaleString() : v}</span>${sm ? `<small>${sm}</small>` : ""}</div>`).join("");
   // household wealth: from logged bank-account changes plus each save's summary
   const fundsPts = new Map();
   const addPt = (id, t, v) => { if (!fundsPts.has(id)) fundsPts.set(id, []); fundsPts.get(id).push([t, +v]); };
@@ -190,7 +192,8 @@ async function openStats(fid) {
   $("#statsBody").innerHTML = `<label class="feed-fam st-fam">Household <select id="statsFam"><option value="">Everyone</option>${homes.slice().sort((a, b) => a.name.localeCompare(b.name)).map(f => opt(f.id, famLabel(f), f === fam)).join("")}</select></label>`
     + `<nav class="help-toc st-jumps" aria-label="Jump to">${jumps.map(([id, t]) => `<button class="chip-btn" data-st-jump="${id}">${t}</button>`).join("")}</nav>`
     + `<div class="tiles" id="stHead">${headHtml}</div>`
-    + `<h3 class="sec">Since the tracker started</h3><div class="tiles st-small">${tiles.filter(([b]) => !["Households", "Sims in households", "Total Family Funds", ...(fam ? ["Townies & other Sims", "Pets in households"] : [])].includes(b)).map(([b, v, sm]) => `<div class="tile"><b>${b}</b><span>${typeof v === "number" ? v.toLocaleString() : v}</span>${sm ? `<small>${sm}</small>` : ""}</div>`).join("")}</div>`
+    + (fam ? "" : `<div class="tiles st-small">${small(tiles.filter(([b]) => NOW.includes(b)))}</div>`)
+    + `<h3 class="sec">Since the tracker started</h3><div class="tiles st-small">${small(tiles.filter(([b]) => !NOW.includes(b) && !THERE.includes(b)))}</div>`
     + `<div class="cards">`
     + `<div class="card" id="stFunds"><h3>Family Funds</h3><p class="sub">${fam ? `The ${esc(fam.name)} household's` : `Family Funds of the ${richest.length} richest households,`} ${fam ? "Family Funds " : ""}each time you saved</p>${lineChart(wealth, v => "§" + compact(v))}</div>`
     + `<div class="card" id="stEvents"><h3>Life events per week</h3><p class="sub">What happened in your game, by the real-life week you played it</p>${stackedWeeks(ev)}</div>`

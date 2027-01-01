@@ -541,21 +541,21 @@ function challengeBadge(famId) {
   if (!c) return "";
   const left = (c.score?.items || []).filter(i => i.kind === "sim_goal" && !i.done).length;
   const pts = !c.score ? "" : c.score.percent != null ? ` · ${chalScore(c)}` : ` · ${chalScore(c)} point${+c.score.total === 1 ? "" : "s"}`;
-  return `<button class="tag chal" data-chal="${c.id}" title="${esc(chalName(c))}: open it">${ic("🏆")} ${esc(chalShort(c))}${pts}${left ? ` · ${left} goal${left === 1 ? "" : "s"} left` : ""}</button>`;
+  return `<button class="tag chal" data-chal="${c.id}" title="${esc(chalName(c))}: open it">${ic("trophy")} ${esc(chalShort(c))}${pts}${left ? ` · ${left} goal${left === 1 ? "" : "s"} left` : ""}</button>`;
 }
-/* 🎯 for a household with goals and no challenge: opens the first Sim with a goal still to go (their page has
+/* A target for a household with goals and no challenge: opens the first Sim with a goal still to go (their page has
    Goals at the top). */
 function goalsBadge(fam) {
   const gs = (fam.members || []).map(g => [g, simGoals(g)]).filter(([, l]) => l.length);
   if (!gs.length) return "";
   const left = gs.reduce((n, [, l]) => n + l.filter(x => !x.achieved_at).length, 0);
   const first = (gs.find(([, l]) => l.some(x => !x.achieved_at)) || gs[0])[0];
-  return `<button class="tag chal" data-sim="${first}" title="Their goals: open the first Sim's page">🎯 ${left ? `${left} goal${left === 1 ? "" : "s"} to go` : "Every goal reached"}</button>`;
+  return `<button class="tag chal" data-sim="${first}" title="Their goals: open the first Sim's page">${ic("target")} ${left ? `${left} goal${left === 1 ? "" : "s"} to go` : "Every goal reached"}</button>`;
 }
 function challengeLine(f) {
   if (!f.household) return "";
   const c = challengeFor(f.id);
-  return c ? `<p class="hint">🏆 <button class="simlink" data-chal="${c.id}">${esc(chalName(c))}: ${chalScore(c)}</button></p>` : "";
+  return c ? `<p class="hint">${ic("trophy")} <button class="simlink" data-chal="${c.id}">${esc(chalName(c))}: ${chalScore(c)}</button></p>` : "";
 }
 const chalUrl = () => `/api/challenges/${encodeURIComponent(chal.hood)}`;
 async function chalPost(body, what = "save") {   // what: the words for an error, such as "start the challenge" (8.35)
@@ -626,7 +626,7 @@ function renderChallengePanel() {
     return;
   }
   if (!s) { body.innerHTML = `<p class="hint">This challenge couldn't be scored. Try Edit items, or start it again.</p>`; return; }
-  let html = `<div class="banner good chal-total">🏆 <div><b style="font-size:18px">${s.percent != null ? chalNum(s.percent) + "%" : chalPts(s.total)}</b>`
+  let html = `<div class="banner good chal-total">${ic("trophy")} <div><b style="font-size:18px">${s.percent != null ? chalNum(s.percent) + "%" : chalPts(s.total)}</b>`
     + (s.max != null ? ` · ${chalNum(s.total)} of ${chalPts(s.max)}` : "") + `</div></div>`
     + (c.ended ? `<p class="hint">This challenge is finished, so its score is locked.</p>` + chalCarryOn(c)
     : `<p class="hint">Untick a point to leave it out. Ones marked <b>confirm</b> count once you tick them. “Before the tracker” means the game kept no date, so check it happened during this challenge.</p>`);
@@ -726,11 +726,11 @@ function renderChallengeList() {
     if (chalErr?.hood === current) { $("#dBody").innerHTML = errorCard("Couldn't load the challenges", chalErr.e, () => { chalErr = null; if (panel?.kind === "challenge") renderPanel(); }); return; }
     $("#dBody").innerHTML = loadingHtml(); loadChallenges(); return;
   }
-  const list = chalList(), row = c => `<div class="chal-item"><div class="chal-row"><span><button class="simlink" data-chal="${c.id}">${esc(c.family || "A household that's gone")}</button> · ${esc(chalName(c))}${c.ended ? ' <span class="tag grey">finished</span>' : ""}</span><b class="chal-pts">🏆 ${chalScore(c)}</b></div></div>`;
+  const list = chalList(), row = c => `<div class="chal-item"><div class="chal-row"><span><button class="simlink" data-chal="${c.id}">${esc(c.family || "A household that's gone")}</button> · ${esc(chalName(c))}${c.ended ? ' <span class="tag grey">finished</span>' : ""}</span><b class="chal-pts">${ic("trophy")} ${chalScore(c)}</b></div></div>`;
   const running = list.filter(c => c.ended == null), ended = list.filter(c => c.ended != null);
   const homes = data.families.filter(f => f.household && f.lot && !challengeFor(f.id));
   $("#dBody").innerHTML = (running.length ? running.map(row).join("") : `<div class="empty"><h2>${ended.length ? "No challenge running" : "No challenges yet"}</h2>Start the Legacy Challenge or your own for a household, and the tracker keeps the score from your saves.</div>`)
-    + (homes.length ? `<h3 class="sec">Start one</h3><div class="chips">${homes.map(f => `<button class="btn small" data-chal-start="${f.id}">🏆 ${esc(famLabel(f))}</button>`).join("")}</div>` : "")
+    + (homes.length ? `<h3 class="sec">Start one</h3><div class="chips">${homes.map(f => `<button class="btn small" data-chal-start="${f.id}">${esc(famLabel(f))}</button>`).join("")}</div>` : "")
     + (ended.length ? `<h3 class="sec">Finished</h3>` + ended.map(row).join("") : "");
 }
 /* The Sim a challenge's generations count from: anyone in the household, those who died included, or the one it has. */
@@ -754,7 +754,7 @@ function renderChallengeStart() {
     + `<p><label>Founder ${chalFounderPick("chalFounder", f.id, pick)}</label></p>`
     + `<p class="hint">The Legacy presets bring every rule from the official pages; you can change any of them afterwards. A Custom challenge starts empty for your own rules. Generations count from the founder; you can change who that is later, in Edit items.</p>`
     + `<p class="hint">For one Sim's goal, open their page: Goals is at the top.</p>`
-    + `<p><button class="btn primary" data-chal-go>🏆 Start</button></p>`;
+    + `<p><button class="btn primary" data-chal-go>Start</button></p>`;
 }
 function chalFounderBar(fg) {
   const runs = chalList().filter(c => c.ended == null && c.data?.founder && c.data.preset !== "custom");
@@ -908,7 +908,7 @@ async function legacyPicture() {
     return sp.length ? `<div class="cluster">${card}${sp.map(x => nodeHtml(x, gw(x, "Husband", "Wife", "Spouse"))).join("")}</div>` : card;
   }).join("") + `</div></div>`).join("");
   document.body.append(box);
-  try { await treePng(box, `👑 The ${founder.last || founder.first} legacy`); } finally { box.remove(); }
+  try { await treePng(box, `The ${founder.last || founder.first} legacy`); } finally { box.remove(); }
 }
 /* (8.37, item 17) "Choose the founder" anywhere opens the one place it's chosen: Legacy & challenges → Legacy family */
 document.addEventListener("click", e => {
@@ -1058,7 +1058,7 @@ async function treePng(root = $("#tree"), title = $("#treeTitle").textContent) {
     if (rel) { c.fillStyle = css("--accent-strong"); c.font = "700 11px Segoe UI, sans-serif"; c.fillText(fit(rel, tw), tx, ty); ty += 15; }
     c.fillStyle = css("--ink"); c.font = "700 14px Segoe UI, sans-serif"; c.fillText(fit(nmT, tw), tx, ty + 2); ty += 16;
     c.fillStyle = css("--muted"); c.font = "12px Segoe UI, sans-serif"; c.fillText(fit(sub, tw), tx, ty + 2);
-    if (n.querySelector(".crown")) { c.font = "16px Segoe UI Emoji, sans-serif"; c.fillText("👑", x + 4, y + 2); }
+    if (n.querySelector(".crown")) { c.save(); c.translate(x + 7, y - 16); c.beginPath(); c.arc(10, 10, 11, 0, 7); c.fillStyle = css("--panel"); c.fill(); c.scale(.8, .8); c.translate(2.5, 2.5); c.strokeStyle = css("--gold"); c.lineWidth = 1.5; c.lineJoin = "round"; c.stroke(new Path2D(ICONS.crown.slice(1))); c.restore(); }
     c.globalAlpha = 1;
   }
   cv.toBlob(blob => {

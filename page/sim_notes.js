@@ -241,7 +241,7 @@ function wireGoalForm(s, send) {
     if (k === "age") rule.age = $("#gAge").value;
     if (k === "aspiration") rule.aspiration = $("#gAsp").value;
     if (k === "manual") rule.done = $("#gDone").checked;
-    send(title, rule, panel.goalItem || null, panel.goalItem ? "Goal saved" : `🎯 Goal added for ${s.first}`);
+    send(title, rule, panel.goalItem || null, panel.goalItem ? "Goal saved" : `Goal added for ${s.first}`);
   };
 }
 
@@ -396,13 +396,13 @@ function describe(c) {
       if (c.old === "aspiration_free") return `Aspiration changed: ${esc(c.new)} <span class="hint">(University's free sophomore change)</span>`;
       return `${esc(c.old)}${c.new ? ": " + esc(c.new) : ""} <span class="hint">(seen in the game)</span>`;
     case "sophomore": return "Sophomore year: University's free aspiration change";
-    case "goal": return `🎯 Reached their goal: <b>${esc(c.new)}</b>`;
-    case "custom_ltw": return c.new ? `🎯 Custom goal ${c.old ? "changed" : "set"}: ${esc(c.new)}${c.old && c.old !== c.new ? ` (was ${esc(c.old)})` : ""}` : `Custom goal removed (was ${esc(c.old)})`;
+    case "goal": return `Reached their goal: <b>${esc(c.new)}</b>`;
+    case "custom_ltw": return c.new ? `Custom goal ${c.old ? "changed" : "set"}: ${esc(c.new)}${c.old && c.old !== c.new ? ` (was ${esc(c.old)})` : ""}` : `Custom goal removed (was ${esc(c.old)})`;
     case "best": return c.new ? `Became best friends with ${esc(c.new)}` : `No longer best friends with ${esc(c.old)}`;
     case "crush": return c.new ? `Has a crush on ${esc(c.new)}` : `Got over their crush on ${esc(c.old)}`;
     case "love": return c.new ? `Fell in love with ${esc(c.new)}` : `No longer in love with ${esc(c.old)}`;
     case "enemy": return c.new ? `Became enemies with ${esc(c.new)}` : `Made peace with ${esc(c.old)}`;
-    case "heir": return c.new ? "👑 Marked as heir" : "No longer the heir";
+    case "heir": return c.new ? "Marked as heir" : "No longer the heir";
     case "rotation_order": return c.new === "automatic order" ? "Rotation back to the automatic order" : "Rotation order changed";
     case "note_added": return `Note added: “${esc(c.new)}”`;
     case "note_edited": return `Note edited: “${esc(c.new)}”`;
@@ -723,12 +723,12 @@ function setHidden(where, title, hide) {
 function findingHtml(f, where, hidden) {
   const btn = f.level === "warn" && where
     ? `<button class="btn small" type="button" data-h-hide="${esc(where)}" data-title="${esc(f.title)}">${hidden ? "Show again" : "I know, hide this"}</button>` : "";
-  return `<div class="finding ${hidden ? "info" : f.level}"><h4>${esc(f.title)}${f.shipped ? '<span class="tag grey">came with the game</span>' : ""}</h4>`
+  return `<div class="finding ${hidden ? "info" : f.level}"><h4>${ic(f.level === "warn" ? "warning" : "info")}${esc(f.title)}${f.shipped ? '<span class="tag grey">came with the game</span>' : ""}</h4>`
     + `<div class="f-detail">${esc(f.detail)}${moreHtml(f.more)}</div>${f.advice || f.live ? `<p class="advice">${esc(f.advice || "")}${f.live ? `${f.advice ? " " : ""}${gmLiveLink()}` : ""}</p>` : ""}`
     + (f.names && f.names.length ? `<p class="who">Sims: ${f.names.map(esc).join(", ")}</p>` : "") + btn + `</div>`;
 }
 async function renderHealthPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("shield_checkmark")}</span><div class="d-title"><h2 id="dName">Save check</h2><p>Looks for damage in ${esc(data.name)}'s save. It only reads your files.</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("shield_checkmark")}</span><div class="d-title"><h2 id="dName">Save check</h2><p>Looks for damage in ${esc(data.name)}'s save. Changes nothing.</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" type="button" data-h-backup>Back up now</button> <button class="btn small" type="button" id="ccAll">Open the Downloads check</button>`;
   setTabs([]);
   const again = panel.healthOf === current && $("#dBody .h-result");   // after a save: the last answer stays, scrolled where it was
@@ -937,8 +937,8 @@ function gmManageHtml(gm, setupShown) {   // setupShown: Live's set-up card abov
       + `<p>${b("latest", "Check for the latest version")} ${n.kind === "update" ? b("doit", `Update to ${esc(n.latest)}…`) : ""}
          <details style="display:inline-block"><summary class="btn small">More</summary> ${b("doit", "Reinstall the latest…")}</details></p>`;
     h += (setupShown ? "" : gmSilentHtml(br)) + `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.restart ? `<b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game. ` : ""}${br.current === false && !setupShown ? `<b>A newer Live link comes with this tracker.</b> Close the game, then ${b("bridge-on", "Update the Live link")} and start the game again: it only loads the Live link when it starts. ` : ""}${b("bridge-off", "Turn off")}`
-      : setupShown ? "off." : `off. ${b("bridge-on", "Add the Live link")}`}
-      <br><small class="hint"><span title="TS2Tracker.lua">A small read-only script</span> for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs and mood as you play, with their skills and relationships as they were last saved; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
+      : setupShown ? "off." : `off. ${b("bridge-on", "Add the Live link")}`}</p>
+      <p class="hint"><span title="TS2Tracker.lua">A small read-only script</span> for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs and mood as you play, with their skills and relationships as they were last saved; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</p>`;
   } else if (setupShown) {   // (8.37, item 8) Live's set-up card above has the Install button
     h += `<p>${gm.rpc ? "You're using Sims2RPC, which the Live link can't use." : "Not installed."}</p>`;
   } else {

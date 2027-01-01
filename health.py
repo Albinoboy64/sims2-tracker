@@ -211,9 +211,9 @@ def check_neighborhood(hood_dir):
                                    "tracker's GitHub page so it can learn this layout.",
                          "names": []})
     if left_rel or left_wants or left_mem:
-        parts = [f"{n} {label}" for n, label in ((left_rel, "relationships"), (left_wants, "wants records"), (left_mem, "memory records")) if n]
+        parts = [f"{n} {label}{'' if n == 1 else 's'}" for n, label in ((left_rel, "relationship"), (left_wants, "wants record"), (left_mem, "memory record")) if n]
         findings.append({"level": "info", "title": "Leftovers from Sims who are gone", "count": left_rel + left_wants + left_mem,
-                         "detail": "Found " + ", ".join(parts) + " belonging to Sims who are no longer in the neighbourhood.",
+                         "detail": "Found " + ", ".join(parts[:-1]) + (" and " if parts[1:] else "") + parts[-1] + " belonging to Sims who are no longer in the neighbourhood.",
                          "advice": "Usually harmless. These are typically left when Sims are removed outside the game.",
                          "names": []})
 

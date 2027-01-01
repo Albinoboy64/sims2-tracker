@@ -216,7 +216,7 @@ function moreValue(s, k) {
   return "";
 }
 const isHeir = s => mine(s, "heir") === "Yes";
-/* (8.37, item 14) 👑 Heir is offered once there's a legacy: a founder chosen, a Legacy Challenge running, or an heir
+/* (8.37, item 14) Mark as heir is offered once there's a legacy: a founder chosen, a Legacy Challenge running, or an heir
    already marked. */
 const hasLegacy = () => !!data?.prefs?.legacy_founder || data?.sims?.some(isHeir)
   || chalList().some(c => c.ended == null && ["core", "advanced"].includes(c.data?.preset));
@@ -364,7 +364,7 @@ function openRowMenu(guid, x, y) {
   m.innerHTML = `<div class="ctx-head">${faceHtml(s, "", true)}<div><b>${esc(fullName(s))}</b><small>${esc([s.age, fam?.household ? fam.name + " household" : s.playable ? "" : "townie"].filter(Boolean).join(" · "))}</small></div></div>`
     + item(`data-rm="open"`, "", `Open ${esc(s.first || "their")}'s page`)
     + Object.entries(LOOK).map(([k, [icon, word]]) => item(`data-look="${s.guid}" data-v="${k}"`, ic(icon + (v === k ? "_filled" : "")), v === k ? `Clear the ${word.toLowerCase()} rating` : `Rate ${word.toLowerCase()}`)).join("")
-    + (!heirOffered(s) ? "" : item(`data-heir="${s.guid}"`, "👑", isHeir(s) ? "No longer the heir" : "Mark as heir", isHeir(s) ? "" : esc(inPlaceOf(s))))
+    + (!heirOffered(s) ? "" : item(`data-heir="${s.guid}"`, ic("crown"), isHeir(s) ? "No longer the heir" : "Mark as heir", isHeir(s) ? "" : esc(inPlaceOf(s))))
     + item(`data-rm="note"`, "＋", "Add note")
     + (fam?.household ? item(`data-rm="family" data-id="${fam.id}"`, "", `${esc(fam.name)} household`) : "");
   showRowMenu(m, guid, x, y);
@@ -583,7 +583,7 @@ function renderInner(flashChanges) {
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${esc(v ?? "")}</td>`; }
         if (key === "funds") return flat && real ? `<td class="num${fundsFlash}">${money(fam.funds)}</td>` : "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : flat ? esc(fam.name) : ""}</td>`;
-        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}. Right-click for more" aria-haspopup="menu" aria-keyshortcuts="Shift+F10">${esc(s.first || "—")}${s.last ? `<span class="ln"> ${esc(s.last)}</span>` : ""}</button>${isHeir(s) ? `<span class="heir" title="Heir">${srIcon("👑", "heir")}</span>` : ""}${s.life ? ` <span class="tag grey life-tag">${esc(lifeText(s.life))}</span>` : ""}${s.expecting && !s.dead ? ` <span class="tag life-tag" title="Expecting ${esc(s.expecting)}, from your last save">Expecting</span>` : ""}`
+        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}. Right-click for more" aria-haspopup="menu" aria-keyshortcuts="Shift+F10">${esc(s.first || "—")}${s.last ? `<span class="ln"> ${esc(s.last)}</span>` : ""}</button>${isHeir(s) ? `<span class="heir" title="Heir">${srIcon("crown", "heir")}</span>` : ""}${s.life ? ` <span class="tag grey life-tag">${esc(lifeText(s.life))}</span>` : ""}${s.expecting && !s.dead ? ` <span class="tag life-tag" title="Expecting ${esc(s.expecting)}, from your last save">Expecting</span>` : ""}`
           + (flat && real && !hhShown && fam.name !== s.last ? `<button class="hh-in" type="button" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name)}</button>` : "")
           + (pos ? `<button class="hh-pos in-row${rot().up_next === fam.id ? " next" : ""}" type="button" data-rot-open="${fam.id}" title="The ${esc(fam.name)} household is number ${pos} in the rotation${rot().up_next === fam.id ? ", up next" : ""}">${pos}</button>` : "")
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
@@ -862,7 +862,7 @@ function renderSimPanel() {
   const b = !s.dead && bday(s), goal = simGoals(s.guid).find(g => !g.achieved_at);
   const chips = [s.age ? `<span class="chip">${esc(s.age)}</span>` : "",
     b ? `<span class="chip" title="${b.cake ? "From their age bar. A birthday cake works now" : "From their age bar"}">${esc(b.next)} ${bdayIn(b)}</span>` : "",
-    isHeir(s) ? `<span class="chip">👑 Heir</span>` : "",
+    isHeir(s) ? `<span class="chip">${ic("crown")} Heir</span>` : "",
     goal ? `<button class="chip chip-btn" type="button" data-goal-jump title="Their goal: see it on their Overview">${esc(goal.title)}</button>` : ""].join("");
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby of theirs gets all its looks from the other parent">passes on no genes</span>' : ""}</h2>`
     + (sub ? `<p>${esc(sub)}</p>` : "") + (chips ? `<div class="d-chips">${chips}</div>` : "") + `</div>`
@@ -874,7 +874,7 @@ function renderSimPanel() {
     + `<details class="menu sim-more"><summary class="btn small" aria-label="More for ${esc(s.first || "this Sim")}" title="More">${ic("more_horizontal")}</summary><div class="menu-panel">`
     + (fam && fam.household ? more(`data-act="family" data-id="${fam.id}"`, `${esc(fam.name)} household`, "Everyone who lives with them") : "")
     + (f3dAble(s) ? more(`data-faces3d="${s.guid}"`, "See in 3D", `${esc(s.first)}'s face, as the game saved it`) : "")
-    + (!heirOffered(s) ? "" : more(`data-heir="${s.guid}" aria-pressed="${isHeir(s)}"`, isHeir(s) ? "👑 No longer the heir" : "👑 Mark as heir", isHeir(s) ? "They're their generation's heir now" : esc(inPlaceOf(s))))
+    + (!heirOffered(s) ? "" : more(`data-heir="${s.guid}" aria-pressed="${isHeir(s)}"`, isHeir(s) ? "No longer the heir" : "Mark as heir", isHeir(s) ? "They're their generation's heir now" : esc(inPlaceOf(s))))
     + `<button type="button" class="menu-item" data-lookalikes="${s.guid}">Similar faces<small>Sims with a face like ${esc(s.first)}'s, to rate them all at once</small></button>`
     + `<button type="button" class="menu-item" data-sim-cc>Missing custom content<small>Hair or clothes that aren't in Downloads</small></button></div></details>`;
   setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["history", "Timeline"]]);

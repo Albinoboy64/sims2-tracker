@@ -32,7 +32,7 @@ function renderFacesPanel() {
   if (!panel.f3d) panel.f3d = {pair: want, outfit: prev?.outfit || "everyday", pose: prev?.pose || "", expr: prev?.expr || "", oseed: 0};
   const st = panel.f3d;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("eye")}</span><div class="d-title"><h2 id="dName">Faces</h2>`
-    + `<p>Any Sim or pet as the game saved them. Drag a face to turn it.</p></div>` + closeBtn;
+    + `<p>Any Sim or pet, in 3D. Drag to turn.</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   const able = data.sims.filter(f3dAble).sort((x, y) => (y.playable - x.playable) || fullName(x).localeCompare(fullName(y)));
   const opts = (sel, none) => (none ? `<option value="">${none}</option>` : `<option value="" disabled${sel ? "" : " selected"}>Choose a Sim</option>`)
@@ -1417,7 +1417,7 @@ function renderMatchPicker() {
   $("#dActions").innerHTML = ""; panel.tab = "match"; setTabs(REL_TABS);
   matchFor = null;
   const singles = data.sims.filter(x => canDate(x) && !isTaken(x) && (x.first || x.last));
-  const row = x => `<button class="pick-row" data-match="${x.guid}" data-name="${esc(foldText(fullName(x)))}">${faceHtml(x)}<span><b>${esc(fullName(x))}</b> ${whereTag(x)}<small>${esc([x.age, isHeir(x) ? "👑 heir" : "", x.turn_ons?.length ? "turn-ons: " + x.turn_ons.join(", ") : ""].filter(Boolean).join(" · "))}</small></span><span class="go">Find ›</span></button>`;
+  const row = x => `<button class="pick-row" data-match="${x.guid}" data-name="${esc(foldText(fullName(x)))}">${faceHtml(x)}<span><b>${esc(fullName(x))}</b> ${whereTag(x)}<small>${esc([x.age, isHeir(x) ? "heir" : "", x.turn_ons?.length ? "turn-ons: " + x.turn_ons.join(", ") : ""].filter(Boolean).join(" · "))}</small></span><span class="go">Find ›</span></button>`;
   const groups = new Map();
   for (const x of singles) {
     const k = whereKind(x) === "town" ? "~town" : (x.family_bin ? "~bin " : "") + x.household;

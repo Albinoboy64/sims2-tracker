@@ -300,11 +300,11 @@ async function loadHoods(go) {   // go: finds the neighbourhood to show, in the 
   renderHoods();
   await select(current);
 }
-/* "2 backups · 1 other version" under each neighbourhood's name. */
+/* "Backed up today · 1 other version" under each neighbourhood's name. */
 function hoodCounts(h, long) {
   if (h.copy_of && !long) return `probably a copy of ${h.copy_of}`;
   const b = h.backups || 0, v = h.stored || 0;
-  const bk = b ? `${b} backup${b === 1 ? "" : "s"}${h.last_backup ? `, last ${ago(h.last_backup)}` : ""}` : (long ? "No backups yet" : "no backups");
+  const bk = !b ? "No backups yet" : !long && h.last_backup ? `Backed up ${ago(h.last_backup)}` : `${b} backup${b === 1 ? "" : "s"}${h.last_backup ? `, last ${ago(h.last_backup)}` : ""}`;   // (2413)
   const vs = v ? `${v} other version${v === 1 ? "" : "s"}${long ? " stored in the tracker" : ""}` : "";
   return [bk, vs].filter(Boolean).join(" · ");
 }

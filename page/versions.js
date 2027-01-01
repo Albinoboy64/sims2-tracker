@@ -162,7 +162,7 @@ const noGameHtml = () => `<div class="empty"><h2>No game folder yet</h2>The trac
 async function renderVersionsPanel() {
   clearTimeout(verTimer);
   const inst = curLoc ?? instances[0]?.id;
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("archive")}</span><div class="d-title"><h2 id="dName">Versions &amp; backups</h2><p>Every copy of your neighbourhoods, and their backups</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("archive")}</span><div class="d-title"><h2 id="dName">Versions &amp; backups</h2><p>Your neighbourhoods and their backups</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
   panel.tab ||= "versions";
   setTabs([["backups", "Backups", verData ? verBkCount(verData, panel.home) : 0], ["versions", "Versions"], ["storage", "Storage"], ["settings", "Automatic backups"]]);

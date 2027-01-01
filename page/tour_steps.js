@@ -28,7 +28,7 @@ const TOURS = {
     {at: "#importBtn", title: "Import", text: "Brings in notes and your play order from a tracking spreadsheet you already keep. It shows what it found first, and adds only what the saves don't have."}]},
   sim: {icon: "person", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, notes and Timeline", steps: [
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
-    {at: "#dActions", title: "Quick actions", text: "Pose them in Scene, see their family tree or find them a partner. <b>⋯</b> has the rest: their household, their face in 3D, <b>👑 Mark as heir</b>, Similar faces and missing custom content. The heart and thumb by their name rate their looks."},
+    {at: "#dActions", title: "Quick actions", text: "Pose them in Scene, see their family tree or find them a partner. <b>⋯</b> has the rest: their household, their face in 3D, <b>Mark as heir</b>, Similar faces and missing custom content. The heart and thumb by their name rate their looks."},
     {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (goals, work, love and their next promotion), <b>Relationships</b>, <b>Notes</b> and <b>Timeline</b>, which has a Story view of their life."},
     {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career, turn-ons, talent badges, hobbies, illness and more. It also shows their aspiration level and age in Sim days at the last save, and <b>Permanent platinum</b> once their Lifetime Want has come true."}]},
   playing: {icon: "arrow_repeat_all", title: "Rotation & Timeline", about: "Who to play next, what changed, challenges and live play", steps: [
@@ -76,7 +76,7 @@ const TOURS = {
     {go: tourPanel({kind: "settings", section: "setPhone"}), at: "#phoneBox", title: "Phone view", text: "See your neighbourhood on your phone over your home Wi-Fi (read-only, with a private link)."},
     {go: tourPanel({kind: "settings", section: "setUpd"}), at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. Your notes and history are always kept."}]},
   // (8.37, item 6) Studio's own tour: offered on the Studio page until taken, and at the top of the Studio guide
-  studio: {icon: "sparkle", title: "Studio", about: "What each Studio tool makes, and where to find it",
+  studio: {icon: "palette", title: "Studio", about: "What each Studio tool makes, and where to find it",
     need: () => !!window.Studio && !!document.querySelector("#studioHomeBtn"), steps: [
     {at: "#facesBtn", title: "Studio and Faces", text: "Studio makes things from your Sims: pictures, videos, photo Sims and new things for the game. <b>Faces</b> shows your Sims' faces in 3D, and what two Sims' babies might look like."},
     {at: "#sceneBtn", title: "Scene", text: "Pose Sims together on a lot, add furniture and save a picture or a short video."},

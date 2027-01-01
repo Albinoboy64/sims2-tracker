@@ -14,6 +14,8 @@ Everything waiting here went out in 9.11 to 9.13 (1 Jan 2027).
 - Scene: Sims lie on the racing car and underwater beds, not behind them.
 - Hair with layers of its own, some from Downloads and some with beads, bands or clips, is drawn whole in 3D. Some of it showed bare patches before.
 - A photo Sim: someone bald on top gets one of the game's bald styles, not a full head of hair.
+- A tidier look: line icons in place of emoji, plain edges on cards, and every list drawn the same way.
+- Dates from earlier years say which year, so old photos in the Album no longer look like this year's.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
