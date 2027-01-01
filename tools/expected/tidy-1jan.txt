@@ -1,0 +1,12 @@
+# app_regress expected differences: the tidy-up after 9.13 (1 Jan 2027: looks, wording, unused code, speed). Written before the run.
+# Format: <glob> <reason>. Nothing the tracker reads or works out changes but the words of one Save check finding.
+#
+*/health The leftovers finding: "and" before the last, one record said as one, and "The Save check only looks"
+*/page.tracker/health/* The same finding, its icon, the shorter subtitle, and "Live" for "the Live panel"
+*/page.tracker/legacy/* Line icons for the trophy and crown, "Save picture", dates with their year
+*/page.tracker/family/*/members Line icons for goals, challenges and the heir; "since the tracker started"; dates with their year
+*/page.tracker/grid Line icons for the crown, trophy and target
+*/page.tracker/tree/* "Save picture", the crown as an icon
+*/page.tracker/sim/*/overview "Mark as heir", FreeTime, goals without an emoji, dates with their year
+*/page.tracker/rotation/* "Save picture", icons, dates with their year
+*/page.tracker/today/* Icons, "Save picture", dates with their year

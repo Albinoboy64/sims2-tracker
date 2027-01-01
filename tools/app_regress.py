@@ -181,6 +181,7 @@ def _page_part(app, store, hoods, fixed, out, prefix_of):
                 return self._send(200, {"ok": True})
             if path == "/api/clientlog":
                 return super().do_POST()
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))   # (2422) left unread, it was taken for the start of the next request
             blocked.append(path)
             return self._send(403, {"error": "not in the regression record"})
 

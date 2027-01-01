@@ -57,6 +57,7 @@
       if (!seen.has(name)) {
         if (!seen.size) out[`${key}/head`] = norm(q("#dHead"));   // the panel's heading, once (it's the same on every tab)
         seen.add(name);
+        q("#todayCrash")?.remove();   // (from this PC's own crash files, not the saves, and filled in late)
         if (!SKIP_TAB.test(name)) out[`${key}/${name}`] = norm(q("#dBody"));
       }
       const next = tabs.find(t => !seen.has(t.dataset.tab));
