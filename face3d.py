@@ -4271,6 +4271,14 @@ _PLACE_NODE = re.compile(r"(?!.*_fx$)(?:.*(slot|pillow).*|route_.*|.*_grip|.*tar
 _BED_SLOT = re.compile(r"slot_(?:bedsingle_)?(\d+)")
 
 
+def bed_row(y0, lie):
+    """How far along a bed the Sims on it lie: 77 cm from its headboard end (y0), measured on the game's own beds. (2403) The racing car and the
+    underwater bed have something standing behind theirs, and Sims lay out there: those go by the game's own place on the bed (lie), which
+    is 12 cm further down than the measured one on every other bed."""
+    y, own = y0 + 0.77, lie[0]["at"][1] if lie else None
+    return own - 0.12 if own is not None and abs(y - own) > 0.3 else y
+
+
 def object_places(nodes, use=""):
     """(Studio 1.05, C) The places on a piece Sims use, read from its scene graph (object_nodes), in the piece's own
     space: {"points": {node: [x, y, z, turn]}} for its slots, routes, grips and surfaces; and for a bed, "lie": where
@@ -4798,6 +4806,7 @@ class Planner:
         more = []
         for t, piece in mesh.pop("more", []):
             tid = self._tid("h", t)
+            late = {"after": 1} if piece.pop("after", 0) else {}
             if self._png(tid, lambda t=t: self.tex.raw(t, TEXTURE_SIZE)):
                 more.append({"mesh": piece, "tex": [stid, tid] if piece.pop("skin", False) and stid else tid, **late})
             else:
@@ -4806,7 +4815,6 @@ class Planner:
 
     def _hair_parts_by_name(self, key):
         name, pi = self.install.idx["gzps"][key][:2]
-            late = {"after": 1} if piece.pop("after", 0) else {}
         g, i = key.split(":")
         refs = []
         d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
@@ -6247,7 +6255,8 @@ class Planner:
                 # headboard, turned to face the foot; a double bed has room for two side by side.
                 cx, y0 = (min(xs) + max(xs)) / 2, min(ys)
                 across = [cx - 0.33, cx + 0.33] if max(xs) - min(xs) > 1.3 else [cx]
-                out["slots"] = [[round(x, 4), round(y0 + 0.77, 4), 0.0, round(math.pi / 2, 4)] for x in across]
+                y = bed_row(y0, out.get("lie"))
+                out["slots"] = [[round(x, 4), round(y, 4), 0.0, round(math.pi / 2, 4)] for x in across]
         cache[ck] = out
         return out
 
@@ -6660,6 +6669,7 @@ class Planner:
                 for tname, piece in [(first, main)] + main.pop("more", []):
                     if not piece["tri"]:
                         continue
+                    piece.pop("after", None)   # (a beard is drawn before the hair, all of it)
                     if morph:
                         piece["morph"] = morph
                     out.append({"mesh": piece, "tex": tids[tname], "beard": True})
@@ -6669,7 +6679,6 @@ class Planner:
 
     def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None, age=None, other_age=False, others=None):
         """A parent's own face as the game stored it for their age (an elder's elder face), skin, eyes, brows and
-                    piece.pop("after", None)   # (a beard is drawn before the hair, all of it)
         hairstyle, to show beside the children. None if it can't be made. age (the 3D faces view, 7.74): the Sim's
         own life stage (0 toddler ... 4 elder, 5 baby), drawn from their stored face shapes and saved face for it.
         others (plan 254, Other outfits): how many times it's been pressed. The game's outfits of that kind in turn, then

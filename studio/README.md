@@ -262,6 +262,11 @@ Create parts) fill the window.
 - **A photo Sim's furniture and couple poses** (28 Dec 2026, in 8.96; 1586, 1587). `loadPhoto` left the "o-" (on furniture) and "c-" (couple) poses out of what it asked for, so they stood. It sends them now,
   and `mate`, the other one's age, so a teen, an adult and an elder line up (`mateOf`, `ageOf`); `/api/face3d` takes `mate` too, as a photo Sim isn't in the save. Checked against a town Sim's: the same to the degree on every seat.
 - **The twenty-third check's small faults** (28 Dec 2026, in 8.94).
+- **Asleep in bed: their feet, and where they lie** (1 Jan 2027, for the release after 9.13; 2398, 2403). The game's sleeping clips are made for under the covers, and Scene's beds stay made, so feet were 9 to
+  13 cm inside the mattress for grown-ups and up to 22 for children, on their side and on their back. `scene/bed_feet.js` raises each leg from the hip until its foot rests on the bed (`feetUp`; the foot keeps its
+  turn), as the stance is put on and for each frame of Cuddle asleep, so held Sims are right too. All 37 of the game's beds have their top at 0.718 m (`BED_TOP`), and made ones keep the game's mattress. Nothing
+  above the hips moves, and the poses that were right (relaxing, TV, music) aren't touched. A scene saved before has its legs come up too, if they were left as they were (`lainBefore`). Cribs have their own clips.
+  Sims also lay out behind the headboard of the racing car and underwater beds, which have something standing behind them: `face3d.bed_row` goes by the game's own place on the bed there.
   - **Do** (`doing.js`, `do_with.js`, `STATION_ADDS`): 1513, 1532 to 1534, 1538, 1573: one piece per use, the first the game has; only the copied movement comes off; the view turns when the piece hides them.
     Found while trying these: a lot's own seat on a raised floor sank whoever sat on it, as `lotPiece` keeps the height in the drawing (`pieceUp`, 1584); a second table was laid through the lot's
     (`lotTable`); a new piece went through the one they got up from (1583).

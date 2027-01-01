@@ -285,6 +285,7 @@
       for (const [x, r] of runs) {
         const ms = now - t0, at = r.frameAt(ms), face = r.faceAt(at), fadeMs = M.fadeMs(r.frames * 1000 / r.fps);
         let bones = r.bonesAt(at);
+        if (key === "bedspoon") { const sk = feetUp(poseFrom(x.sk, bones), x.stage); bones = M.bonesOf(sk, M.world(sk)); }   // (2398)
         if (from.get(x) && ms < fadeMs) bones = M.fadePose(from.get(x), bones, ms / fadeMs, r.tree);
         if (face && x.slot !== undefined) S.view.express(face, x.slot);
         if (x.slot !== undefined) S.view.poseActor(x.slot, bones);

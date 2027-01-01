@@ -1074,7 +1074,7 @@
       r.name = a.sim.first;
       const start = /^u-/.test(r.stance || "") ? await useStart(a, got.face.studio, `photo|${r.photo}|${r.age || own}|${r.stance}`,
         `/api/studio/use/${encodeURIComponent(S.scene.hood)}/${r.photo}.json?use=${encodeURIComponent(r.stance)}&age=${encodeURIComponent(r.age || own)}`) : got.face.studio;
-      a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      startIn(a, got.face, start); a.loaded = loadKey(r);
       // (1761) before 8.96 they stood in these poses, and a scene saved then keeps that pose: one still standing takes the pose chosen
       if (/^[oc]-/.test(r.stance || "") && a.pending?.q?.length === a.sk.q.length && !sameLegs(a.sk, a.pending.q, a.sk.q)) {
         const up = new URLSearchParams(q); up.delete("stance"); up.delete("mate");

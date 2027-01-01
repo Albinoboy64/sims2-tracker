@@ -4165,6 +4165,26 @@
         try {
           Object.assign(bed.rec.place, {x: 0, y: 0, turn: 0}); S.items = [bed]; S.sel = ["s0", "s1"];
           // (nothing is fetched here: they keep the drawing they have)
+    await check("2398: asleep in bed, their feet rest on it, not inside it, and nothing above the legs moves", async () => {
+      await sc202(async (S, rec) => {
+        const X = StudioScene, M = S3, b64 = v => btoa(String.fromCharCode(...new Uint8Array(v.buffer)));
+        const bones = [["pelvis", -1, [0, 0, 0]], ...[-1, 1].flatMap((d, k) => ["thigh", "calf", "foot"].map((n, j) => ["lr"[k] + "_" + n, j ? 3 * k + j : 0, [[0.08 * d, 0, -0.05], [0, 0.45, 0], [0, 0.43, 0]][j]])), ["head", 0, [0, 0, 0.6]]];
+        const base = M.skeleton(bones.map(([n, p, t], i) => [n, p, i, ...(/thigh/.test(n) ? [-Math.SQRT1_2, 0, 0, Math.SQRT1_2] : [0, 0, 0, 1]), ...t]));   // (a leg's bones point along it, as the game's do)
+        // two feet of one point each, at the ankle, well inside the mattress or over it as the Sim's hips are put lower or higher
+        const feet = ["l_foot", "r_foot"].map(n => base.at[n]), joints = new Float32Array(7 * (Math.max(...feet) + 1));
+        for (let j = 0; j < joints.length; j += 7) joints[j + 3] = 1;
+        const mesh = {pos: b64(new Float32Array([0, 0, 0, 0, 0, 0])), rig: {idx: b64(new Uint8Array([feet[0], 0, 0, 0, feet[1], 0, 0, 0])), w: b64(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0])), joints: b64(joints)}};
+        const stage = {body: {parts: [{mesh}]}, object_poses: [["o-sleepback", "Asleep on their back", "bed"]]}, z = (sk, n) => M.world(sk)[sk.at[n]].t[2];
+        const at = up => { const sk = M.copySk(base); sk.t[0] = [0, 0, up - z(sk, "l_foot")]; return sk; };
+        const was = at(0.6), sk = X.feetUp(at(0.6), stage);
+        for (const n of ["l_foot", "r_foot"]) ok(Math.abs(z(sk, n) - 0.698) < 0.002, n + " on the bed, pressed in a little: " + z(sk, n));
+        for (const n of ["pelvis", "head"]) ok(M.len(M.sub(M.world(sk)[sk.at[n]].t, M.world(was)[was.at[n]].t)) < 1e-6, n + " where it was");
+        eq(X.feetUp(at(0.75), stage).q, base.q, "feet already over the bed are left alone");
+        // and the pose they start in: only asleep, and only where their age has it
+        const rows = s => s.names.map((n, i) => [n, s.parent[i], s.num[i], ...s.q[i], ...s.t[i]]), starts = (stance, st) => { const x = {rec: {stance}}; X.startIn(x, st, rows(at(0.6))); return +z(x.start0, "l_foot").toFixed(2); };
+        eq([starts("o-sleepback", stage), starts("u-sleepside", stage), starts("o-relax", stage), starts("o-sleepback", {...stage, object_poses: []})].map(h => h > 0.69), [true, true, false, false], "raised only asleep");
+      });
+    });
           for (const x of S.actors) x.busy = true;
           const n = S.done.length; await X.playPair("bedspoon");
           ok(S.playing, "it plays: " + S.err); eq(at(), [[0.5, 0.4], [0.5, 0.4]], "from the spot between them while it plays");

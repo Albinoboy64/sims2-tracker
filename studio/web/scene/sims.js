@@ -272,7 +272,7 @@
       if (/^u-/.test(r.stance || "")) {   // (0.37: one of Studio's own poses on furniture, by their age and sex)
         start = await useStart(a, start, `kid|${st.age}|${sex}|${r.stance}`, `/api/studio/use/${encodeURIComponent(S.scene.hood)}/${r.guid}.json?use=${encodeURIComponent(r.stance)}&${kidUseQuery(a)}`);
       }
-      a.stage = st; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      startIn(a, st, start); a.loaded = loadKey(r);
       applyPending(a);
     } catch (e) { a.err = couldnt(`put ${r.name || "their child"} in the scene`, e.message || "the tracker didn't answer"); }
     a.busy = false;
@@ -320,7 +320,7 @@
         start = await useStart(a, start, `${hood}|${a.sim.guid}|${r.age || ""}|${useKey}|${readOf(hood, a.sim)}`,
           `/api/studio/use/${encodeURIComponent(hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`);
       }
-      a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      startIn(a, got.face, start); a.loaded = loadKey(r);
       a.read = readOf(hood, a.sim);   // (Part 9: see freshen)
       const lostNow = `${r.wear?.outfit}|${r.wear?.bottom}|${r.age || ""}`;
       if (got.lost && a.lostNow !== lostNow) {   // (809, 912: said once; it's kept with the scene, so it's worn again if it comes back)
@@ -382,6 +382,7 @@
     if (!p || !a.sk || p.q.length !== a.sk.q.length || stoodUp(a, p)) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); if (a.sk) holdStill(a); return; }
     a.sk.q = p.q.map(x => x.slice()); a.sk.t = p.t.map(x => x.slice());
     if (p.shut) a.sk.shut = true; else delete a.sk.shut;
+    lainBefore(a);   // (2398)
   }
   function syncItems() {   // the furniture's drawings follow the scene's list (each kind and style fetched once)
     const ck = (key, model, dress) => `${key}|${model || ""}|${dressText(dress)}`, have = new Map(S.items.map(it => [ck(it.key, it.stage?.model, it.stage?.dress), it]));
