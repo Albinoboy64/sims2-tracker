@@ -101,7 +101,7 @@ BROW_STYLES = ["combed", "bushy", "tweased"]   # the game picks one at birth; it
 # The eye colours' face textures, by the colour's name in the game's catalog.
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
-INDEX_VERSION = 15   # 15: clothes that say what they are under "parts" (962); 14: the skin tone a custom overlay is made for; 13: custom make-up overlays and skin faces, hair parts' flags, category, gender and colour (photo matching); 12: pets' coat pictures (du..., fu...); 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
+INDEX_VERSION = 16   # 16: names over 127 letters read whole (2402); 15: clothes that say what they are under "parts" (962); 14: the skin tone a custom overlay is made for; 13: custom make-up overlays and skin faces, hair parts' flags, category, gender and colour (photo matching); 12: pets' coat pictures (du..., fu...); 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16, 5: 32}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder, baby
 # Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
@@ -300,8 +300,16 @@ def _sgname(d):
     k = d.find(b"cSGResource")
     if k < 0 or k + 20 > len(d):
         return None
-    k += 19; n = d[k]
-    return bare(d[k + 1:k + 1 + n].decode("latin1")) or None
+    return bare(_name_at(d, k + 19)) or None
+
+
+def _name_at(d, o):
+    """The name at o, by the length in front of it ("" when the data ends first). (2402) A name of 128 letters or more has a length of two bytes:
+    read as one, a hair from Downloads whose model has such a name was drawn on the game's own hairstyle of the same ending."""
+    try:
+        return _sg_str(d, o)[0]
+    except IndexError:
+        return ""
 
 
 def _txmt_texture(d):
@@ -311,7 +319,7 @@ def _txmt_texture(d):
     if k < 0 or k + 22 > len(d):
         return None
     k += 21
-    return (d[k + 1:k + 1 + d[k]].decode("latin1").strip().lower()) or None
+    return _name_at(d, k).strip().lower() or None
 
 
 def _txmt_value(d, name):
@@ -320,7 +328,7 @@ def _txmt_value(d, name):
     if k < 0 or k + len(name) + 1 > len(d):
         return ""
     k += len(name)
-    return d[k + 1:k + 1 + d[k]].decode("latin1").strip()
+    return _name_at(d, k).strip()
 
 
 def _txmt_blended(d):
@@ -362,8 +370,8 @@ def _txmt_type(d):
     try:
         i = k + 11 + 8   # then two numbers, the resource's name and its description's name
         for _ in range(2):
-            i += 1 + d[i]
-        return d[i + 1:i + 1 + d[i]].decode("latin1")
+            i = _sg_str(d, i)[1]
+        return _sg_str(d, i)[0]
     except IndexError:
         return ""
 
@@ -430,13 +438,15 @@ def _rcol_link(d, typ):
 
 
 def _gmnd_names(d):
-    """The geometry node names a shape lists, bare. Each is read exactly by the length byte in front of it (a
-    name can hold dots, "#", "!"... and the length byte itself can look like a letter)."""
+    """The geometry node names a shape lists, bare. Each is read exactly by the length in front of it (a name can hold
+    dots, "#", "!"... and the length itself can look like a letter; 128 or more takes two bytes, 2402)."""
     out, end_tag = [], b"_tslocator_gmnd"
     for m in re.finditer(re.escape(end_tag), d):
         e = m.end()
-        for start in range(max(1, e - 255), m.start()):   # the longest that fits: a letter inside can look like a length too
-            if d[start - 1] == e - start and all(32 <= c < 127 for c in d[start:e]):
+        for start in range(max(1, e - 511), m.start()):   # the longest that fits: a letter inside can look like a length too
+            n = e - start
+            fits = d[start - 1] == n if n < 128 else start > 1 and d[start - 2] == n & 0x7F | 0x80 and d[start - 1] == n >> 7
+            if fits and all(32 <= c < 127 for c in d[start:e]):
                 out.append(bare(d[start:e - len(end_tag)].decode("latin1")))
                 break
     return out
@@ -458,10 +468,10 @@ def _shape_parts(d):
         for _ in range(n):
             pair = []
             for _ in range(2):
-                ln = d[o]; text = d[o + 1:o + 1 + ln]; o += 1 + ln
-                if len(text) != ln or not all(32 <= c < 127 for c in text):
+                text, o = _sg_str(d, o)
+                if o > len(d) or not all(" " <= c < "\x7f" for c in text):
                     return []
-                pair.append(bare(text.decode("latin1")))
+                pair.append(bare(text))
             o += 9
             out.append(tuple(pair))
     except (struct.error, IndexError):
@@ -481,7 +491,7 @@ def parse_gmdc(d):
         v = struct.unpack_from("<H", d, o[0])[0]; o[0] += 2; return v
 
     def s7():
-        n = d[o[0]]; o[0] += 1 + n
+        o[0] = _sg_str(d, o[0])[1]
 
     rcol = u32()   # 0xFFFF0001 then a link count; older files start with the link count itself
     links_n = u32() if rcol == 0xFFFF0001 else rcol
@@ -503,7 +513,7 @@ def parse_gmdc(d):
         links.append((idx, refsz))
     groups = []
     for _ in range(u32()):
-        u32(); li = u32(); n = d[o[0]]; name = d[o[0] + 1:o[0] + 1 + n].decode("latin1"); o[0] += 1 + n
+        u32(); li = u32(); name, o[0] = _sg_str(d, o[0])
         fc = u32(); faces = list(struct.unpack_from("<%dH" % fc, d, o[0])); o[0] += 2 * fc
         u32(); sc = u32(); bones = list(struct.unpack_from("<%dH" % sc, d, o[0])); o[0] += 2 * sc
         groups.append((li, name, faces, bones))
@@ -3896,7 +3906,8 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=(), reshape=None):
     apart: "more" = [[texture, mesh like this one], ...], drawn before the hair. So do groups whose material
     the game draws another way (a fifth value, see _txmt_kind): a "skin" piece (marked "skin": the scalp goes
     under its texture) and a "plain" one (marked "light": 0.5, the game's undimmed lighting, and "oneside" unless
-    it's "plain-both"). Groups named in `skip` (lower case) aren't drawn. reshape (Studio 0.67, D3): a function
+    it's "plain-both"). (2402) Everything see-through is drawn after everything solid, as in the game, in its layers' order whatever
+    texture each has: strands with a texture of their own are pieces after the base, those marked "after" drawn after the hair. Groups named in `skip` (lower case) aren't drawn. reshape (Studio 0.67, D3): a function
     giving the mesh's points moved (a photo Sim's hair made to their photo), applied before any head pose.
     See-through strands are "oneside" too (8.38): the game's Sim material script never asks for both sides, and its
     hairstyles hold each sheet of strands twice, one facing in and one out. Drawn both sides, the far side of the head
@@ -3920,7 +3931,7 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=(), reshape=None):
             else:
                 solid.extend(hm.t[at:at + n])
         else:
-            layers.append((_layer_order(name), len(layers), test, hm.t[at:at + n], depth))
+            layers.append((_layer_order(name), at, test, hm.t[at:at + n], depth))
         at += n
     if at != len(hm.t):   # couldn't split it: all see-through, as before
         pieces = {(None, ""): ([], [], [(0, 0, 0, list(hm.t), False)])}
@@ -3949,10 +3960,29 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=(), reshape=None):
         if spans and kind != "plain-both":   # (8.38) strands too: the game draws only the side facing the camera
             out["oneside"] = True
         return out
-    main = one(*pieces.pop((None, ""), ([], [], [])))
+    own = pieces.pop((None, ""), ([], [], []))
+    # (2402) strands with another texture went in front of the base: drawn first and writing no depth, they were painted over by it
+    before, after = [], []
+    strands = sorted((x[0], k is None, x[1], k, x) for k, p in [(None, own), *pieces.items()] for x in p[2] if not x[4])
+    if any(k is not None for _, _, _, k, _ in strands):
+        for p in (own, *pieces.values()):
+            p[2][:] = [x for x in p[2] if x[4]]
+        for _, _, _, k, x in strands:
+            if k is None and not after:
+                own[2].append(x)
+                continue
+            to = after if after or any(own) else before
+            if not to or to[-1][0] != k:
+                to.append((k, []))
+            to[-1][1].append(x)
+    main = one(*own)
     # the base with the scalp under it last, so it's drawn just before the hair's own layers, as it was within them
-    order = sorted(pieces.items(), key=lambda kv: (kv[0][1] == "skin", kv[0][0] or "", kv[0][1]))
+    order = sorted(((k, p) for k, p in pieces.items() if any(p)), key=lambda kv: (kv[0][1] == "skin", kv[0][0] or "", kv[0][1]))
     main["more"] = [[t or tex, one(*p, kind=kind)] for (t, kind), p in order]
+    for late, runs in ((0, before), (1, after)):
+        for k, run in runs:
+            t, kind = k or (None, "")
+            main["more"].append([t or tex, dict(one([], [], run, kind=kind), **({"after": 1} if late else {}))])
     return main
 
 
@@ -4769,13 +4799,14 @@ class Planner:
         for t, piece in mesh.pop("more", []):
             tid = self._tid("h", t)
             if self._png(tid, lambda t=t: self.tex.raw(t, TEXTURE_SIZE)):
-                more.append({"mesh": piece, "tex": [stid, tid] if piece.pop("skin", False) and stid else tid})
+                more.append({"mesh": piece, "tex": [stid, tid] if piece.pop("skin", False) and stid else tid, **late})
             else:
                 log.info("3D faces: %s: no texture %s for one of its parts", style, t)
         return dict({"mesh": mesh, "tex": htid, "style": style, "more": more}, **extra)
 
     def _hair_parts_by_name(self, key):
         name, pi = self.install.idx["gzps"][key][:2]
+            late = {"after": 1} if piece.pop("after", 0) else {}
         g, i = key.split(":")
         refs = []
         d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
@@ -6638,6 +6669,7 @@ class Planner:
 
     def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None, age=None, other_age=False, others=None):
         """A parent's own face as the game stored it for their age (an elder's elder face), skin, eyes, brows and
+                    piece.pop("after", None)   # (a beard is drawn before the hair, all of it)
         hairstyle, to show beside the children. None if it can't be made. age (the 3D faces view, 7.74): the Sim's
         own life stage (0 toddler ... 4 elder, 5 baby), drawn from their stored face shapes and saved face for it.
         others (plan 254, Other outfits): how many times it's been pressed. The game's outfits of that kind in turn, then

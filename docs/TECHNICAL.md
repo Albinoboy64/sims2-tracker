@@ -798,6 +798,13 @@ How the save files are read, how the app is built and what was checked in the ga
   picks stay as they were. When a Sim's own saved hair still can't be drawn
   (missing from Downloads, or unreadable), the Bigger view says so beside the
   game's hairstyle shown instead, and tracker.log says why.
+- Names of 128 letters or more (2402, 1 Jan 2027): a scene-graph string's length is 7 bits a byte, low part first,
+  with the top bit set while more follows, so those take two bytes (`face3d._sg_str`, `_name_at`). Read as one byte
+  the name was wrong, and a hair whose model has one was drawn on the game's own style with the same ending.
+- The order hair is drawn in (2402): what's see-through goes after everything solid, as it lets through only what's
+  drawn already. Strands with a texture of their own come as pieces marked `"after": 1`, which the page draws after
+  the hair itself. Over 9,817 hair parts, the game's and 1,879 from Downloads, 380 change, every one with a piece
+  that wears its own texture.
 - Hair is drawn as the game's materials say: the solid base first, then each
   see-through layer blended over it in the game's order (the number in the
   group's name: "alpha3" before "alpha5"), back faces before front ones. (The

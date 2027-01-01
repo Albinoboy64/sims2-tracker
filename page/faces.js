@@ -769,8 +769,10 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   for (const bp of stage.body?.parts || (stage.body ? [stage.body] : [])) add(bp.mesh, "body", bp.tex);   // an outfit: one piece per material
   parts.push(face);
   // a hairstyle's parts with a texture of their own (a hat: the game gives it its own material) go first, solid
-  for (const hp of stage.hair?.more || []) add(hp.mesh, "hair", hp.tex);
+  // (2402: but for see-through strands that lie over the hair's own, which go after it)
+  for (const hp of stage.hair?.more || []) if (!hp.after) add(hp.mesh, "hair", hp.tex);
   add(stage.hair?.mesh, "hair", stage.hair?.tex);
+  for (const hp of stage.hair?.more || []) if (hp.after) add(hp.mesh, "hair", hp.tex);
   // (8.38) skin, clothes and hair base from their outside only, as the game draws them (none of its Sim materials asks
   // for both sides): their insides showed through the gaps in long hair from behind
   if (!stage.pet) for (const pt of parts) pt.outside = pt.kind !== "hair" || pt.skinBase;

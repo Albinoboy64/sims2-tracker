@@ -340,8 +340,9 @@ void main() {
       const got = [], add = (m, kind, texIds) => { const b = m && build(m); if (b) got.push(Object.assign(b, {kind, texIds, actor: k})); };
       for (const bp of stg?.body?.parts || (stg?.body?.mesh ? [stg.body] : [])) add(bp.mesh, "body", bp.tex);
       if (stg?.face) got.push(Object.assign(build(stg.face), {kind: "face", actor: k, texIds: stg.tex}));
-      for (const hp of stg?.hair?.more || []) add(hp.mesh, "hair", hp.tex);
+      for (const hp of stg?.hair?.more || []) if (!hp.after) add(hp.mesh, "hair", hp.tex);
       add(stg?.hair?.mesh, "hair", stg?.hair?.tex);
+      for (const hp of stg?.hair?.more || []) if (hp.after) add(hp.mesh, "hair", hp.tex);   // (2402: strands that lie over the hair's own)
       // (8.38) a Sim's skin, clothes and hair base from their outside only, as the game draws them (none of its Sim
       // materials asks for both sides): their insides showed through the gaps in long hair from behind
       if (stg?.face && !stg.pet) for (const pt of got) pt.outside = pt.kind !== "hair" || pt.skinBase;

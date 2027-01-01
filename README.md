@@ -1561,11 +1561,6 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   about twenty minutes. Hair made this way has been seen on Sims who swim and
   sleep; a hat takes its place, as the game's hats are hairstyles themselves.
 
-- **A few hairstyles from Downloads** have bare patches in Make for the game's 3D
-  picture, though the game draws them whole: ones whose colour is all in a second,
-  see-through layer. Found on one so far; its new colour goes in the game all the
-  same, but hasn't been looked at there yet.
-
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other
   shaped pieces keep their own pictures, though Furniture colours can still

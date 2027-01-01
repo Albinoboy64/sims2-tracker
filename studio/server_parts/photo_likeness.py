@@ -258,6 +258,7 @@ def _acc_pieces(planner, item, href, V, lens=None, solid=None):
     for t, piece in [(first, mesh)] + mesh.pop("more", []):
         if not piece.get("tri"):
             continue
+        piece.pop("after", None)   # (drawn before the hair, all of it)
         tid = _acc_tex(planner, t)
         if tid:
             if morph:

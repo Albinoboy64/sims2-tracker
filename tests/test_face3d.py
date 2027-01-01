@@ -922,7 +922,7 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual((t, base["solid"], base["layers"]), ("h", 3, []), "the base: solid, with the scalp under it")
         self.assertEqual(more[("light", "oneside")][1]["light"], 0.5)
         self.assertEqual(more[("light",)][1]["layers"], [[0, 3]], "drawn both sides, blended")
-        self.assertEqual(j["more"][-1][1].get("skin"), True, "the base is drawn last of them, just before the strands")
+        self.assertEqual([p.get("skin", bool(p["layers"])) for _, p in j["more"]], [False, True, True], "the base is drawn last of the solid ones, just before all that's see-through")
         self.assertEqual([face3d.scalp_texture(a, s, 2) for a, s in ((0, "f"), (1, "f"), (2, "f"), (2, "m"), (3, "f"), (4, "m"))],
                          ["umhairbald-skin-s2", "umhairbald-skin-s2", "ufhairbald-skin-s2", "umhairbald-skin-s2",
                           "ufhairbald-skin-s2", "emhairbald-skin-s2"], "as the game's own bald hairstyles")
@@ -939,6 +939,23 @@ class Face3dTests(unittest.TestCase):
         self.assertFalse(any("skin" in x["mesh"] for x in e["more"]), "the mark isn't sent")
         e = face3d.Planner._hair_entry(P(), "k", "style", scalp="umhairbald-skin-s9")
         self.assertEqual(sorted(x["tex"] for x in e["more"]), ["h-h"] * 3, "no scalp to be had: the hair's own texture")
+
+    def test_strands_with_a_texture_of_their_own_go_over_the_base(self):
+        """(2402) They were drawn before the hair's base, which then painted bare scalp over them."""
+        m = face3d.Mesh(gmdc_bytes([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]))
+
+        def order(**groups):
+            m.groups, m.group_sizes, m.n, m.t = list(groups), [1] * len(groups), [], [(0, 1, 2)] * len(groups)
+            j = face3d.hair_json(m, None, {g: (t, blend, 0, False, kind) for g, (t, blend, kind) in groups.items()}, "h")
+            say = lambda t, p: (t, "base" if p.get("skin") else "solid" if p["solid"] else len(p["layers"]))   # noqa: E731
+            return ([say(*x) for x in j["more"] if not x[1].get("after")], j["solid"] // 3, len(j["layers"]), [say(*x) for x in j["more"] if x[1].get("after")])
+        base, S, B = ("h", False, "skin"), False, True
+        self.assertEqual(order(hair_alpha5=("x", B, ""), hair=base), ([("h", "base"), ("x", 1)], 0, 0, []), "a pale base from Downloads, its strands another picture")
+        self.assertEqual(order(hair_alpha5=("x", B, ""), hair_alpha3=("h", B, ""), hair=base), ([("h", "base")], 0, 1, [("x", 1)]), "outer strands after the hair's own")
+        self.assertEqual(order(hair=base, a17=("h", B, ""), a5=("h", B, ""), a3=("x", B, "")), ([("h", "base"), ("x", 1)], 0, 2, []), "inner ones before them")
+        self.assertEqual(order(hair=base, a11=("h", B, ""), a7=("h", B, ""), a9=("x", B, ""), a5=("x", B, "")), ([("h", "base"), ("x", 1)], 0, 1, [("x", 1), ("h", 1)]), "turn and turn about")
+        self.assertEqual(order(hair=("h", S, ""), a3=("x", B, ""), hat=("y", S, "")), ([("y", "solid")], 1, 0, [("x", 1)]), "never before a solid base of the hair's own")
+        self.assertEqual(order(hair=("h", S, ""), a3=("h", B, ""), hat=("y", S, "")), ([("y", "solid")], 1, 1, []), "one texture: as it was")
 
     def test_hair_alpha_tests_follow_their_materials(self):
         # a solid group with an alpha test is cut out at its own value; a blended one keeps its test too
@@ -1318,6 +1335,20 @@ class Face3dTests(unittest.TestCase):
         name = b"##0x1c050000!mesh.nouk.hair.longwavy.femallages-basehair-afhairfuzzylongcp_tslocator_gmnd"
         d = b"\x00\x01\x00\x00" + bytes([len(name)]) + name + b"\x00\x00"
         self.assertEqual(face3d._gmnd_names(d), ["mesh.nouk.hair.longwavy.femallages-basehair-afhairfuzzylongcp"])
+        # (2402) a name of 128 letters or more: its length takes two bytes, and it was read from the last letters that looked like a length
+        long = b"##0x1C050000![MartiniMYB]MESH.LunararcMoonlightHair3to2-AM-trapping3t2ep4gensoftspike-am-xms.flora.meshhair071-amhairrocker_tslocator_gmnd"
+        size = bytes([len(long) & 127 | 128, len(long) >> 7])
+        d = b"\x00\x01\x00\x00" + size + long + struct.pack("<I", 1) + b"\x04hair" + size + b"x" * len(long) + bytes(9)
+        name = long.decode().lower()[13:]
+        self.assertGreater(len(long), 127)
+        self.assertEqual(face3d._gmnd_names(d), [name[:-len("_tslocator_gmnd")]])
+        self.assertEqual(face3d._shape_parts(d), [("hair", "x" * len(long))])
+        self.assertEqual(face3d._sgname(b"cSGResource" + bytes(8) + size + long), name)
+        self.assertEqual(face3d._sgname(b"cSGResource" + bytes(8) + size + long[:50]), name[:50 - 13], "cut short: what there is of it")
+        self.assertEqual(face3d._txmt_value(b"stdMatBaseTextureName" + size + long, "stdMatBaseTextureName"), long.decode())
+        self.assertEqual(face3d._txmt_texture(b"stdMatBaseTextureName" + size + long), long.decode().lower())
+        self.assertEqual(face3d._txmt_type(b"cSGResource" + bytes(8) + size + long + b"\x00\x07SimSkin"), "SimSkin")
+        self.assertEqual(face3d._sgname(b"cSGResource" + bytes(8)), None)
         # a property whose value is a 36-character ID: its length byte is "$", not part of the name
         prop = b"\x18\xea\x8b\x0b" + struct.pack("<I", 9) + b"skincolor" + struct.pack("<I", 36) + b"3c745a49-47ce-1448-90ea-caa8e864e9bd"
         self.assertEqual(face3d.gz_props(prop), {"skincolor": "3c745a49-47ce-1448-90ea-caa8e864e9bd"})
