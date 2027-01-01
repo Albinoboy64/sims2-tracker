@@ -3411,6 +3411,7 @@
       }
       const rules = [...document.styleSheets].flatMap(sh => [...sh.cssRules]);
       ok(rules.some(r => r.conditionText?.includes("forced-colors")), "no forced-colours rules");
+      ok(rules.some(r => r.conditionText?.includes("forced-colors") && /svg\.ic\b[^}]*color: inherit !important/.test(r.cssText)), "(2427) icons take their words' colour there");
       const was = localStorage.getItem("s2t.toastLen");
       try {
         eq([toastMs("Saved", false), toastMs(Array(60).fill("word").join(" "), false), toastMs("Couldn't save", true)], [4000, 6000, 0], "1 s per 10 words, at least 4 s; errors stay");

@@ -17,6 +17,7 @@ Everything waiting here went out in 9.11 to 9.13 (1 Jan 2027).
 - A tidier look: line icons in place of emoji, plain edges on cards, and every list drawn the same way.
 - Dates from earlier years say which year, so old photos in the Album no longer look like this year's.
 - Plainer wording: one name for each thing, and messages that say what to do next.
+- With Windows' high contrast on, the small icons are as easy to see as the words.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

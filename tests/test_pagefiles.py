@@ -1,5 +1,7 @@
 """(8.31) The page put together from index.html and its parts in page/ (pagefiles.py)."""
+import json
 import os
+import re
 import time
 import unittest
 
@@ -106,6 +108,20 @@ class ThePage(unittest.TestCase):
         for rel in names:
             self.assertTrue(os.path.isfile(os.path.join(web, rel)), rel)
         self.assertNotIn(b"// include scene/", pagefiles.page_bytes(web, "scene.js"))
+
+    def test_every_icon_asked_for_by_name_is_drawn(self):
+        """(2426) The "Version ... is ready" notice asked for an icon the set hadn't got, and showed an empty space."""
+        text = pagefiles.page_text(ROOT)
+        web = os.path.join(ROOT, "studio", "web")
+        for folder, _, files in os.walk(web):
+            for name in files:
+                if name.endswith(".js"):
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        text += f.read()
+        icons = json.loads(re.search(r"const ICONS = (\{.*?\});", text, re.S).group(1))
+        asked = set(re.findall(r"""\bic\(\s*["']([\w-]+)["']""", text)) | set(re.findall(r'data-ic="([\w-]+)"', text))
+        self.assertGreater(len(asked), 20)
+        self.assertEqual(sorted(n for n in asked if n.removesuffix("_filled") not in icons), [])
 
 
 if __name__ == "__main__":

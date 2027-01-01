@@ -1351,6 +1351,7 @@ h1, h2, .brand, .empty h2, dialog.ask h2 { font-family: var(--font-display); }
   .tab[aria-selected="true"] { border-bottom: 3px solid Highlight; }
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
   .face { border: 1px solid CanvasText; }
+  svg.ic, .search > svg { color: inherit !important; }   /* (2427) Windows leaves a picture's own colour alone, so a grey or green one stayed dark on black: it takes its words' */
 }
 /* focus: one 2 px accent outline everywhere */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
