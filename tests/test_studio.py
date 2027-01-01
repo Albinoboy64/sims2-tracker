@@ -6953,6 +6953,22 @@ class StudioRoutes(TempCase):
             self.assertIn("default-src 'none'", policy)
             self.assertNotIn("http", policy)
 
+    def test_a_script_is_put_together_again_when_a_part_changes(self):
+        """(2418) It's kept put together between requests, and a changed part shows at the next one."""
+        web = os.path.join(self.tmp, "web")
+        os.makedirs(os.path.join(web, "scene"))
+        part = os.path.join(web, "scene", "a.js")
+        for p, words in ((os.path.join(web, "scene.js"), "// include scene/a.js\n"), (part, "first();\n")):
+            with open(p, "w", encoding="utf-8", newline="\n") as f:
+                f.write(words)
+        real = studio.pagefiles.page_bytes
+        with mock.patch.object(studio, "WEB", web), mock.patch.object(studio.pagefiles, "page_bytes", side_effect=real) as made:
+            self.assertEqual([self.req("GET", "/studio/scene.js")[1] for _ in range(2)], [b"first();\n"] * 2)
+            self.assertEqual(made.call_count, 1)
+            with open(part, "w", encoding="utf-8", newline="\n") as f:
+                f.write("the second();\n")
+            self.assertEqual(self.req("GET", "/studio/scene.js")[1], b"the second();\n")
+
     def test_switched_off_the_routes_dont_exist(self):
         server.STUDIO = None
         self.assertEqual(self.req("GET", "/api/studio/info")[0], 404)

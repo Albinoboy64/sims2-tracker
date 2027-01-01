@@ -2,6 +2,9 @@
 # One of the files studio/studio_server.py runs into its own namespace, in the order of SERVER_PARTS, so every
 # name here is still studio_server.<name>, as it was before the server was split into parts (8.30).
 
+_put_together = {}   # a script -> (the stamp of its files, its bytes)
+
+
 def handle_get(h, path, qs):
     """A GET under /studio/ or /api/studio/. h is server.Handler; returns its reply."""
     if path.startswith("/studio/lib/"):
@@ -23,7 +26,11 @@ def handle_get(h, path, qs):
             return h._send(404, {"error": "not found"})
         # (8.33) scripts are put back together from their parts first: scene.js includes web/scene/ (pagefiles.py)
         if name.endswith(".js"):
-            data = pagefiles.page_bytes(WEB, name)
+            key = pagefiles.stamp(WEB, name)   # (2418) kept put together until one of its files changes
+            kept = _put_together.get(name)
+            if not kept or kept[0] != key:
+                kept = _put_together[name] = (key, pagefiles.page_bytes(WEB, name))
+            data = kept[1]
         else:
             with open(os.path.join(WEB, name), "rb") as f:
                 data = f.read()
