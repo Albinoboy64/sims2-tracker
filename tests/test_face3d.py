@@ -1184,6 +1184,31 @@ class Face3dTests(unittest.TestCase):
             dressed = dict(P, outfits={1: {1: "cc:2", 4: "cc:top"}})   # their own top, also gone from Downloads
             self.assertEqual(Fake({"game:1"})._parent_face(dressed, {"hair": ["Black"]}, 1)["missing_cc"], ["hair", "clothes"])
 
+    def test_a_piece_is_drawn_with_the_shapes_its_graph_links(self):
+        """(2424) The racing car bed's files hold two whole beds, and its graph links one: both were drawn, the other sticking
+        out behind the headboard."""
+        import ccscan
+        own, left = "bedrace_bedsingle_shpe", "bedrace_root_rot_shpe"
+
+        def graph(*names):
+            links = [(0x1C0532FA,) + ccscan.name_key(n, face3d.T_SHPE)[1:] + (face3d.T_SHPE,) for n in names] + [(0x1C0532FA, 1, 2, face3d.T_TXMT)]
+            return struct.pack("<2I", 0xFFFF0001, len(links)) + b"".join(struct.pack("<4I", *k) for k in links)
+
+        def drawn(cres, shapes=(own, left, "bedrace_thumbnail_shpe", "bedracer_untagged0_shpe")):
+            class Planner:
+                _objects = lambda self: {"shpe": dict.fromkeys(shapes), "cres": dict.fromkeys(cres)}   # noqa: E731
+                _obj_res = lambda self, kind, name: cres.get(name)   # noqa: E731
+            return face3d.shapes_drawn(Planner(), "bedrace")
+        self.assertEqual(drawn({"bedrace_cres": graph(own)}), [own])
+        self.assertEqual(drawn({"bedrace_cres": graph(own), "bedrace_2_cres": graph(left)}), [own, left], "one from each of its graphs")
+        self.assertEqual(drawn({"bedrace_cres": graph(own), "bedracer_cres": graph(left), "bedrace_thumbnail_cres": graph(left)}), [own],
+                         "another piece's graph, or its picture's, doesn't count")
+        both = [own, left]
+        self.assertEqual(drawn({}), both, "no graph")
+        self.assertEqual(drawn({"bedrace_cres": graph()}), both, "one that links no shape")
+        self.assertEqual(drawn({"bedrace_cres": graph(own, "bedrace_renamed_shpe")}), both, "a linked shape its name doesn't give: nothing is left out")
+        self.assertEqual(drawn({"bedrace_cres": graph(own)[:-5]}), both, "a cut-off graph")
+
     def test_other_outfits_shows_another_one_each_time(self):
         """(plan 254) The Sim's saved outfit always came first, so Other outfits changed nothing."""
         from unittest import mock
@@ -1716,10 +1741,6 @@ class Face3dTests(unittest.TestCase):
         got = face3d.object_places(bed, "bed")
         self.assertEqual([(e["slot"], e["side"], e["mirror"]) for e in got["lie"]], [("slot_0", "e", False), ("slot_1", "w", True)])
         self.assertAlmostEqual(got["lie"][0]["at"][3], math.pi / 2, places=3, msg="lying with the route's heading")
-        # (2403) a bed's Sims lie 77 cm from its end, or by the game's own place where something stands behind it (the racing car)
-        self.assertAlmostEqual(face3d.bed_row(-0.33, got["lie"]), 0.44)
-        self.assertAlmostEqual(face3d.bed_row(-2.4688, got["lie"]), 0.38)
-        self.assertAlmostEqual(face3d.bed_row(-0.33, None), 0.44, msg="a bed without the game's own places")
         self.assertNotIn("slot_beddouble_firegrow0_fx", got["points"], "the fire effects' spots aren't places")
         self.assertNotIn("beddouble", got["points"])
         self.assertNotIn("lie", face3d.object_places(bed, "sit"), "only a bed lies")

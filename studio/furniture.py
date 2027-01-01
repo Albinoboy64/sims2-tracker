@@ -142,9 +142,8 @@ class GameSource:
         """[(positions, uvs, triangles, part index)] of a model's meshes (by the name its shapes start with), each
         group drawn by one of `subsets` (their names, lower case), for paint.uv_maps."""
         import face3d
-        objs = self.planner._objects()
         out = []
-        for sname in sorted(n for n in objs["shpe"] if n.startswith(base + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
+        for sname in face3d.shapes_drawn(self.planner, base):
             sd = self.planner._obj_res("shpe", sname)
             try:
                 shape = cc_check.read_rcol(sd, T["SHPE"])["block"] if sd else None

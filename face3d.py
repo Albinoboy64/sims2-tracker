@@ -4205,6 +4205,50 @@ def _object_nodes_out(info):
     return out
 
 
+def shapes_drawn(planner, base):
+    """The shapes a piece is drawn with, sorted: those whose names start with its own ("<base>_..._shpe"), but not its pictures,
+    lower-detail copies or shadows, nor (2424) any its scene graphs don't link to. The game draws only what a graph links
+    to, and 67 of its pieces hold leftovers: an older copy lying on the real one, or beside it, as the racing car bed's.
+    Where a linked shape can't be told by its name (some custom content), nothing is left out."""
+    objs = planner._objects()
+    shpe, cres = objs["shpe"], objs.get("cres") or {}
+    kept = planner.__dict__.setdefault("_shapes_by", {})
+    if kept.get("of") is not shpe:   # (every piece on a lot looked through all 9,800 names: both kept by the part before their first "_")
+        by = ({}, {})
+        for names, to in ((shpe, by[0]), (cres, by[1])):
+            for n in names:
+                if "_" in n:
+                    to.setdefault(n.split("_", 1)[0], []).append(n)
+        kept.clear()
+        kept.update(of=shpe, by=by, got={})
+    if base in kept["got"]:
+        return kept["got"][base]
+    # (a model's own name may hold "_": then its names are under the part before it)
+    near, graphs = (by.get(base.split("_", 1)[0], ()) for by in kept["by"])
+    own = [n for n in near if n.startswith(base + "_")]
+    out = sorted(n for n in own if not re.search(r"thumbnail|lod\d|shadow", n))
+    if len(out) > 1:
+        links = set()
+        for n in graphs:
+            if n.startswith(base + "_") and "thumbnail" not in n:
+                links |= _shape_links(planner._obj_res("cres", n))
+        number = {n: _dbpf.crc32_mpeg2(n.encode("latin1", "replace")) for n in own}
+        if links and links <= set(number.values()):
+            out = [n for n in out if number[n] in links] or out
+    kept["got"][base] = out
+    return out
+
+
+def _shape_links(d):
+    """The second instances of the shapes a scene graph (CRES) links to, from its link list."""
+    if not d or len(d) < 8 or struct.unpack_from("<I", d, 0)[0] != 0xFFFF0001:
+        return set()
+    n = struct.unpack_from("<I", d, 4)[0]
+    if 8 + 16 * n > len(d):
+        return set()
+    return {i2 for _, _, i2, t in (struct.unpack_from("<4I", d, 8 + 16 * k) for k in range(n)) if t == T_SHPE}
+
+
 def node_yaw(q):
     """A node's turn about up (radians), as object_stage's slots give it."""
     return 2 * math.atan2(q[2], q[3]) if abs(q[0]) < 1e-4 and abs(q[1]) < 1e-4 else math.atan2(
@@ -4268,14 +4312,6 @@ def _on_joint(mesh, nodes, joint):
 
 _PLACE_NODE = re.compile(r"(?!.*_fx$)(?:.*(slot|pillow).*|route_.*|.*_grip|.*target_surface|.*seatgrab_surface)")
 _BED_SLOT = re.compile(r"slot_(?:bedsingle_)?(\d+)")
-
-
-def bed_row(y0, lie):
-    """How far along a bed the Sims on it lie: 77 cm from its headboard end (y0), measured on the game's own beds. (2403) The racing car and the
-    underwater bed have something standing behind theirs, and Sims lay out there: those go by the game's own place on the bed (lie), which
-    is 12 cm further down than the measured one on every other bed."""
-    y, own = y0 + 0.77, lie[0]["at"][1] if lie else None
-    return own - 0.12 if own is not None and abs(y - own) > 0.3 else y
 
 
 def object_places(nodes, use=""):
@@ -6174,7 +6210,7 @@ class Planner:
         objs = self._objects()
         parts, more = [], []
         nodes = Planner.object_nodes(self, base)   # (as Planner's own: Studio's Downloads view passes itself)
-        for sname in sorted(n for n in objs["shpe"] if n.startswith(base + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
+        for sname in shapes_drawn(self, base):
             sd = self._obj_res("shpe", sname)
             texts = _sg_texts(sd or b"")
             node = next((x for x in texts if x.endswith("_gmnd") and "lod" not in x), None)
@@ -6254,7 +6290,7 @@ class Planner:
                 # headboard, turned to face the foot; a double bed has room for two side by side.
                 cx, y0 = (min(xs) + max(xs)) / 2, min(ys)
                 across = [cx - 0.33, cx + 0.33] if max(xs) - min(xs) > 1.3 else [cx]
-                y = bed_row(y0, out.get("lie"))
+                y = y0 + 0.77
                 out["slots"] = [[round(x, 4), round(y, 4), 0.0, round(math.pi / 2, 4)] for x in across]
         cache[ck] = out
         return out

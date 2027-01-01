@@ -100,7 +100,8 @@ Create parts) fill the window.
   style comes first if hair is seen at the sides, else its bare one, with the other next. Women and teens have no semi-bald style, so with hair at the sides their list stays as it was. Clearly means at least 80% of the top is skin, no more than 3% is hair, and it's at least 0.6 as colourful as the forehead: the
   segmenter takes white hair for skin, and that's how the two are told apart. A black and white photo can't be, so it's left alone. Set on 368 openly licensed photos, mostly men: 20 get a bald style now, 16 of them
   bald or balding (the first man's photo only checked it). Then on 483 FairFace men it wasn't set on: 10 do, seven bald or balding, one with a receding hairline, and two wrong (a grey-haired man side on and a torn poster; the outline had them wrong before too). None of 456 FairFace women does (one did until the line about women and teens: dark hair, side on).
-  Every other photo's list is as it was. With the picture model on the PC nothing changes: it had found that man the semi-bald style already. Children have no bald style in the game.
+  Every other photo's list is as it was. With the picture model on the PC nothing changes: it had found that man the semi-bald style already. A brown-toned old photo isn't told apart, so a white-haired man in one can be given a bald style
+  (one in 375; by outline alone he had dreadlocks). Children have no bald style in the game.
 - **The photo's glasses** (P3, 30 Dec 2026; `scene/glasses_match.js`, `web/glasses_looks.json`, `tools/glasses_looks.py`, `server_parts/made_glasses.py`).
   - **The nearest pair:** a strip round the eyes, levelled and in grey, goes through the picture-matching model (when it's on the PC; the plain pair otherwise, as before).
     A rule set on photos under open licences tells rimless, thick, thin and round frames apart; sunglasses are set against drawings of the game's own. Of one shape's
@@ -266,7 +267,9 @@ Create parts) fill the window.
   13 cm inside the mattress for grown-ups and up to 22 for children, on their side and on their back. `scene/bed_feet.js` raises each leg from the hip until its foot rests on the bed (`feetUp`; the foot keeps its
   turn), as the stance is put on and for each frame of Cuddle asleep, so held Sims are right too. All 37 of the game's beds have their top at 0.718 m (`BED_TOP`), and made ones keep the game's mattress. Nothing
   above the hips moves, and the poses that were right (relaxing, TV, music) aren't touched. A scene saved before has its legs come up too, if they were left as they were (`lainBefore`). Cribs have their own clips.
-  Sims also lay out behind the headboard of the racing car and underwater beds, which have something standing behind them: `face3d.bed_row` goes by the game's own place on the bed there.
+  Sims also lay out behind the headboard of the racing car and underwater beds (2424): their files hold a second, older bed that nothing links to, and it was drawn too, sticking out at the back. A piece is now drawn
+  with only the shapes its scene graphs link to (`face3d.shapes_drawn`, for Scene, lots and Make for the game). 67 of the game's pieces hold such leftovers; most lay exactly on the real one. Where a custom piece's
+  links can't be told by name, everything is drawn as before.
 - **Doorways, meals, let-go photos and Find** (28 Dec 2026, in 8.96; 1701 to 1704, 1741, 1743). `doorways` (do_with.js) makes a wall across each of the lot's openings from its door's triangles; `roomBy` keeps to it first, and goes through only where nowhere else is clear. Counted at
   every ground floor doorway of one lot (288 tries): left standing in one 47 to 4, out through one 23 to 13. A table (and a dining chair) minds the lot's own things too, all but what goes under it. A removed photo Sim's pictures are noted in `<data>/studio/letgo.json` for a day, so Undo has them after
   a restart; Clear pictures keeps only the last hour's. Photos that stay with a Sim whose first one is gone aren't sent again at each Save. Find looks at make-up's kind.

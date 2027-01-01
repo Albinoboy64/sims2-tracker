@@ -741,24 +741,6 @@ def _object_pieces(planner, model, mats, lit=False):
     return out
 
 
-def _shapes_of(planner, objs, model):
-    """(1.05) A piece's own shapes ("<model>_..._shpe", but not its pictures, lower-detail copies or shadows),
-    sorted, from an index of the shapes by the name before their first "_" kept with this index (every piece on a
-    lot looked through all 9,800 names)."""
-    cache = planner.__dict__.setdefault("_shapes_by", {})
-    shpe = objs["shpe"]
-    if cache.get("of") is not shpe:
-        by = {}
-        for n in shpe:
-            if "_" in n:
-                by.setdefault(n.split("_", 1)[0], []).append(n)
-        cache.clear()
-        cache.update(of=shpe, by=by)
-    # (a model's own name may hold "_": then its shapes are under the part before it)
-    near = cache["by"].get(model.split("_", 1)[0], ())
-    return sorted(n for n in near if n.startswith(model + "_") and not re.search(r"thumbnail|lod\d|shadow", n))
-
-
 # (1.05, C) Lights on a lot. A lamp's glowing parts have two materials, "<lamp>_<part>_unlit" and "_lit" (977 of the
 # game's 982 unlit ones have a lit twin, and 698 of those a brighter picture of their own, as
 # lightingfloorquaint-shade-yellow and -yellowlit), and the game swaps one for the other as the light goes on.
@@ -830,8 +812,7 @@ def _object_meshes(planner, model, mats, lit=False):
     material uses in order, its triangles in the mesh's own numbering), for what needs the mesh's bone weights.
     lit (1.05): lights switched on, each unlit part in its lit material; 2 (8.47), or 3 with the lights: things in use (_on_material)."""
     import face3d
-    objs = planner._objects()
-    for sname in _shapes_of(planner, objs, model):
+    for sname in face3d.shapes_drawn(planner, model):
         sd = planner._obj_res("shpe", sname)
         texts = face3d._sg_texts(sd or b"")
         node = next((x for x in texts if x.endswith("_gmnd") and "lod" not in x), None)

@@ -1050,8 +1050,7 @@ def _furniture_tids(planner, base):
     material the shape names for each (the same reading as object_stage's)."""
     import face3d
     out = {}
-    objs = planner._objects()
-    for sname in sorted(n for n in objs["shpe"] if n.startswith(base + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
+    for sname in face3d.shapes_drawn(planner, base):
         texts = face3d._sg_texts(planner._obj_res("shpe", sname) or b"")
         node = next((x for x in texts if x.endswith("_gmnd") and "lod" not in x), None)
         if not node:

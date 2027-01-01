@@ -11,7 +11,7 @@ Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner deci
 Everything waiting here went out in 9.11 to 9.13 (1 Jan 2027).
 
 - Scene: a Sim asleep in bed has their feet on the bed, not inside the mattress, on their side or their back and in Cuddle asleep.
-- Scene: Sims lie on the racing car and underwater beds, not behind them.
+- Scene and lots: the racing car and underwater beds aren't drawn twice, and Sims lie on them, not behind them.
 - Hair with layers of its own, some from Downloads and some with beads, bands or clips, is drawn whole in 3D. Some of it showed bare patches before.
 - A photo Sim: someone bald on top gets one of the game's bald styles, not a full head of hair.
 - A tidier look: line icons in place of emoji, plain edges on cards, and every list drawn the same way.
