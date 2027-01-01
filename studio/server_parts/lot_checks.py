@@ -877,6 +877,8 @@ def _object_meshes(planner, model, mats, lit=False):
                 planner.__dict__.setdefault("_uvanim", {})[tid] = uva
             if face3d._txmt_clamped(md2):   # (2312: as _uvanim)
                 planner.__dict__.setdefault("_clamped", set()).add(tid)
+            if face3d._txmt_both(md2):   # (9.13: as _uvanim)
+                planner.__dict__.setdefault("_both", set()).add(tid)
             used = sorted({j for t in tris for j in t})
             if used[-1] >= min(len(mesh.v), len(mesh.uv)):
                 continue   # (a mesh in pieces whose corners this reader can't match up)

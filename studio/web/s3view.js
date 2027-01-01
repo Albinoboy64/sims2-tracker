@@ -172,6 +172,25 @@ ${ZCLIP}void main() {
   const FLOOR_FS = `#version 300 es
 precision mediump float; uniform sampler2D img; uniform float strength; in vec2 uv; out vec4 o;
 void main() { float e = smoothstep(0.0, 0.08, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y))); o = vec4(0.0, 0.0, 0.0, texture(img, uv).a * strength * e); }`;
+  // (1946) where there's no floor, the ground round a sunken hot tub, in the depth only: what's under it isn't seen from above. (A plain scene has
+  // nothing round its tub, so the basin and its slab hung in the air.) The tubs' own squares are left open, as in a floor
+  const GROUND_VS = `#version 300 es
+in vec2 q; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec3 mid; uniform vec2 pan; uniform float zr; out highp vec2 wxy;
+vec3 turn(vec3 v) { float x = v.x * rot.x - v.y * rot.y, y = v.x * rot.y + v.y * rot.x; return vec3(x, y * rot.z - v.z * rot.w, y * rot.w + v.z * rot.z); }
+${ZCLIP}void main() {
+  vec3 p = vec3(mid.xy + q * 12.0, mid.z), v = turn(p - vec3(frame.x + pan.x, pan.y, frame.y));
+  float depth = dist - v.y;
+  wxy = p.xy; gl_Position = vec4(-v.x * frame.z, v.z * frame.z * frame.w, zclip(depth, dist, zr), depth);
+}`;
+  const GROUND_FS = `#version 300 es
+precision mediump float; in highp vec2 wxy; uniform int holes; uniform highp vec4 holeAt[8]; uniform vec4 holeBox[8]; out vec4 o;
+void main() {
+  for (int i = 0; i < holes; i++) {
+    highp vec2 d = wxy - holeAt[i].xy, p = vec2(holeAt[i].z * d.x + holeAt[i].w * d.y, holeAt[i].z * d.y - holeAt[i].w * d.x);
+    if (p.x > holeBox[i].x && p.y > holeBox[i].y && p.x < holeBox[i].z && p.y < holeBox[i].w) discard;
+  }
+  o = vec4(0.0);
+}`;
   const SHADOW_RES = 128, SHADOW_STRENGTH = 0.5;
   const BG_VS = `#version 300 es
 in vec2 q; out float v; out vec2 uv; uniform vec4 fit;
@@ -216,7 +235,7 @@ void main() {
     // (the skinning arrays sized to what this card can hold: 96 bones, or 1 where skinning stays on the processor)
     const sized = src => gpuOK ? src : src.replace("B[288]", "B[3]").replace("H[96]", "H[1]").replace("b >= 96", "b >= 1");
     const program = (vs, fs) => { vs = sized(vs); const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; };
-    let prog, loc, bgProg, bgLoc, bgBuf, bgTex = null, bgImage = null, shProg, shLoc, blurProg, blurLoc, floorProg, floorLoc, wxProg, wxLoc, wxBuf;
+    let prog, loc, bgProg, bgLoc, bgBuf, bgTex = null, bgImage = null, shProg, shLoc, blurProg, blurLoc, floorProg, floorLoc, groundProg, groundLoc, wxProg, wxLoc, wxBuf;
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
@@ -226,7 +245,7 @@ void main() {
       bgProg = program(BG_VS, BG_FS);
       bgLoc = Object.fromEntries(["at", "col", "n", "pic", "img", "fit"].map(k => [k, gl.getUniformLocation(bgProg, k)]));
       bgLoc.q = gl.getAttribLocation(bgProg, "q");
-      shProg = program(SH_VS, SH_FS); blurProg = program(BLUR_VS, BLUR_FS); floorProg = program(FLOOR_VS, FLOOR_FS);
+      groundProg = null; shProg = program(SH_VS, SH_FS); blurProg = program(BLUR_VS, BLUR_FS); floorProg = program(FLOOR_VS, FLOOR_FS);
       const U = (pr, names) => Object.fromEntries(names.map(k => [k, gl.getUniformLocation(pr, k)]));
       shLoc = {...U(shProg, ["hsz", "skinned", "B", "H"]), p: gl.getAttribLocation(shProg, "p"), bi: gl.getAttribLocation(shProg, "bi"), bw: gl.getAttribLocation(shProg, "bw")};
       blurLoc = {...U(blurProg, ["img", "dir"]), q: gl.getAttribLocation(blurProg, "q")};
@@ -276,6 +295,18 @@ void main() {
       pt.i = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pt.tri, gl.STATIC_DRAW);
       return pt;
     };
+    // (9.13) does a mesh face every way about as much as the opposite one, as leaves held twice and closed things do? A sheet held once
+    // would be gone from behind, so it keeps both its sides
+    const bothWays = (pos, tri) => {
+      const sum = [0, 0, 0]; let all = 0;
+      for (let i = 0; i < tri.length; i += 3) {
+        const [a, b, c] = [tri[i] * 3, tri[i + 1] * 3, tri[i + 2] * 3];
+        const e = [0, 1, 2].map(k => pos[b + k] - pos[a + k]), f = [0, 1, 2].map(k => pos[c + k] - pos[a + k]);
+        const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+        all += Math.hypot(...n); for (let k = 0; k < 3; k++) sum[k] += n[k];
+      }
+      return Math.hypot(...sum) < 0.25 * all;
+    };
     const build = m => {   // as f3dView's build: normals worked out for reshaped faces, shared across texture seams
       const pos = new Float32Array(bytes(m.pos)), uv = new Float32Array(bytes(m.uv)), tri = m.tri32 ? new Uint32Array(bytes(m.tri)) : new Uint16Array(bytes(m.tri));
       const nor = m.nor ? new Float32Array(bytes(m.nor)) : new Float32Array(pos.length);
@@ -300,7 +331,7 @@ void main() {
       }
       const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
       return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-                     light: m.light || 0.4, uvanim: m.uvanim || null, when: m.when || "", oneside: !!m.oneside, skinBase: !!m.skin, ground: !!m.ground, floor: !!m.floor, opens: !!(m.ground || m.floor || m.base), wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
+                     light: m.light || 0.4, uvanim: m.uvanim || null, when: m.when || "", oneside: !!m.oneside, front: !!m.front && bothWays(pos, tri), skinBase: !!m.skin, ground: !!m.ground, floor: !!m.floor, opens: !!(m.ground || m.floor || m.base), wall: !!m.wall, roof: !!m.roof, repeat: !!m.repeat, terr: m.terr || null, cutAt: +m.cut || 0, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
     };
     // every stage's parts: outfit, face, then hair (a piece of furniture: its "body" parts and see-through "hair")
     let parts = [];
@@ -727,6 +758,20 @@ void main() {
       gl.disableVertexAttribArray(floorLoc.q); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
       gl.useProgram(prog);
     };
+    const drawGround = (open, cam) => {   // (1946) under each tub's own ground, nearly: feet and shoes go a little below the floor
+      const {frame, rot, dist, pan} = cam;
+      if (!groundProg) { groundProg = program(GROUND_VS, GROUND_FS); groundLoc = {...Object.fromEntries(["frame", "rot", "dist", "mid", "pan", "zr", "holes", "holeAt", "holeBox"].map(n => [n, gl.getUniformLocation(groundProg, n)])), q: gl.getAttribLocation(groundProg, "q")}; }
+      gl.useProgram(groundProg); gl.colorMask(false, false, false, false);
+      gl.uniform4fv(groundLoc.frame, frame); gl.uniform4f(groundLoc.rot, ...rot); gl.uniform1f(groundLoc.dist, dist); gl.uniform1f(groundLoc.zr, cam.zr); gl.uniform2f(groundLoc.pan, pan[0], pan[1]);
+      gl.uniform1i(groundLoc.holes, open.n); gl.uniform4fv(groundLoc.holeAt, open.at); gl.uniform4fv(groundLoc.holeBox, open.box);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.enableVertexAttribArray(groundLoc.q); gl.vertexAttribPointer(groundLoc.q, 2, gl.FLOAT, false, 0, 0);
+      for (let i = 0; i < open.n; i++) {
+        const z = open.z[i] - 0.02;
+        if (frame[1] - dist * rot[3] < z + 0.05) continue;   // (seen from below it, it would hide everything)
+        gl.uniform3f(groundLoc.mid, open.at[4 * i], open.at[4 * i + 1], z); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      gl.disableVertexAttribArray(groundLoc.q); gl.colorMask(true, true, true, true); gl.useProgram(prog);
+    };
     const express = (weights, actor) => {
       dirtyShadow(actor);
       for (const rig of rigs) {
@@ -950,9 +995,9 @@ void main() {
           if (pt.kind === "hair") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); } else gl.disable(gl.POLYGON_OFFSET_FILL);
           gl.uniform1f(loc.cut, pt.cutAt); gl.uniform1f(loc.blend, 0.0);   // (cutAt: a lot's stand-in fences, see-through where their picture is)
           if (pt.under && pt.oneside) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }   // (a room's walls: not drawn from behind; their triangles turn the other way to the game's)
-          if (pt.outside) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
+          if (pt.outside || pt.front) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
           if (solid) gl.drawElements(gl.TRIANGLES, solid, pt.type, 0);
-          if (pt.outside || (pt.under && pt.oneside)) gl.disable(gl.CULL_FACE);
+          if (pt.outside || pt.front || (pt.under && pt.oneside)) gl.disable(gl.CULL_FACE);
           const tested = pt.kind === "hair" ? pt.tested || [] : [];
           for (const [start, count, test] of tested) { gl.uniform1f(loc.cut, test / 255); gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size); }
           const done = tested.reduce((m, [start, count]) => Math.max(m, start + count), solid);
@@ -975,6 +1020,7 @@ void main() {
         for (const pt of parts) if (pt.tex && pt.under && !pt.oneside) drawPart(pt, false);
         drawShadows({frame: [cx, cz + lift, sEff, canvas.width / canvas.height], rot: [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)], dist: dEff, zr, pan});
         for (const pt of parts) if (pt.tex && pt.under && pt.oneside) drawPart(pt, false);
+        if (open.n && !parts.some(pt => pt.under)) drawGround(open, {frame: [cx, cz + lift, sEff, canvas.width / canvas.height], rot: [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)], dist: dEff, zr, pan});
         const ghosts = new Map();
         for (const pt of parts) {
           if (!pt.tex || pt.under || hiddenOf(pt.actor) || arriving.has(pt.actor) || !asked(pt)) continue;

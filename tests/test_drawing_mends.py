@@ -15,6 +15,17 @@ class DrawingMends(helpers.TempCase):
     def test_a_solid_parts_holes_are_left_out(self):
         self.assertEqual(face3d.cut_at(0), {})
         self.assertAlmostEqual(face3d.cut_at(127)["cut"], 127 / 255)
+        # (9.13) from the front only, unless the game's material asks for both sides
+        self.assertEqual((face3d.cut_at(127)["front"], "front" in face3d.cut_at(127, True), "front" in face3d.cut_at(0)), (1, False, False))
+
+    def test_which_way_a_material_is_drawn_and_how_many_pictures_are_remembered(self):
+        txmt = lambda v: b"x" if v is None else b"".join(bytes([len(w)]) + w for w in (b"stdMatCullMode", v.encode()))
+        self.assertEqual([face3d._txmt_both(txmt(v)) for v in ("none", "cullClockwise", None)], [True, False, False])
+        pl = types.SimpleNamespace(pngs={})
+        with mock.patch.object(face3d, "OB_MAKERS", 3):   # (1656: they were kept for as long as the tracker ran)
+            for k in ("ob-a", "ob-b", "ob-c", "ob-a", "ob-d"):
+                face3d.Planner._png(pl, k, lambda: (1, 1, 0, b"abcd"))
+        self.assertEqual(list(pl._ob_makers), ["ob-c", "ob-a", "ob-d"], "the newest used are the ones kept")
 
     def test_a_face_held_twice_is_drawn_apart(self):
         sheet = [(0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (0.0, 1.0, 1.0)]

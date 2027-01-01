@@ -362,7 +362,7 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
-            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha), **face3d._run_on(tid in clamped, uv)), "tex": tid})
+            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha, tid in getattr(planner, "_both", ())), **face3d._run_on(tid in clamped, uv)), "tex": tid})
     for (tid, blended, alpha), (V, uv, T, N, B) in moving.items():
         top = max(B) + 1
         rig = {"idx": b64.b64encode(bytes(c for b in B for c in (b, 0, 0, 0))).decode(),
@@ -371,7 +371,7 @@ def lot_objects(planner, pkg, place, turn, gone=(), lit=False):
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
-            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha), **face3d._run_on(tid in clamped, uv)), "tex": tid})
+            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha, tid in getattr(planner, "_both", ())), **face3d._run_on(tid in clamped, uv)), "tex": tid})
     if not counts["drawn"]:
         return None
     flicker = any("uvanim" in pt["mesh"] for pt in parts + more)
@@ -516,7 +516,7 @@ def lot_thing(planner, hood_dir, lot_id, n, dz=0.0, dress=None):
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
-            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha), **face3d._run_on(tid in getattr(planner, "_clamped", ()), uv)), "tex": tid})
+            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha, tid in getattr(planner, "_both", ())), **face3d._run_on(tid in getattr(planner, "_clamped", ()), uv)), "tex": tid})
     key = lot_thing_key(model)
     slots, use, tub = [], "", {}
     if key and model in {b for b, _ in object_models(planner, key)}:
@@ -805,7 +805,7 @@ def _posed_prop(planner, model, osk, W, bone_frame):
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(tris) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
-            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha), **face3d._run_on(tid in getattr(planner, "_clamped", ()), [mesh.uv[j] for j in used])), "tex": tid})
+            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha, tid in getattr(planner, "_both", ())), **face3d._run_on(tid in getattr(planner, "_clamped", ()), [mesh.uv[j] for j in used])), "tex": tid})
     return {"parts": parts, "more": more or None} if parts or more else None
 
 

@@ -1421,7 +1421,7 @@ def lot_fence_parts(planner, pkg, lv, place, turn):
         if blended:
             more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(T) * 3, alpha]]} if alpha else {})), "tex": tid})
         else:
-            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha), **face3d._run_on(tid in getattr(planner, "_clamped", ()), uv)), "tex": tid})
+            parts.append({"mesh": dict(piece, **face3d.cut_at(alpha, tid in getattr(planner, "_both", ())), **face3d._run_on(tid in getattr(planner, "_clamped", ()), uv)), "tex": tid})
     return parts, more, drawn
 
 

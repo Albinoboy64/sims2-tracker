@@ -330,10 +330,17 @@ def _txmt_blended(d):
     return _txmt_value(d, "stdMatAlphaBlendMode").lower() not in ("", "none")
 
 
-def cut_at(alpha):
+def cut_at(alpha, both=False):
     """(2380) Where a solid part's picture is left out, as the page's shader takes it (0 to 1), from its material's
-    alpha test (_txmt_alpha_test): leaves and branches on trees and bushes were drawn as whole plates without it."""
-    return {"cut": alpha / 255} if alpha else {}
+    alpha test (_txmt_alpha_test): leaves and branches on trees and bushes were drawn as whole plates without it.
+    front (9.13): drawn from the front only, as the game draws all but the few materials that ask for both sides (_txmt_both): leaves are
+    held twice, facing each way, and the dark back of the far one showed round each leaf as a thin outline."""
+    return {"cut": alpha / 255, **({} if both else {"front": 1})} if alpha else {}
+
+
+def _txmt_both(d):
+    """Does a material ask for both its sides to be drawn (its stdMatCullMode "none")?"""
+    return _txmt_value(d, "stdMatCullMode").lower() == "none"
 
 
 def _run_on(clamped, uv):
@@ -786,6 +793,7 @@ SAVE_EVERY = 60     # seconds between saves of the per-package findings while th
 # most this wide; the tracker keeps at most TEXTURE_BUDGET bytes of them ready.
 TEXTURE_SIZE = 1024
 TEXTURE_BUDGET = 192 * 2**20
+OB_MAKERS = 8000   # (1656) how many things' pictures the planner can read again once they've been dropped
 TEXTURE_MAX_BYTES = 24 * 2**20   # one texture: a 2048-pixel picture with no smaller copies is 16 MB
 KEEP_FREE_MB, KEEP_FREE_GAME_MB = 1024, 2048
 
@@ -5208,7 +5216,11 @@ class Planner:
         """A texture for the page, kept ready by id: "S2TX", width, height, format, then the game's own data
         (the page decodes it; see f3dTex in index.html)."""
         if key.startswith("ob-"):   # (1641: how to read a thing's picture again, once it's been dropped: see texture)
-            self.__dict__.setdefault("_ob_makers", {})[key] = maker
+            made = self.__dict__.setdefault("_ob_makers", {})
+            made.pop(key, None)   # (1656: newest last, and only so many, or they'd be kept for as long as the tracker runs)
+            made[key] = maker
+            while len(made) > OB_MAKERS:
+                made.pop(next(iter(made)), None)
         if key not in self.pngs:
             try:
                 r = maker()
@@ -6142,7 +6154,7 @@ class Planner:
                 md2 = self._obj_res("txmt", mat + "_txmt")
                 tex = _txmt_texture(md2) if md2 else None
                 if tex:
-                    mats[group] = (tex, _txmt_blended(md2), _txmt_alpha_test(md2), _txmt_clamped(md2))
+                    mats[group] = (tex, _txmt_blended(md2), _txmt_alpha_test(md2), _txmt_clamped(md2), _txmt_both(md2))
             try:
                 mesh = Mesh(md)
             except (ValueError, struct.error, IndexError):
@@ -6169,7 +6181,7 @@ class Planner:
                 if mat[1]:
                     more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(tris) * 3, mat[2]]]} if mat[2] else {})), "tex": tid})
                 else:
-                    parts.append({"mesh": dict(piece, **cut_at(mat[2]), **_run_on(mat[3], [mesh.uv[j] for j in used])), "tex": tid})
+                    parts.append({"mesh": dict(piece, **cut_at(mat[2], mat[4]), **_run_on(mat[3], [mesh.uv[j] for j in used])), "tex": tid})
         if not parts and not more:
             cache[ck] = None
             return None
