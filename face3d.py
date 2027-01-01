@@ -66,8 +66,8 @@ import dbpf as _dbpf
 log = logging.getLogger("tracker")
 
 T_GMDC, T_TXTR, T_LIFO, T_GZPS = 0xAC4F8687, 0x1C4A276C, 0xED534136, 0xEBCF3E27
-T_SHPE, T_TXMT, T_3IDR, T_DIR, T_MATD = 0xFC6EB1F7, 0x49596978, 0xAC506764, 0xE86B1EEF, 0x49596978
-T_AGED, T_OBJD = 0xAC598EAC, 0x4F424A44
+T_SHPE, T_TXMT, T_3IDR, T_MATD = 0xFC6EB1F7, 0x49596978, 0xAC506764, 0x49596978
+T_AGED = 0xAC598EAC
 T_GMND = 0x7BA3838C   # geometry node: a shape names it, and it points at the mesh (GMDC) itself
 T_ANIM = 0xFB00791E   # an animation (Sims3D/Sims00.package holds the Sims' own)
 E_MORPH_SLOTS, E_MORPH_DELTAS = 0xDCF2CFDC, 0x5CF2CFE1   # per point: 4 blend shape numbers, and a move for each
@@ -85,7 +85,6 @@ EXPRESSIONS = ["smile", "laugh", "embarrassedsmile", "interested", "surprise", "
 E_POS, E_NORM, E_UV = 0x5B830781, 0x3B83078B, 0xBB8307AB
 ARCH = ["Alien", "Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino", "Cmas", "Cmay", "Cmed", "Cper",
         "Cpla", "Cpol", "Csla", "Cteu", "Eafr", "Easi", "Ecer", "Eeas", "Eelf", "Eeng", "Emed", "Erus", "Este", "Etge"]
-REGIONS = ["Brow", "Cheekbones", "Cheeks", "Ears", "Eyes", "Jaw", "Mouth", "Nose"]
 STAGES = [(5, "Baby"), (0, "Toddler"), (1, "Child"), (2, "Teen"), (3, "Adult"), (4, "Elder")]   # the game's face ages
 HAIR_STAGES = [s for s in STAGES if s[0] != 5]   # babies have no hairstyle: the game's bald baby cap in their skin tone
 # The stages the Baby Planner draws in 3D: from toddler on. Every newborn has the game's plain baby head (each
@@ -4411,7 +4410,7 @@ def mesh_json(V, uv, tris, normals=None):
 
 
 # -- the game's light rigs (Res/Sims3D/LightRigs.package and Res/Lights): the lights its 3D portraits are lit by
-T_CRES, T_DIR_LIGHT = 0xE519C933, 0xC9C81BA3
+T_DIR_LIGHT = 0xC9C81BA3
 _SG_BETWEEN = ("cRenderableNode", "cBoundedNode", "cTransformNode", "cSGResource")
 
 

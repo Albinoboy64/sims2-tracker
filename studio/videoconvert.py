@@ -52,10 +52,6 @@ WHY = {"CodecNotFound": "Windows has no reader for its kind of video. The Micros
        "InvalidProfile": "Windows can't make a video of its size"}
 
 
-class Cant(ValueError):
-    """Why a video couldn't be converted, as a plain phrase."""
-
-
 class Job:
     """One conversion, run in the background: "pct" (0 to 100), "state" ("busy", "done", "failed" or "stopped") and "why"."""
 

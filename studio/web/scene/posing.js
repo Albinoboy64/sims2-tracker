@@ -88,7 +88,7 @@
     a.pins = null;   // (a new pose for the limbs: pins let go)
     await change(["s" + i], () => {
       const sk = a.sk, W = M.world(sk), at = n => sk.at[n] !== undefined ? W[sk.at[n]].t : null;
-      const P = at("pelvis"), C = at("spine2") || P, H = at("head") || C;
+      const P = at("pelvis"), C = at("spine2") || P;
       if (!P) return;
       // (an adult's measurements, scaled to this Sim by their hip height: a child's hands stay on their own hips)
       const k = Math.max(0.35, Math.min(1.2, (P[2] - (at("l_foot")?.[2] ?? 0)) / 1.05));

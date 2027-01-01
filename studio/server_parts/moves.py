@@ -488,8 +488,6 @@ def _pet_names(entry, letter, col):
 # Where a hand touches the pet, the distance is fine-tuned so it does (face3d.pair_distance, as for a kiss): the
 # Sim's joints, the pet's, and the gap when touching
 PET_TOUCH = {"praise": (("r_hand", "l_hand"), ("head",), 0.1), "razzle": (("r_hand", "l_hand"), ("head",), 0.1)}
-PET_LETTERS = "dlfwk"
-PET_EXPR_FORMAT = 1
 
 
 def kid_kind(age_a, age_b):

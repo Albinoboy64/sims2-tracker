@@ -38,7 +38,6 @@ BINMARK = bytes([1, 0, 1, 0, 0, 0])
 PICTURES = (0x35CA0000, 0x35CA0001, 0x35CA0002, 0x35CA0004, 0x35CA0005)
 PICTURE_SIDE = 300
 FLAG_HOUSE = 0x02              # "has a house": on every bin lot, on no template; not on an empty lot
-KINDS = {"home": "LotTemplate", "community": "CommunityLotTemplate"}
 TEMPLATE = re.compile(r"(Community)?LotTemplate([1-6])0x([1-6])0\.package")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ',.&()!?\-]{0,39}")      # (plain letters until the sitting has tried more)
 MAX_DESCRIPTION = 300

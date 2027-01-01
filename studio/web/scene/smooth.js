@@ -835,7 +835,6 @@
       + `<div class="sc-mi-sep"></div><button type="button" class="sc-mi sc-add" id="scAddAny" data-sc-add="any"><b>Add…</b><small>A Sim, a household, a photo Sim, a pet or furniture</small></button>`
       + `<p class="hint sc-none">Ctrl+click selects several.</p></div>`;
   }
-  const sec = (id, title, body, open = true) => body ? `<details class="sc-sec" data-sc-fold="${id}"${(store.get("scFolds", {})[id] ?? open) ? " open" : ""}><summary class="sc-h">${title}</summary>${body}</details>` : "";
   // (0.23) a fold inside a tab (kept open or shut as the player left it), and the selected Sim's tabs
   const fold = (id, title, body, open = true) => body ? `<details class="sc-more" data-sc-fold="${id}"${(store.get("scFolds", {})[id] ?? open) ? " open" : ""}><summary>${title}</summary>${body}</details>` : "";
   function tabsHtml(list, head = "") {

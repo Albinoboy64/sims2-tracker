@@ -295,8 +295,8 @@ class Fetching(unittest.TestCase):
             now[0] += 10
             return now[0]
         with self.assertRaises(TimeoutError):
-            osm._read_within(io.BytesIO(b"x" * 10_000_000), osm.MAX_BYTES, osm.WHOLE_TIME, clock=clock)
-        self.assertEqual(osm._read_within(io.BytesIO(b"abc"), 10, 60), b"abc")
+            osm.read_within(io.BytesIO(b"x" * 10_000_000), osm.MAX_BYTES, osm.WHOLE_TIME, clock=clock)
+        self.assertEqual(osm.read_within(io.BytesIO(b"abc"), 10, 60), b"abc")
 
     def test_answers_kept_in_memory_are_capped(self):
         """Readiness review: every pin position's answer stayed in memory for the whole session."""

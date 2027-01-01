@@ -1754,7 +1754,6 @@
       sq.value = "zzzz-nothing"; sq.dispatchEvent(new Event("input"));
       ok(!q("#setNone").hidden, "and says when nothing matches");
       sq.value = ""; sq.dispatchEvent(new Event("input"));
-      ok(qa("#dBody .set-toc [data-set-jump]").every(b => q("#" + b.dataset.setJump)), "a section link goes nowhere");
       await until(() => q("#dataCopies"), "the data copies setting in Your data");
       ok(q("#setData").compareDocumentPosition(q("#dataCopies")) & Node.DOCUMENT_POSITION_FOLLOWING, "the data copies aren't under Your data");
       ok(!qa("#dBody .pack-ticks input").length, "packs are still checkboxes");

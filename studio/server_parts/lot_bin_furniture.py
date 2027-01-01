@@ -268,14 +268,7 @@ DECOR_IN_GAME = True   # (switched on in 8.24: a made jug listed under Sculpture
 def _table_source(planner, install):
     """measured.GameSource for this install, kept on the planner while its index and the install are the same."""
     from studio import measured
-    with _lock:
-        got = getattr(planner, "_s2t_tables", None)
-        if got and got[0] is planner.install.idx and got[1] == install:
-            return got[2]
-    src = measured.GameSource(planner, install)
-    with _lock:
-        planner._s2t_tables = (planner.install.idx, install, src)
-    return src
+    return _kept_source(planner, install, "_s2t_tables", lambda: measured.GameSource(planner, install))
 
 
 FURNITURE_SIZES_IN_GAME = True   # (8.47: dining tables, a desk, chairs, sofas and a bookcase from sizes, studio/madeshapes.py: on since the 22 Dec

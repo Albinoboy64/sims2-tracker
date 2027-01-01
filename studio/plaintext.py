@@ -6,7 +6,6 @@ table's or wall's name and description go in with their accents, curly quotes an
 game's files, stay in plain letters: é as e, œ as oe, ’ as '."""
 import re
 import unicodedata
-import zlib
 
 # The letters and marks past plain ones that go into the game's text: ones the game's own text has in the languages it draws with the same two
 # fonts as English (counted in the Legacy copy's files, 25 Dec 2026), and Turkish, tried there with French, Polish, Russian, € and curly quotes.

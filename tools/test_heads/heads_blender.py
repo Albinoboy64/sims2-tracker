@@ -9,7 +9,7 @@ Writes per head: <name>.f32 (the body's 13,380 points, metres, Blender's world a
 triangles) next to them."""
 import json, math, os, sys
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 from bl_ext.user_default.mpfb.services.humanservice import HumanService
 from bl_ext.user_default.mpfb.services.targetservice import TargetService
 from bl_ext.user_default.mpfb.services.locationservice import LocationService

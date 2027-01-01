@@ -2763,7 +2763,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"error": "Part of their saved faces couldn't be read."})
         return self._send(200, out)
 
-    FACE3D_AGES = ("Young Adult", "Adult", "Elder")
     # (7.74) every life stage in the 3D faces view: its face3d age (0 toddler ... 4 elder, 5 baby)
     FACE3D_STAGE = {"Baby": 5, "Toddler": 0, "Child": 1, "Teen": 2, "Young Adult": 3, "Adult": 3, "Elder": 4}
 

@@ -27,14 +27,13 @@ game's own items, as add_worn noted them from the game's files, with nothing cha
 import hashlib
 import logging
 import math
-import re
 import struct
 
 import dbpf
 import face3d
 
 log = logging.getLogger("tracker")
-T_AGED, T_IDR, T_GZPS, T_XMOL = 0xAC598EAC, 0xAC506764, 0xEBCF3E27, 0x0C1FE246
+T_IDR, T_GZPS, T_XMOL = 0xAC506764, 0xEBCF3E27, 0x0C1FE246
 T_GMDC, T_GMND, T_CRES, T_SHPE, T_TXMT = 0xAC4F8687, 0x7BA3838C, 0xE519C933, 0xFC6EB1F7, 0x49596978
 GROUP = 0xFFFFFFFF
 K_JEWEL = 0x10020

@@ -30,7 +30,6 @@ import cv2
 import numpy as np
 
 COCO = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]   # (YOLO pose's l/r shoulder, elbow, wrist, hip, knee, ankle: the same order as the bench's JOINTS)
-HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def ffmpeg():

@@ -910,13 +910,6 @@ async function legacyPicture() {
   document.body.append(box);
   try { await treePng(box, `The ${founder.last || founder.first} legacy`); } finally { box.remove(); }
 }
-/* (8.37, item 17) "Choose the founder" anywhere opens the one place it's chosen: Legacy & challenges → Legacy family */
-document.addEventListener("click", e => {
-  if (!e.target.closest?.("[data-legacy-choose]")) return;
-  if ($("#treeview").classList.contains("show")) closeTree();
-  openPanel({kind: "challenge", tab: "legacy", pickFounder: true});
-  setTimeout(() => $("#legacyPick")?.focus(), 0);
-});
 async function setFounder(guid, undoing, follow = false) {   // (1386) follow: a family being followed already, switched to in one press
   const was = data.prefs?.legacy_founder || null;
   if ((guid || null) === was) return;

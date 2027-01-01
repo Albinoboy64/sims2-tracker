@@ -92,9 +92,6 @@ def recipe_of(data_dir, sha256):
     return None
 
 
-DATA_PNG = "data:image/png;base64,"
-
-
 def check_recipe(r):
     """A made item's recipe in its fixed layout: {"kind", "key", "recipe" (a colour "#rrggbb" or {"textures": [...]},
     as the page sends it), "name", "small", "starts"?, "what"?}. ShareError otherwise. The recipe's pictures are

@@ -1240,16 +1240,7 @@ def use_anim(planner, age, sex, key, shape=(0.0, 0.0), tick=None):
                 return local
             if tick is not None:
                 return {"studio": F.studio_json(sk, moved(max(0.0, min(float(an["ticks"]), tick))))}
-            nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
-            by = {b["bone"]: n for n, b in sk.items() if b["bone"] is not None}
-            frames, loop, data = F.anim_frame_count(an["ticks"]), F.clip_loops(name), []
-            for ms in F.frame_times(an["ticks"], frames, loop):
-                W = F._skeleton_world(sk, moved(ms))
-                for n in nums:
-                    q, t = W[by[n]]
-                    data += list(q) + list(t)
-            return {"anim": {"fps": F.ANIM_FPS, "frames": frames, "bones": nums, "data": F._b64("f", data), "morph": F.morph_frames(an, frames, loop),
-                             "parents": F.drawn_parents(sk, nums), "loop": bool(loop)}, "ticks": an["ticks"]}
+            return _anim_of(sk, an, name, moved)
         except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError, ZeroDivisionError, struct.error):
             continue
     return None

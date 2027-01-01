@@ -16,7 +16,6 @@ from studio import lots
 T_SIMI = 0x53494D49
 KEY = (T_SIMI, lots.GROUP, 1, 0)
 G_THINGS = 76 + 2 * 48
-F_VALUE = 41
 SPLIT_FROM = 173          # (the version build-mode things got a total of their own)
 VALUE_MOST = 32767        # (a data field's most)
 TOTAL_MOST = 50_000_000

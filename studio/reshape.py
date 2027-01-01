@@ -12,7 +12,6 @@ import struct
 import uuid
 import zlib
 
-import ccscan
 from studio import accessories, cc_check, hairstyles
 from studio import dbpf_write as w
 from studio import recolour as rc

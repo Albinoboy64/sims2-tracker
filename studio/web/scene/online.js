@@ -813,7 +813,6 @@
         const bs = await photoShapes();
         if (!bs || n !== ph.run) return null;
         const e = Math.max(bs.mouthSmileLeft || 0, bs.mouthSmileRight || 0, bs.jawOpen || 0);
-        ph.smileSeen = +e.toFixed(3);
         const keep = Math.max(0, 1 - PH.smile * e), low = new Set();
         for (const k of MOUTH_POINTS) if (map.vert[k] >= 0) low.add(map.vert[k]);
         return rows.map(v => low.has(v) ? +keep.toFixed(3) : 1);

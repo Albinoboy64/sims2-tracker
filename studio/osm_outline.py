@@ -29,6 +29,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from ccsources import read_within
+
 log = logging.getLogger("tracker")
 
 ATTRIBUTION = "Map data © OpenStreetMap contributors, ODbL"
@@ -536,7 +538,7 @@ def _ask_search(text):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with _open_search(request, 30) as answer:
-            data = _read_within(answer, SEARCH_BYTES, 40)
+            data = read_within(answer, SEARCH_BYTES, 40)
     except urllib.error.HTTPError as e:
         raise ValueError(f"Couldn't find that place: OpenStreetMap's search said no (error {e.code}). Try again.") from None
     except (urllib.error.URLError, OSError) as e:
@@ -607,20 +609,6 @@ def _open(request, timeout):
     return urllib.request.build_opener(_Hops).open(request, timeout=timeout)
 
 
-def _read_within(answer, limit, seconds, clock=time.monotonic):
-    """Up to limit + 1 bytes, given up once `seconds` have passed in all (the socket's time limit is for each read)."""
-    end, chunks, got = clock() + seconds, [], 0
-    while got <= limit:
-        piece = answer.read(min(256 * 1024, limit + 1 - got))
-        if not piece:
-            break
-        chunks.append(piece)
-        got += len(piece)
-        if clock() > end:
-            raise TimeoutError("it took too long")
-    return b"".join(chunks)
-
-
 def _remember(key, data, when):
     """Kept in memory, the oldest let go past MEMORY_KEPT (a long session of moving the pin grew without end)."""
     _memory_cache.pop(key, None)
@@ -637,7 +625,7 @@ def _ask_overpass(lat, lon, radius_m):
     request = urllib.request.Request(OVERPASS_URL, data=body, headers={"User-Agent": USER_AGENT})
     try:
         with _open(request, TIMEOUT) as answer:
-            data = _read_within(answer, MAX_BYTES, WHOLE_TIME)
+            data = read_within(answer, MAX_BYTES, WHOLE_TIME)
     except urllib.error.HTTPError as e:
         if e.code in (429, 502, 503, 504):   # Overpass answers these when it's overloaded
             raise ValueError("Couldn't get the map: OpenStreetMap's map service is busy. Try again in a minute.") from None

@@ -30,7 +30,6 @@ Read on 12 Dec 2026 (owner's yes, file by file; each read once in memory and nev
 "Variants" hashes are read_package's: the first 24 hex digits of BLAKE2b over each part's stored bytes, so a copy
 that's been re-saved by a tool that packs parts differently isn't recognised (it then shows as an ordinary file).
 """
-MATSHAD = 0xCD7FE87A          # a material shader (ccscan.read_package keeps each one's key and hash)
 EVERY = ("legacy", "ultimate", "disc")
 EDITION_WORDS = {"legacy": "the Legacy Collection", "ultimate": "the Ultimate Collection", "disc": "disc copies"}
 BHAV, BCON = 0x42484156, 0x42434F4E

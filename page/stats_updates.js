@@ -134,7 +134,7 @@ async function openStats(fid) {
   const homes = data.families.filter(f => f.household && f.members.some(g => simsByGuid().get(g) && !simsByGuid().get(g).dead));
   const fam = statsFam.hood === hood && statsFam.id !== "" ? homes.find(f => f.id === statsFam.id) : null, mine = fam && new Set(fam.members.concat("family:" + fam.id));
   if (fam) $("#statsTitle").innerHTML = `Stats <small>The ${esc(fam.name)} household over time</small>`;
-  const sims = simsByGuid(), rows = st.rows, ev = fam ? st.events.filter(e => mine.has(e.subject)) : st.events, last = rows[rows.length - 1] || {};
+  const sims = simsByGuid(), rows = st.rows, ev = fam ? st.events.filter(e => mine.has(e.subject)) : st.events;
   const hh = fam ? [fam] : homes;
   const living = data.sims.filter(s => s.playable && !s.dead && !s.gone && (!fam || mine.has(s.guid)));
   const count = test => ev.filter(test).length;

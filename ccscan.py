@@ -25,6 +25,7 @@ import re
 import struct
 import sys
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 import ccfolder
@@ -103,6 +104,16 @@ crc32_mpeg2 = dbpf.crc32_mpeg2   # (one table for the whole tracker, in dbpf; cc
 
 
 SUFFIX = {T["TXTR"]: "_txtr", T["TXMT"]: "_txmt", T["CRES"]: "_cres", T["SHPE"]: "_shpe", T["GMND"]: "_gmnd", T["GMDC"]: "_gmdc"}
+
+
+def guid_from(seed, taken):
+    """A GUID not in `taken` from `seed` (a made thing's name): the same name gives the same one while it's free. None if none is."""
+    g = zlib.crc32(seed.encode("latin1")) & 0xFFFFFFFF
+    for k in range(64):
+        cand = (g + k * 0x9E3779B1) & 0xFFFFFFFF
+        if cand not in taken and cand not in (0, 0xFFFFFFFF) and cand & 0xFF000000 != 0xFF000000:
+            return cand
+    return None
 
 
 def name_key(name, t):

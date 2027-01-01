@@ -25,7 +25,6 @@ KINDS = (GAME_FOLDER, DOWNLOADS, SAVE, MADE, LIVE)
 
 _lock = threading.RLock()
 _stamps = {k: 0 for k in KINDS}
-_last = {k: {} for k in KINDS}       # what the last notice of each kind said (for the page and the log)
 _listeners = {k: [] for k in KINDS}  # [(name, weak or strong callable)]
 
 
@@ -63,7 +62,6 @@ def notify(kind, **info):
         _stamps[kind] += 1
         stamp = _stamps[kind]
         info = dict({"at": time.time()}, **info, kind=kind, stamp=stamp)
-        _last[kind] = info
         todo = [(n, r()) for n, r in _listeners[kind]]
         _listeners[kind] = [(n, r) for n, r in _listeners[kind] if r() is not None]
     for name, fn in todo:
@@ -85,11 +83,6 @@ def stamps():
     """{kind: stamp} for every kind, for the page's /api/changes."""
     with _lock:
         return dict(_stamps)
-
-
-def last(kind):
-    with _lock:
-        return dict(_last[kind])
 
 
 def same_folder(a, b):

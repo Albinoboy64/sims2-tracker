@@ -23,7 +23,6 @@ Build mode, priced, drawn, picture made) before Put in the game is switched on (
 import os
 import re
 import struct
-import zlib
 from xml.sax.saxutils import escape
 
 from studio import cc_check
@@ -40,7 +39,6 @@ MATERIAL_KINDS = {"wall": ("Wallpaper", "StandardMaterial", "WallpaperBump", "Ba
 COST = (1, 500)           # (Simoleons a wall section or floor tile: the game's are 1 to 30, a few more)
 STRINGSET = 0x53545223
 TEXT_MAX = 200            # (letters in a made covering's name or description)
-GUID_TRIES = 64
 NAME = re.compile(r"[a-z0-9_]{1,80}")
 # The keys of the game's version-2 catalogue entries, in the game's own order (2,128 of its 2,329 coverings; the 201
 # older version-1 ones lack the last two, and a made one is always version 2)
@@ -287,12 +285,11 @@ def _text(v, what, empty=False):
 def free_guid(seed, taken):
     """A covering GUID not in `taken` (the game's and Downloads' covering and object GUIDs, and the tracker's own),
     from `seed` (a made covering's name): the same name gives the same GUID while it's free. CoveringError if none."""
-    g = zlib.crc32(seed.encode("latin1")) & 0xFFFFFFFF
-    for k in range(GUID_TRIES):
-        cand = (g + k * 0x9E3779B1) & 0xFFFFFFFF
-        if cand not in taken and cand not in (0, 0xFFFFFFFF) and cand & 0xFF000000 != 0xFF000000:
-            return cand
-    raise CoveringError("no free GUID could be found for it")
+    import ccscan
+    guid = ccscan.guid_from(seed, taken)
+    if guid is None:
+        raise CoveringError("no free GUID could be found for it")
+    return guid
 
 
 def entry_xml(values):

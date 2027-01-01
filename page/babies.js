@@ -310,7 +310,7 @@ function carriesHtml(a, b) {
 }
 /* Face parts: which parent each comes from, the game's way, and the dominant parts. */
 function facePartsHtml(a, b) {
-  const ch = babyChances(a, b), {p1, p2, s1, s2, single} = ch;
+  const ch = babyChances(a, b), {s1, s2, single} = ch;
   const dom = s => (s?.genes?.dominant || []).filter(r => GEN_REGIONS.includes(r));
   const label = {nose: "Nose", brow: "Brow", mouth: "Mouth (and cheeks)", eyes: "Eyes (and cheekbones)", jaw: "Jaw", ears: "Ears"};
   if (single) return `<p class="hint" style="margin:0">Every face part comes from ${esc(single.from.first)}: ${esc(single.gone.first)} passes on no genes.</p>`;

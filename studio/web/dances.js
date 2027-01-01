@@ -162,7 +162,7 @@
   function pose(M, base, b) {
     const sk = M.copySk(base), W0 = M.world(base), at = n => sk.at[n], was = n => W0[at(n)].t, {add, sub, scale} = M, side = [1, 0, 0], ahead = [0, 1, 0], z = [0, 0, 1];
     if (["pelvis", "root_trans", "l_foot", "r_foot"].some(n => at(n) === undefined)) return null;
-    const k = Math.max(0.35, Math.min(1.2, (was("pelvis")[2] - was("l_foot")[2]) / 1.05)), turnZ = (v, a) => M.qrot(M.axisQ(z, a * deg), v);
+    const k = Math.max(0.35, Math.min(1.2, (was("pelvis")[2] - was("l_foot")[2]) / 1.05));
     const hip = (b.hip || [0, 0, 0]).map(x => x * k), root = at("root_trans"), t0 = sk.t[root].slice(), body = at("root_rot") ?? root;
     if (b.yaw) M.turnWorld(sk, body, z, b.yaw * deg);
     const [pt = 0, tilt = 0] = b.pelvis || [];

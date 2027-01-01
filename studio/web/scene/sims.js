@@ -2,7 +2,7 @@
   const S = {
     open: false, scene: null, id: "", saved: "", actors: [], items: [], sel: [], tool: "move", menu: "", rtab: store.get("scTab", "pose"),
     view: null, viewKey: "", stageN: 0, ids: new WeakMap(), done: [], undone: [], dirty: false, lastAuto: "",
-    playing: null, err: "", busy: "", sheet: "", returnTo: null, expressions: null, timer: 0, closedAt: 0,
+    playing: null, err: "", busy: "", sheet: "", returnTo: null, expressions: null, timer: 0,
     anim: false, time: 0, moveTab: "dances", moveFind: "",
   };
   const blank = () => ({v: 1, name: "", hood: current, sims: [], items: [], camera: {yaw: 0, pitch: 0, zoom: 1, lift: 0, pan: [0, 0]},

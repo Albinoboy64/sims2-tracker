@@ -611,7 +611,6 @@ function healthRail() {   // a dot on any check with something to look at (8.37,
   const r = healthLines[current], head = $("#lookHead");
   if (!head) return;
   const st = r ? healthStates(r.now, current, Date.now() / 1000) : null;
-  head.querySelector(".rail-score")?.remove();
   head.parentElement.setAttribute("aria-label", "Look after");
   const dot = (id, on) => { const b = $("#" + id); if (!b) return; b.querySelector(".rail-dot")?.remove(); if (on) b.insertAdjacentHTML("beforeend", `<span class="rail-dot" aria-hidden="true"></span>`); };
   dot("healthBtn", st && st.save.state !== "ok" && st.save.state !== "none");

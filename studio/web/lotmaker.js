@@ -528,7 +528,6 @@
     g.fillStyle = "#e2dccd";
     for (const k of L.tiles.keys()) { const [x, y] = k.split(",").map(Number); g.fillRect(t + x * t, t + y * t, t, t); }
     foundationDraw(g, t);
-    const drag = L.drag && L.drag.now ? L.drag : null;
     g.strokeStyle = "#3b3a37"; g.lineWidth = Math.max(2, t / 3); g.lineCap = "square";
     g.beginPath();
     for (const k of L.segs.keys()) {

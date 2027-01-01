@@ -398,7 +398,6 @@
   // ---- (phase 4.3, 4.4) sharing: one file a friend with the tracker can open, and Export all my Studio work. The
   // server chooses what goes in (studio/sharing.py); photos and video of real people go only when ticked here.
   const shSize = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
-  const shWhy = e => String(e?.message || e || "it didn't answer").replace(/\.$/, "");
   const shList = (head, lines) => lines?.length ? `<h3 class="sh-h">${head}</h3><ul class="sh-list">${lines.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   const SH_WHAT = {photo: "A photo Sim to send to a friend who also has the tracker.", scene: "A scene to send to a friend who also has the tracker.",
                    made: "Made items to send to a friend who also has the tracker. Their tracker makes them again from their own game.",
@@ -514,7 +513,6 @@
         + `<p><button class="btn small primary" type="button" data-ph-new>New photo Sim…</button></p></div>`;
       return;
     }
-    const name = h => (typeof hoods !== "undefined" && hoods.find(x => x.id === h)?.name) || "this neighbourhood";
     $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. Ones marked “In the game” are in Create-a-Sim's Sim Bin.</p><p class="hint" id="phWait" role="status" hidden></p>`
       + `<div class="ph-list">` + sims.map(x => {
         const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];

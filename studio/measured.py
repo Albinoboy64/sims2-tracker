@@ -379,12 +379,10 @@ def sizes_of(body, kind=None):
 
 # ---------------------------------------------------------------- making one
 def free_guid(seed, taken):
-    g = zlib.crc32(seed.encode("latin1")) & 0xFFFFFFFF
-    for k in range(64):
-        cand = (g + k * 0x9E3779B1) & 0xFFFFFFFF
-        if cand not in taken and cand not in (0, 0xFFFFFFFF) and cand & 0xFF000000 != 0xFF000000:
-            return cand
-    raise MeasuredError("no free GUID could be found for it")
+    guid = ccscan.guid_from(seed, taken)
+    if guid is None:
+        raise MeasuredError("no free GUID could be found for it")
+    return guid
 
 
 def free_group(seed, taken):

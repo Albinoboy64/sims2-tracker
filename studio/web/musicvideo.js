@@ -44,7 +44,6 @@
     return scene ? api("/api/studio/mv/save", {id: st.id, project: st.p, scene}).catch(plain) : plain();
   };
   const b64 = u8 => { let s = ""; for (let q = 0; q < u8.length; q += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(q, q + 0x8000)); return btoa(s); };
-  const why = e => errWhy(e) || "the tracker didn't answer";   // (D13: the page's own wording of a reason)
   const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   const dot = (a, b) => { let s = 0; for (let k = 0; k < a.length; k++) s += a[k] * b[k]; return s; };
   const unit = v => { const n = Math.hypot(...v) || 1; return Float32Array.from(v, x => x / n); };
@@ -672,7 +671,6 @@
       P.cast.forEach(c => { c.look = st.looks.get(c.sim); });
       castShots();
       assign();
-      P.findSecs = Math.round((performance.now() - t0) / 100) / 10;
       P.stage = "ask"; st.answered = [];
       const looks = P.cast.map(c => c.look);
       P.cast.forEach(c => { c.look = null; });   // (the looks stay in the page: the tracker keeps the boxes and choices)
@@ -784,7 +782,7 @@
     return !n || sure(`${what}?`, "The movement copied so far is thrown away, and copying starts again when you make the video.", what, true);
   }
   async function makeStep(have = null) {
-    const k = K(), P = st.p, job = st.job = {off: false};
+    const P = st.p, job = st.job = {off: false};
     if (have === null) { try { have = (await api(`/api/studio/mv/project?id=${encodeURIComponent(st.id)}`)).parts || []; } catch { have = []; } }
     const done = new Set(have);
     const todo = P.parts.map((_, n) => n).filter(n => P.cast.some((_, w) => !done.has(`${n}-${w}`)));
@@ -1279,7 +1277,6 @@
       await api("/api/studio/mv/out", {id: st.id, op: "add", at: mdatEnd, data: b64(moov)});
       await api("/api/studio/mv/out", {id: st.id, op: "patch", at: mdatAt + 8, data: b64(u64(mdatEnd - mdatAt))});
       const fin = await api("/api/studio/mv/out", {id: st.id, op: "end", name: P.name});
-      P.renderSecs = Math.round((performance.now() - t0) / 100) / 10;
       return fin.file;
     } finally {
       try { enc2?.close(); } catch {}
@@ -1295,50 +1292,5 @@
     }
   }
 
-  // ---------------------------------------------------------------- for the measuring scripts (scratch trackers only)
-  // findBench({blob, kind, clicks: [{t, x, y, sim}]}): the cuts, the people in each shot and who was found where, as
-  // the dialog would have them, without the dialog
-  async function findBench(o) {
-    const k = K(), t0 = performance.now();
-    st.blob = o.blob; st.url = URL.createObjectURL(o.blob);
-    const v = document.createElement("video");
-    v.muted = true; v.preload = "auto"; v.src = st.url;
-    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
-    st.p = {v: 1, name: "bench", dur: v.duration, vw: v.videoWidth, vh: v.videoHeight, kind: o.kind || "mp4", cuts: [], shots: [], cast: [], parts: []};
-    const cuts = o.cuts || await k.findCuts(st.url, 0, v.duration, {off: false}, o.kind === "webm" ? null : o.blob);
-    const b = [0, ...cuts.filter(c => c > 0.05 && c < v.duration - 0.05), v.duration];
-    st.p.cuts = b.slice(1, -1); st.p.shots = b.slice(0, -1).map((x, i) => ({t0: x, t1: b[i + 1]}));
-    const t1 = performance.now();
-    st.looks = new Map();
-    for (const c of o.clicks) {
-      await k.seekTo(v, c.t);
-      const cv = grab(v), found = await peopleIn(cv);
-      const p = found.sort((a, b2) => Math.hypot(a.hip[0] - c.x, a.hip[1] - c.y) - Math.hypot(b2.hip[0] - c.x, b2.hip[1] - c.y))[0];
-      st.p.cast.push({sim: c.sim, name: c.sim, t: c.t, x: p ? p.hip[0] : c.x, y: p ? p.hip[1] : c.y});
-      if (p) st.looks.set(c.sim, summary(await describe(cv, [p])));
-    }
-    await findAll(v, {off: false}, () => {});
-    st.p.cast.forEach(c => { c.look = st.looks.get(c.sim); });
-    castShots(); assign();
-    const secs = (performance.now() - t1) / 1000;
-    st.p.cast.forEach(c => { c.look = null; });
-    v.removeAttribute("src"); v.load(); URL.revokeObjectURL(st.url);
-    const project = st.p;
-    return {cutSecs: (t1 - t0) / 1000, findSecs: secs, cal: project.cal, cast: project.cast, shots: project.shots, project};
-  }
-  // asks the bench answers by a function ask(shot, who) -> person index or -1, as the player would; the counts
-  function answerBench(ask) {
-    let asked = 0;
-    for (;;) {
-      const left = asks();
-      if (!left.length) break;
-      const [s, w] = left[0];
-      (st.p.shots[s].ans ||= {})[w] = ask(s, w);
-      asked++;
-      assign();
-    }
-    return {asked, shots: st.p.shots};
-  }
-
-  window.StudioMusicVideo = {open, stuck, castStep: () => castStep(), findBench, answerBench, partsOf: () => partsOf(), askStep: () => askStep(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, singTrack, singAt, wavOf, toRadio};
+  window.StudioMusicVideo = {open, stuck, castStep: () => castStep(), partsOf: () => partsOf(), askStep: () => askStep(), get state() { return st; }, alike, calibrate, travelCarry, turnCarry, leadOf, stature, barsOf, lineUp, beatsFrom, beatsOf, fadeAt, singTrack, singAt, wavOf, toRadio};
 })();

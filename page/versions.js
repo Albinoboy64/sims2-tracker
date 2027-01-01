@@ -361,7 +361,6 @@ let verChecked = null;   // {hood, html}: a backup Check's answer, kept when the
 function verCard(h, v, live, locked) {
   const dis = locked ? " disabled" : "";
   const meta = live ? verMeta(v.summary) : [verMeta(v.summary, false), vSize(v.size)].filter(Boolean).join(" · ");
-  const canCheck = live && h.home === current;
   const why = k => k === "backup" ? (v.busy ? "A backup is being made" : r_jobRunning() ? "Another change is running" : "")
     : kindWhy(k, {live: true, maxis: h.maxis, busy: r_jobRunning()}) || (verData?.game ? CLOSE_FIRST : "");
   const btns = live
@@ -919,7 +918,6 @@ $("#dBody").addEventListener("click", async e => {
   } catch (err) { toast(couldnt("do that", err), true); }
 });
 $("#settingsBtn").onclick = () => openPanel({kind: "settings"});
-$("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-set-jump]"); if (j) { setShowPage(setPageOf(j.dataset.setJump)); $("#" + j.dataset.setJump)?.scrollIntoView({block: "start", behavior: smooth()}); } });
 $("#dBody").addEventListener("change", e => {
   if (panel?.kind !== "settings" || e.target.id !== "dataCopies") return;
   const t = e.target;

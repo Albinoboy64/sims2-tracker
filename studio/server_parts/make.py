@@ -8,18 +8,24 @@ HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 RECOLOUR_KINDS = {"hair": "hair", "top": "top", "bottom": "bottom", "body": "outfit"}
 
 
+def _kept_source(planner, install, name, make):
+    """What make() gives, kept on the planner as `name` (so it goes when an idle planner is let go) while the 3D files' index
+    and the install are the same."""
+    with _lock:
+        got = getattr(planner, name, None)
+        if got and got[0] is planner.install.idx and got[1] == install:
+            return got[2]
+    src = make()
+    with _lock:
+        setattr(planner, name, (planner.install.idx, install, src))
+    return src
+
+
 def _recolour_source(planner, install):
     """recolour.InstallSource for the 3D files' index and this install's catalogue packages, kept on the planner
     (so it goes when an idle planner is let go) while its index and the install are the same."""
     from studio import recolour, savedsim
-    with _lock:
-        got = getattr(planner, "_s2t_recolour", None)
-        if got and got[0] is planner.install.idx and got[1] == install:
-            return got[2]
-    src = recolour.InstallSource(planner.install, planner.tex, savedsim.bins_files(install), meshes=getattr(planner, "_mesh", None), named=getattr(planner, "_texname", None))
-    with _lock:
-        planner._s2t_recolour = (planner.install.idx, install, src)
-    return src
+    return _kept_source(planner, install, "_s2t_recolour", lambda: recolour.InstallSource(planner.install, planner.tex, savedsim.bins_files(install), meshes=getattr(planner, "_mesh", None), named=getattr(planner, "_texname", None)))
 
 
 def _recolour_ready(h, sc, hood, doing):
@@ -281,14 +287,7 @@ def _covering_source(planner, install):
     """(Phase 6) coverings.GameSource for the 3D files' index and the game's Catalog packages, kept as
     _furniture_source keeps its own."""
     from studio import coverings
-    with _lock:
-        got = getattr(planner, "_s2t_coverings", None)
-        if got and got[0] is planner.install.idx and got[1] == install:
-            return got[2]
-    src = coverings.GameSource(planner, coverings.catalogue_files(install))
-    with _lock:
-        planner._s2t_coverings = (planner.install.idx, install, src)
-    return src
+    return _kept_source(planner, install, "_s2t_coverings", lambda: coverings.GameSource(planner, coverings.catalogue_files(install)))
 
 
 def _covering_size(body):
@@ -305,40 +304,19 @@ def _furniture_source(planner, install):
     """furniture.GameSource for the 3D files' index and this install's Catalog packages, kept on the planner while
     both are the same (as _recolour_source)."""
     from studio import furniture
-    with _lock:
-        got = getattr(planner, "_s2t_furniture", None)
-        if got and got[0] is planner.install.idx and got[1] == install:
-            return got[2]
-    src = furniture.GameSource(planner, furniture.materials_files(install))
-    with _lock:
-        planner._s2t_furniture = (planner.install.idx, install, src)
-    return src
+    return _kept_source(planner, install, "_s2t_furniture", lambda: furniture.GameSource(planner, furniture.materials_files(install)))
 
 
 def _makeup_source(planner, install):
     """makeup.GameSource for this install, kept on the planner while its index and the install are the same."""
     from studio import makeup, savedsim
-    with _lock:
-        got = getattr(planner, "_s2t_makeup", None)
-        if got and got[0] is planner.install.idx and got[1] == install:
-            return got[2]
-    src = makeup.GameSource(install, planner.tex, savedsim.bins_files(install))
-    with _lock:
-        planner._s2t_makeup = (planner.install.idx, install, src)
-    return src
+    return _kept_source(planner, install, "_s2t_makeup", lambda: makeup.GameSource(install, planner.tex, savedsim.bins_files(install)))
 
 
 def _accessory_source(planner, install):
     """accessories.GameSource for this install, kept as _makeup_source keeps its own."""
     from studio import accessories, savedsim
-    with _lock:
-        got = getattr(planner, "_s2t_accessories", None)
-        if got and got[0] is planner.install.idx and got[1] == install:
-            return got[2]
-    src = accessories.GameSource(install, planner.tex, savedsim.bins_files(install))
-    with _lock:
-        planner._s2t_accessories = (planner.install.idx, install, src)
-    return src
+    return _kept_source(planner, install, "_s2t_accessories", lambda: accessories.GameSource(install, planner.tex, savedsim.bins_files(install)))
 
 
 ACCESSORY_WORDS = sorted(set(CLOTHES_WORDS) | set("""eyeglasses sunglasses glasses goggles rave snorkel monocle patch earring
@@ -350,14 +328,7 @@ gem tortoiseshell tortoise jade ruby diamond lens lenses""".split()), key=len, r
 def _pet_source(planner, install):
     """petcoats.GameSource for this install, kept as _makeup_source keeps its own."""
     from studio import petcoats, savedsim
-    with _lock:
-        got = getattr(planner, "_s2t_pets", None)
-        if got and got[0] is planner.install.idx and got[1] == install:
-            return got[2]
-    src = petcoats.GameSource(install, planner.tex, savedsim.bins_files(install))
-    with _lock:
-        planner._s2t_pets = (planner.install.idx, install, src)
-    return src
+    return _kept_source(planner, install, "_s2t_pets", lambda: petcoats.GameSource(install, planner.tex, savedsim.bins_files(install)))
 
 
 def _accessory_error():
@@ -370,14 +341,7 @@ def _accessory_error():
 def _hair_source(planner, install):
     """hairstyles.GameSource for this install, kept as _skin_source keeps its own."""
     from studio import hairstyles, savedsim
-    with _lock:
-        got = getattr(planner, "_s2t_hairstyles", None)
-        if got and got[0] is planner.install.idx and got[1] == install:
-            return got[2]
-    src = hairstyles.GameSource(planner.install, planner.tex, savedsim.bins_files(install), hairstyles.scene_files(install))
-    with _lock:
-        planner._s2t_hairstyles = (planner.install.idx, install, src)
-    return src
+    return _kept_source(planner, install, "_s2t_hairstyles", lambda: hairstyles.GameSource(planner.install, planner.tex, savedsim.bins_files(install), hairstyles.scene_files(install)))
 
 
 def _hair_fits(spec):
@@ -497,14 +461,7 @@ def hairstyle_views(planner, age, sex, key, spec, move, downloads=None):
 def _skin_source(planner, install):
     """skins.GameSource for this install, kept as _accessory_source keeps its own."""
     from studio import skins
-    with _lock:
-        got = getattr(planner, "_s2t_skins", None)
-        if got and got[0] is planner.install.idx and got[1] == install:
-            return got[2]
-    src = skins.GameSource(install, planner.tex)
-    with _lock:
-        planner._s2t_skins = (planner.install.idx, install, src)
-    return src
+    return _kept_source(planner, install, "_s2t_skins", lambda: skins.GameSource(install, planner.tex))
 
 
 def _skin_genetic(body, src, target):

@@ -46,7 +46,6 @@ log = logging.getLogger("tracker")
 LISTINGS = {("hair", "f"): [374], ("hair", "m"): [373],
             ("clothes", "f"): [359], ("clothes", "m"): [353],
             ("glasses", "f"): [379], ("glasses", "m"): [379]}
-KINDS = ("hair", "clothes", "glasses")
 SITE = "https://modthesims.info"
 PAGE_GAP = 31.0          # seconds between requests to modthesims.info (robots.txt Crawl-delay 30)
 PICTURE_GAP = 2.0        # seconds between cover pictures (their host sets no delay; kept polite)

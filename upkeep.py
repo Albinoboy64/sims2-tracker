@@ -35,7 +35,6 @@ HEADINGS = (("backups", r"Neighborhood Backups"), ("versions", r"Neighborhood Ve
             ("working", r"face3d_.*|face_(rig|shapes)\.json|game_index\.bin|parts_index\.json|genetics_catalog\.json|studio_lot_tables\.json"
                         r"|cc-checks|ccdeps_parts\.json|(ccscan|ccdeep|sha256)_cache-\d+\.json|_old copies|" + CLEARING))
 _HEADINGS = tuple((k, re.compile(p, re.I)) for k, p in HEADINGS)
-UNDONE = re.compile(r"studio/games/[^/]+/made/undone")
 ID = re.compile(r"[0-9a-f]{16}")
 
 

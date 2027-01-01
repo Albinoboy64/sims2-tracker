@@ -38,7 +38,6 @@ GAME_SLIPS_IN_GAME = True   # (on in 8.11: a made crown and top hat were listed 
 # then both are refused as before)
 FAMILY_NS = uuid.UUID("2d6c4e8a-1f3b-4a5c-8e7d-9b0a1c2d3e4f")
 E_POS = 0x5B830781
-LOD = "lod15"
 MAX_COLOURS = 12          # (a game hairstyle comes in at most 8 colours at one age)
 
 

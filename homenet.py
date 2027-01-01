@@ -6,11 +6,9 @@ same addresses has another ID) and a category: public (a café, a hotel) or priv
 Windows' Network List Manager, and each connection's address is read from its adapter's settings in the registry.
 Only reads; nothing is sent."""
 import ctypes
-import logging
 import os
 import uuid
 
-log = logging.getLogger("tracker")
 CLSID_MANAGER = uuid.UUID("DCB00C01-570F-4A9B-8D69-199FDBA5723B")
 IID_MANAGER = uuid.UUID("DCB00000-570F-4A9B-8D69-199FDBA5723B")
 CONNECTED = 1                   # NLM_ENUM_NETWORK_CONNECTED

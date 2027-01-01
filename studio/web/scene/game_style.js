@@ -1139,7 +1139,7 @@
             const side = Math.max(48, t.side * Math.hypot(e1[0] - e2[0], e1[1] - e2[1]));
             crop((e1[0] + e2[0] + n0[0]) / 3, (e1[1] + e2[1] + n0[1]) / 3, side, !!t.bright);
             r = await fm.detect(cv); bs = r.faceBlendshapes?.[0]?.categories;
-            if (bs) { row.faceTry = faceTries.indexOf(t); break; }
+            if (bs) break;
           }
           if (bs) row.face = faceFrom(Object.fromEntries(bs.map(c2 => [c2.categoryName, c2.score])));
           // (0.30) the head's turn: the face model's own (its matrix turns its face, +z out of the face, +x to the

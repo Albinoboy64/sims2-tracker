@@ -7,8 +7,8 @@
     L: [[0, .77], [.04, .77], [.04, .81], [0, .81]], H: [[0, .82], [.11, .82], [.11, .885], [0, .89]], J: [[.17, .8], [.3, .75], [.335, .76], [.29, .82], [.17, .87]],
     K: [[.2, .7], [.33, .68], [.34, .74], [.2, .79]], U: [[.24, .62], [.35, .6], [.35, .67], [.24, .68]], R: [[.17, .48], [.3, .47], [.3, .56], [.2, .56]]};   // (R: bare cheek)
   const FH_STEP = 0.01, FH_NEAR = 0.0125, FH_WORDS = {m: "Moustache", c: "Sides of the mouth", l: "Under the lip", h: "Chin", j: "Jaw", k: "Cheeks"};
-  let FH_P = null, FH = null;
-  const beardLooks = () => FH_P ||= fetch("/studio/beard_looks.json").then(r => r.ok ? r.json() : null).then(t => (FH = t), () => { FH_P = null; return null; });
+  let FH_P = null;
+  const beardLooks = () => FH_P ||= fetch("/studio/beard_looks.json").then(r => r.ok ? r.json() : null).catch(() => { FH_P = null; return null; });
   // the places read, each as its share of every face point: {pts: the points' numbers, at: {part: [side 0: [...], side 1: [...]]}, w}
   function beardPlaces(T) {
     if (T.places) return T.places;

@@ -28,7 +28,7 @@ def _lot_made_things(install, made, offered):
     """{"made/<GUID>": an offer as _lot_offers has them, with "made" (lotmade.read) and "file"} of the tables and decor made here that are
     still in Downloads as they were made, each from the placed game object it's a copy of that needs the oldest lot."""
     import dbpf
-    from studio import dbpf_write, lotmade, lotthings
+    from studio import dbpf_write, lotmade
     try:
         rows = [r for r in made.manifest()["made"] if r.get("kind") in ("table", "decor") and not r.get("undone") and r.get("state") == "saved"
                 and r.get("place", "downloads") == "downloads" and "BEDS_IN_GAME" not in (r.get("uses") or ())]   # (a bed on a made lot is untried)

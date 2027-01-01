@@ -28,7 +28,6 @@ import safefile
 import texshrink
 
 T_TXTR = texshrink.T_TXTR
-T_LIFO = texshrink.T_LIFO
 T_GMDC = 0xAC4F8687
 INDEX_BYTES = 28             # what each part in Downloads costs the game's index (research E10)
 NEAR = 0.9                   # stability.NEAR_LIMIT: from 90% of the limit the game may run out

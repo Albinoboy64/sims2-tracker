@@ -40,7 +40,6 @@ def mts_host(host):
 PAGE_RE = re.compile(r"^https?://(?:www\.|db\.|direct\.)?modthesims\.info/(?:d/(\d{1,9})(?:/[^?#]*)?|download\.php\?t=(\d{1,9}))", re.I)
 LINK_RE = re.compile(r'<a class="downloadlink" href="(https://chii\.modthesims\.info/getfile\.php\?file=(\d+)&(?:amp;)?v=(\d+))">\s*([^<]+?)\s*</a>')
 IMAGE_RE = re.compile(r'(https://thumbs\.modthesims\.info/getimage\.php\?file=\d+)')
-ARCHIVES = (".zip", ".rar", ".7z")
 MAX_DOWNLOAD = 200_000_000
 DOWNLOAD_TIME = 1800   # seconds for one download in all (200 MB at about 110 KB a second)
 MAX_UNPACKED, MAX_FILES = 2_000_000_000, 20_000   # an archive that unpacks to more is refused (a "zip bomb" would fill the disk)
@@ -79,7 +78,7 @@ class HopCheck(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def read_within(r, limit, seconds, clock=time.monotonic):
+def read_within(r, limit, seconds, clock=time.monotonic, late="the site took too long to answer"):
     """Up to limit + 1 bytes of a reply, read in pieces and given up once `seconds` have passed in all. The socket's own
     time limit is for each read, so a site sending a byte at a time could otherwise hold a request for hours (readiness
     review). Raises TimeoutError (an OSError, so it reads as "didn't answer")."""
@@ -91,7 +90,7 @@ def read_within(r, limit, seconds, clock=time.monotonic):
         chunks.append(piece)
         got += len(piece)
         if clock() > end:
-            raise TimeoutError("the site took too long to answer")
+            raise TimeoutError(late)
     return b"".join(chunks)
 
 

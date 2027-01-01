@@ -430,4 +430,4 @@ def paint(width, height, rgba, recipe, the_map, recolour_pixels):
 # ---------------------------------------------------------------- the smaller picture format (DXT)
 
 # (phase 4c) Moved into core (texcore.py) so the tracker's core checks can write textures; kept here by name.
-from texcore import _565, _from565, _colour_block, _fit, _alpha_block, dxt, see_through, dxt_levels  # noqa: E402,F401
+from texcore import dxt, see_through, dxt_levels  # noqa: E402,F401

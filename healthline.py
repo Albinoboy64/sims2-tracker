@@ -13,7 +13,6 @@ into "clear", "something to look at" or "a problem" (its healthStates), because 
 findings the player has hidden. Read only: nothing here writes anything but the tracker's own database.
 """
 import json
-import logging
 import os
 import threading
 import time
@@ -21,8 +20,6 @@ import time
 import notices
 import playcheck
 import stability
-
-log = logging.getLogger("tracker")
 
 KEEP = 60          # saves kept for each neighbourhood's strip (the page shows the last 14)
 SHOWN = 14

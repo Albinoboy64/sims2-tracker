@@ -16,7 +16,6 @@
   const X = () => window.StudioMp4, K = () => window.StudioScene.kit, V = () => window.StudioVideos;
   const rid = () => [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, "0")).join("");
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  const errText = e => String(e?.message || e || "something went wrong").replace(/^Couldn't [^:]*: /, "").replace(/\. Try again\.$|\.$/, "");
   const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
   // ---------------------------------------------------------------- the clock Scene plays on while a clip is drawn

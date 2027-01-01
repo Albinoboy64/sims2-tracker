@@ -7,7 +7,7 @@ from scipy.spatial import cKDTree
 
 import hair_math as hm
 
-FACE, HAIR, OTHER, NOTHING = 1, 2, 3, 0       # what each pixel of the photo is (hair_shape's caller tells them apart)
+FACE, HAIR, NOTHING = 1, 2, 0                 # what each pixel of the photo is; 3 is anything else (hair_shape's caller tells them apart)
 EYES = 1.735                                  # about the height of a grown Sim's eyes
 CHIN = 1.645                                  # and of a woman's chin
 
