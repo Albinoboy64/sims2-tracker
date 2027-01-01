@@ -1267,7 +1267,7 @@
             + F3D_EXPRESSIONS.filter(([k]) => !k || S.expressions[k]).map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${t}</option>`).join("") + `</select>`)
           + field("Look at", lookSel(r, dis))
           + fold("faces", "Face sliders", FACE_SLIDERS.map(([k, t, nm]) =>
-            field(t, `<input type="range" id="scFace_${k}" min="-100" max="100" step="5" data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[nm[0]] || 0))}"${dis ? " disabled" : ""}>`)).join("")
+            field(t, `<input type="range" id="scFace_${k}" ${rangeOf(EXPRESSION_REACH[k], (r.face || {})[nm[0]])} data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[nm[0]] || 0))}"${dis ? " disabled" : ""}>`)).join("") + wideHtml("scFaceWide", dis)
           + `<div class="sc-tools"><button type="button" class="btn small" id="scFaceReset"${Object.keys(r.face || {}).length ? "" : " disabled"}>Back to the expression</button></div>`, false) : "");
       const tLooks = ""
         + (isKid(a) && a.stage ? field("Life stage", `<select id="scKidAge"${dis ? " disabled" : ""}>`

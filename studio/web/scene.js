@@ -137,6 +137,7 @@
 // include scene/earring_match.js
 // include scene/beard_match.js
 // include scene/tone_ask.js
+// include scene/new_sim.js
 // include scene/online.js
 // include scene/looks.js
 // include scene/copy_video.js

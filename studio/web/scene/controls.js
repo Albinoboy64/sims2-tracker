@@ -449,6 +449,7 @@
         if (!s) return;
         return setSound(i, {...s, ...(t.id === "scSndAt" ? {at: Math.max(0, Math.min(60, Math.round((+t.value || 0) * 10) / 10))} : {lips: t.checked})});
       }
+      if (t.id === "scFaceWide") { setWide(t.checked); return sideAndTop(); }   // (N4)
       if (t.id === "scExpr") { const i = si[0]; await change(["s" + i], () => { simRec(i).expr = t.value; }); express(act(i)); return draw(); }
       if (t.dataset.scJoint !== undefined || t.dataset.scFace !== undefined) { dragEnd(); return sideAndTop(); }
       if (t.id === "scPair") { if (t.value) playPair(t.value); else { stopPlay(); S.scene.pair = ""; sideAndTop(); } return; }

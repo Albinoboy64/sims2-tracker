@@ -353,9 +353,11 @@ class SavedSimTests(unittest.TestCase):
         self.refused(got["raw"].replace(grey.encode(), black.encode()), "hair colour")
 
     def test_written_values_are_create_a_sims(self):
-        got, held = ss.written_fit({"uumodnosesize": 1.4, "uumodjawwidth": -0.05, "uumodeyesize": 0.5, "Heart": 1.2})
-        self.assertEqual(got, {"uumodnosesize": 1.0, "uumodeyesize": 0.5, "Heart": 1.0})
+        got, held = ss.written_fit({"uumodnosesize": 2.4, "uumodjawwidth": -0.05, "uumodeyesize": 0.5, "Heart": 1.2})
+        self.assertEqual(got, {"uumodnosesize": 2.0, "uumodeyesize": 0.5, "Heart": 1.0})
         self.assertEqual(held, 3)
+        # (N4) what's drawn goes in: a slider past 100 isn't brought back to it
+        self.assertEqual(ss.written_fit({"uumodnosesize": 1.7, "uumodeyesize": -1.25}), ({"uumodnosesize": 1.7, "uumodeyesize": -1.25}, 0))
 
     def test_file_names(self):
         self.assertEqual(ss.file_stem("Ada  O'Brien!"), "Sims 2 Tracker Ada OBrien")

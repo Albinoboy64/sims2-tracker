@@ -10,8 +10,8 @@ writes, after the checker (cc_check.check_saved_sim) has passed them.
 - The baked face is the photo Sim's: for each of its 24 keys (six life stages, both sexes, near and far detail) the
   premade's own corners and texture places are kept and each corner's offset is the photo Sim's, built by the game's
   formula (face3d.GameFaces: templates and sliders, the same values at every age). The far-detail (LOD15) keys use the
-  game's far-detail heads, templates and sliders the same way. Slider values are held within Create-a-Sim's -1..1 with
-  its dead zone (|v| < 0.075 is 0), as a Sim saved from Create-a-Sim would have them.
+  game's far-detail heads, templates and sliders the same way. Slider values have Create-a-Sim's dead zone
+  (|v| < 0.075 is 0), as a Sim saved from Create-a-Sim would have them; the game keeps only the shape, never the values.
 - The face meshes the Sim Bin's preview draws are moved by the same amounts (g1: the preview draws the file's mesh,
   play uses the baked face, so they must agree).
 - Skin tone (the premade already has it), eye colour, brows, facial hair and make-up are set in the face's material
@@ -81,7 +81,9 @@ KINDS = sorted([T_FACE, T_AGED, T_IDR, T_GZPS, T_GMDC, T_GMND, T_GMDC, T_CRES, T
 AGES = {"Child": (2, 1), "Teen": (4, 2), "Adult": (8, 3), "Elder": (16, 4)}   # AGED age flag, face stage
 HAIR_TONES = ("black", "brown", "blond", "red", "grey")   # the game's hair tones 1-5
 ZERO_GUID = "00000000-0000-0000-0000-000000000000"
-DEAD_ZONE, LIMIT = 0.075, 1.0    # Create-a-Sim snaps |v| < 0.075 to 0; Studio writes within -1..1 (plan A5)
+# Create-a-Sim snaps |v| < 0.075 to 0. (N4, 2 Jan 2027) What's drawn goes in, up to the most a photo Sim's record holds
+# (studio_server.SLIDER_LIMIT): it was brought in to 1 before, so a slider moved further showed in Studio and not in the game
+DEAD_ZONE, LIMIT = 0.075, 2.0
 # the parts a Sim wears, by their AGED key: hair, face (their own skin part), top, whole body, bottom
 K_HAIR, K_FACE, K_TOP, K_BODY, K_BOTTOM = 0x10001, 0x10002, 0x10004, 0x10008, 0x10010
 # (1096) a key is the kind of wear (its high half, the category bits a part of clothes has) and the part of the body. The game's own Sims in a
@@ -322,7 +324,7 @@ def overlay_families(install):
 
 # ---------------------------------------------------------------- the face
 def written_fit(fit):
-    """A photo Sim's face values as a Sim saved from Create-a-Sim has them: templates 0..1, sliders within -1..1
+    """A photo Sim's face values as a Sim saved from Create-a-Sim has them: templates 0..1, sliders within -2..2
     with the dead zone. (values, how many were brought in)."""
     out, held = {}, 0
     for k, v in fit.items():
@@ -717,7 +719,7 @@ def file_stem(name, sha256=None):
 
 def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None, hair_part=None, acc=None):
     """A photo Sim (studio_server's spec) as a saved Sim package: {"raw": bytes, "file": stem, "age", "held": how many
-    face values were brought within -1..1 or the dead zone, "kept_clothes": clothes_kept_off's word if their chosen clothes weren't made
+    face values were brought within -2..2 or the dead zone, "kept_clothes": clothes_kept_off's word if their chosen clothes weren't made
     for this age, "bottom": the bottom put on with a top they chose (None without one), "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. extra_families (Phase
     4b, 2b): {layer name: family} for layers photo_names adds that aren't the game's own (a photo Sim's face details),
     filled in by photo_names itself. skin_tone (17 Dec 2026, studio_server.MADE_TONE_IN_GAME): the family of a skin tone

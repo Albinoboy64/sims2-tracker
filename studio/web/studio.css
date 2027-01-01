@@ -981,3 +981,12 @@ dialog.studio-guide .sg-tour { margin: 0 0 8px; }
 .sc-toneask > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 320px; margin-bottom: 6px; }
 .sc-toneask .sc-pick { display: flex; flex-direction: column; justify-content: flex-start; border: 1px solid var(--line); text-align: center; }
 .sc-toneask canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; margin-bottom: 4px; }
+/* (N1, 2 Jan 2027) New Sim: the faces to start from, in the photo window's left column */
+.sc-nwhead { margin: 12px 0 6px; font-weight: 600; font-size: 0.9rem; }
+.sc-nwfaces { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; max-height: 46vh; overflow: auto; padding: 2px; }
+.sc-nwface { aspect-ratio: 1; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-2, var(--panel)); color: var(--muted); font: inherit; font-size: .8125rem; cursor: pointer; overflow: hidden; }
+.sc-nwface img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sc-nwface:hover { border-color: var(--accent); }
+.sc-nwface.on { outline: 2px solid var(--accent-strong); outline-offset: -1px; }
+.sc-nwface:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
+#scNwBox[inert] { opacity: .55; }

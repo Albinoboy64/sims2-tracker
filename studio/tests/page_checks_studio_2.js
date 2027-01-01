@@ -1109,6 +1109,33 @@
       } finally { shut(); await closeScene(); }
     });
 
+    await check("N1, N4: New Sim starts with no photo, and Wider sliders goes further without moving a face when it's unticked", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      const S = StudioScene.state, was = store.get("scWideSliders", false), x = () => q("#scDialog [data-sc-dlg-close]");
+      const turn = (el, v) => { el.value = v; el.dispatchEvent(new Event("input", {bubbles: true})); el.dispatchEvent(new Event("change", {bubbles: true})); };
+      try {
+        store.set("scWideSliders", false);
+        StudioScene.forMaker("new"); await until(() => q("#scNwBox") && !q("#scNwBox").inert, "New Sim");
+        ok(!q("#scPhIn") && !/photo/i.test(q("#scDialog .sc-dlg-head").innerText + q(".sc-ph2-photos").innerText), "nothing about a photo");
+        eq(qa("[data-nw-face]").length, 27, "a plain face and the game's 26");
+        x().click(); ok(q("#scDialog").hidden, "closed as it opened: nothing asked");
+        StudioScene.forMaker("new"); await until(() => q("#scNwBox") && !q("#scNwBox").inert, "again");
+        const ph = StudioScene.photoOpen;
+        q('[data-nw-face="Cara"]').click(); eq([ph.spec.fit, q('[data-nw-face="Cara"]').getAttribute("aria-pressed")], [{Cara: 1}, "true"], "a face to start from");
+        q("#scNwFace").click(); ok(Object.values(ph.spec.fit).every(v => Math.abs(v) <= 1), "a random one, within the plain sliders");
+        q("#scNwBack").click(); eq([ph.spec.fit, q("#scNwBack").hidden], [{Cara: 1}, true], "and back again");
+        x().click(); ok(/isn't saved yet/.test(q("#scPhLeave")?.textContent || ""), "changed: asked about"); q("#scPhLeaveKeep").click();
+        turn(q("#scNwSex"), "m"); eq([ph.spec.sex, ph.spec.fit], ["m", {Cara: 1}], "the other sex, the same face");
+        turn(q("#scNwAge"), "Teen"); eq(ph.age, "Teen", "and another age");
+        S.photoReach = {uumodnoselongshort: [-2, 1.5]}; q('[data-ph-grp="nose"]').click();
+        const slide = () => q('[data-ph-slider="uumodnoselongshort"]'), ends = () => [slide().min, slide().max, slide().value];
+        const wide = on => { q("#scPhWide").checked = on; q("#scPhWide").dispatchEvent(new Event("change", {bubbles: true})); };
+        eq([ends(), q("#scPhWide").checked], [["-100", "100", "0"], false], "off to start with");
+        wide(true); eq(ends(), ["-200", "150", "0"], "as far as that slider goes, each way");
+        turn(slide(), "-170"); eq(ph.spec.fit.uumodnoselongshort, -1.7, "moved there");
+        wide(false); eq([ends(), ph.spec.fit.uumodnoselongshort], [["-170", "100", "-170"], -1.7], "unticked: the face stays as it was");
+      } finally { store.set("scWideSliders", was); S.photoReach = null; if (!q("#scDialog").hidden) { x()?.click(); q("#scPhLeaveGo")?.click(); } await closeScene(); }
+    });
     await check("2391, 2392: a saved scene renamed, an unsaved one opened is kept at once, and the arrows move in Scene's menus", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       const S = StudioScene.state, body = name => ({...StudioScene.blank(), hood: current, name, sims: [{guid: sim("Arthur").guid, name: "Arthur", place: {x: 0, y: 0, z: 0, turn: 0}}]});

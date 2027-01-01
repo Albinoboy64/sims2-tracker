@@ -194,11 +194,13 @@ def handle_get(h, path, qs):
         if path == "/api/studio/photo/sliders.json":   # (Create-a-Sim's sliders the fit uses, by name)
             planner = h._get_planner()
             if not h._planner_ready(planner):
-                return h._send(200, {"sliders": {}})
+                return h._send(200, {"sliders": {}, "reach": {}})
             names = planner.model.basis(3, "f")[0]
             got = {n: 1 for n in names if re.fullmatch(SLIDER, n) and n not in NOT_FITTED}
             got.update({n: 2 for n in TEMPLATES if n in names})   # (face templates: 0-1 mixes, which the dialog's slider list leaves out)
-            return h._send(200, {"sliders": got})
+            gf = planner.game_faces()   # (N4: the ones to move by hand: all of the game's own, the few the photo fit leaves alone too)
+            by_hand = gf.names_sliders if gf else [n for n in got if n not in TEMPLATES]
+            return h._send(200, {"sliders": got, "reach": {n: slider_reach(n) for n in by_hand}, "spread": face_spread(gf)})
         if path == "/api/studio/photosim/ingame":   # (0.73b: the photo Sims put into this neighbourhood's game)
             return h._send(200, photo_sims_in_game(h, _scenes(h), qs.get("hood", [""])[0], qs.get("style", [""])[0], qs.get("sex", [""])[0]))
         if path == "/api/studio/online/find":   # (Phase 4b, 2c: what's been read from Mod The Sims for a kind, and the search)
@@ -818,13 +820,13 @@ def handle_post(h, path, body):
                 aim = body.get("aim")   # (0.67a: the learned mapping's guess, each slider held towards it; measuring for now)
                 if aim is not None and not (isinstance(aim, dict) and len(aim) <= 200 and all(isinstance(k, str) and re.fullmatch(SLIDER, k) for k in aim)):
                     raise Bad("those face points didn't arrive properly")
-                aim = {k: _num(v, -SLIDER_LIMIT, SLIDER_LIMIT) for k, v in aim.items()} if aim else None
+                aim = {k: _num(v, -GAME_LIMIT, GAME_LIMIT) for k, v in aim.items()} if aim else None
                 fit = photo_fit(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2),
-                                _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100), weights=ws, report=rep,
+                                _num(body.get("limit", 1), 0.5, GAME_LIMIT), _num(body.get("templates", 0), 0, 100), weights=ws, report=rep,
                                 aim=aim, aim_hold=_num(body.get("aimHold", 1), 0, 1000), age=PHOTO_AGES.get(body.get("age") or "Adult", 3))
             else:
                 fit = photo_fit_tracker(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2),
-                                        _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100))
+                                        _num(body.get("limit", 1), 0.5, GAME_LIMIT), _num(body.get("templates", 0), 0, 100))
             return h._send(200, {"fit": fit, **rep,
                                  "v": PHOTO_SPEC if PHOTO_GAME_MODEL else 1})   # (which model the fit is in, kept with the photo Sim)
         if path == "/api/studio/video/fetch":   # (only on the player's button press: a direct link to a video file)

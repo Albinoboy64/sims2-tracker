@@ -115,7 +115,7 @@
     ([...box.querySelectorAll("input, select, .btn.primary")].find(x => x.offsetWidth && !x.disabled) || box.querySelector("button"))?.focus();
   };
   // the photo Sim window open with a Sim, or changes to one, that isn't saved
-  const photoLeft = () => { const ph = PH.open; return !!($("#scDialog #scPhSteps") && ph?.spec && (!ph.id || photoUnsaved(ph))); };
+  const photoLeft = () => { const ph = PH.open; return !!($("#scDialog #scPhSteps") && ph?.spec && (ph.id ? photoUnsaved(ph) : ph.untouched !== photoKey(ph))); };
   // (audit of 8.47, item 46) a window opened only for a photo Sim or a song closes with it, rather than leaving an empty Scene
   const shut = () => {
     const leaving = !!PH.leaving, back = S.backTo;   // (2358: something else opens in this window next)

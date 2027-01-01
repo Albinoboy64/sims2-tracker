@@ -31,7 +31,9 @@ import safefile
 from studio.plaintext import file_words
 
 FORMAT = "sims2-tracker-share"
-VERSION = 2   # (806: 2 only for a file with a chosen bottom in it, which 8.63 and older take for a damaged one; 1 otherwise)
+# (806: 2 only for a file with a chosen bottom in it, which 8.63 and older take for a damaged one; N4: 3 only for a face moved past the
+# old ends of its sliders, which 9.14 and older do; 1 otherwise)
+VERSION = 3
 EXT = ".s2tshare"
 KINDS = ("photo", "scene", "made", "video", "all", "lot")
 KIND_WORDS = {"photo": "photo Sims", "scene": "a scene", "made": "made items", "video": "a video project",
@@ -112,6 +114,27 @@ def file_name(title):
 
 
 # ---------------------------------------------------------------- writing
+def needs_version(data):
+    """The oldest version of this layout a tracker must know to open these photo Sims or this scene (see VERSION)."""
+    found = 2 if re.search(rb'"bottom":\s*"[^"]', data) else 1
+    todo = []
+    try:
+        todo.append(json.loads(data.decode("utf-8")))
+    except (ValueError, RecursionError):
+        return found
+    while todo:
+        x = todo.pop()
+        if isinstance(x, dict):
+            for key, most in (("fit", 1.5), ("face", 1)):
+                amounts = x.get(key)
+                if isinstance(amounts, dict) and any(isinstance(v, (int, float)) and abs(v) > most for v in amounts.values()):
+                    return VERSION
+            todo.extend(x.values())
+        elif isinstance(x, list):
+            todo.extend(x)
+    return found
+
+
 def write(path, kind, title, made_with, entries, needs=(), left_out=(), counts=None, now=None):
     """Write a shared file at `path` (through a temporary name, so a half-written file never has it). entries:
     [(name, bytes) or (name, ("file", source path))]; each name must be one this kind may hold. Returns
@@ -121,7 +144,7 @@ def write(path, kind, title, made_with, entries, needs=(), left_out=(), counts=N
     seen, files = set(), {}
     tmp = "%s.%s.part" % (path, secrets.token_hex(4))
     total = 0
-    needs_new = False
+    level = 1
     try:
         with zipfile.ZipFile(tmp, "x", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
             for name, data in entries:
@@ -151,12 +174,13 @@ def write(path, kind, title, made_with, entries, needs=(), left_out=(), counts=N
                         raise ShareError("“%s” is bigger than a shared file allows" % name)
                     h.update(data)
                     z.writestr(info, data)
-                    needs_new = needs_new or bool(re.fullmatch(r"photosims\.json|scenes/.*", name) and re.search(rb'"bottom":\s*"[^"]', data))
+                    if re.fullmatch(r"photosims\.json|scenes/.*", name):
+                        level = max(level, needs_version(data))
                 files[name] = [n, h.hexdigest()]
                 total += n
                 if len(files) >= MAX_ENTRIES or total > MAX_TOTAL:
                     raise ShareError("there's more than a shared file can hold")
-            man = {"format": FORMAT, "version": VERSION if needs_new else 1, "kind": kind, "title": str(title or "")[:120],
+            man = {"format": FORMAT, "version": level, "kind": kind, "title": str(title or "")[:120],
                    "made_with": str(made_with or "")[:40], "made": time.strftime("%Y-%m-%d", time.localtime(now)),
                    "files": files, "counts": counts or {}, "needs": list(needs)[:500], "left_out": list(left_out)[:500]}
             raw = json.dumps(man, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

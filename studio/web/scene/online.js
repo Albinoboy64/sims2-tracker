@@ -239,7 +239,7 @@
   function maker(start = null, onMade = null) {
     window.Studio?.maker?.({hood: S.scene?.hood || current, ...(start ? {start} : {}), ...(onMade ? {onMade} : {})});
   }
-  function photoDialog(edit = null) {
+  function photoDialog(edit = null, made = false) {   // (N1) made: a New Sim with no photo, edit what they start from (scene/new_sim.js)
     const ph = {run: 0, sexTouched: !!edit, accOn: PH.accOn ?? (edit ? !!Object.keys(edit.acc || {}).length : undefined), sims: PH.simsStyle ?? !!edit?.sims, age: edit?.age || "Adult", spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0, more: [], moreN: 0, unread: [...(edit?.photos || [])]};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
     if (ph.id) { ph.saved = photoKey(ph); ph.savedPick = edit.pick || 0; lowSeed(ph.id, ph.spec); }   // (8.38: as opened; 1451: and a bottom that was found is still one)
     ph.keep = ph.savedKeep = edit ? !!edit.photo : store.get("scPhKeep", true);   // (8.41: kept unless the player unticks it, which is remembered)
@@ -247,15 +247,16 @@
     ph.byShape = !!store.get("scPhByShape", false);   // (P1)
     ph.goGame = !!PH.goGame; PH.goGame = false;
     // (Part 7) the steps across the top, each a button to its part; the current one marked
-    const STEPS = [["photo", "Photo"], ["face", "Face"], ["wear", "Hair and clothes"], ["save", "Save"], ["game", "In the game"]];
-    dialog(edit ? `Change ${esc(edit.name)}` : "New photo Sim",
+    const STEPS = [made ? ["photo", "Start"] : ["photo", "Photo"], ["face", "Face"], ["wear", "Hair and clothes"], ["save", "Save"], ["game", "In the game"]];
+    if (made) newSimStart(ph);
+    dialog(made ? "New Sim" : edit ? `Change ${esc(edit.name)}` : "New photo Sim",
       `<ol class="sc-steps" id="scPhSteps" aria-label="Steps">${STEPS.map(([k, t], n) => `<li><button type="button" class="sc-step" data-ph-step="${k}"><b>${n + 1}</b> ${t}</button></li>`).join("")}</ol>`
       + `<div class="sc-ph2"><div class="sc-ph2-photos">`
       + (edit ? "" : `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhFile">Choose a photo…</button>`
         + field("Sex", `<select id="scPhSex"><option value="f">Female</option><option value="m">Male</option></select>`)
         + field("Age", `<select id="scPhAge" title="The age the photo shows">${PHOTO_AGES.map(a => `<option${a === "Adult" ? " selected" : ""}>${a}</option>`).join("")}</select>`) + `</div>`
         + `<input type="file" id="scPhIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp, .heic, .heif" hidden>`)
-      + (edit ? `<div id="scPhAgain"${edit.photo ? " hidden" : ""}><button type="button" class="btn small" id="scPhAgainGo">Add their photo again…</button><p class="hint">Their photo isn't kept here. Adding it again leaves their face as it is${edit.photos?.length ? `, and brings back the ${edit.photos.length === 1 ? "one from another angle" : `${edit.photos.length} from other angles`}` : ""}.</p><input type="file" id="scPhAgainIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp" hidden></div>` : "")
+      + (made ? newSimHtml(ph) : edit ? `<div id="scPhAgain"${edit.photo ? " hidden" : ""}><button type="button" class="btn small" id="scPhAgainGo">Add a photo of them…</button><p class="hint">No photo is kept with them. Adding one leaves their face as it is${edit.photos?.length ? `, and brings back the ${edit.photos.length === 1 ? "one from another angle" : `${edit.photos.length} from other angles`}` : ""}.</p><input type="file" id="scPhAgainIn" accept="image/png, image/jpeg, image/webp, .jpg, .jpeg, .png, .webp" hidden></div>` : "")
       + `<div class="sc-phbox" id="scPhPhotoBox"${edit ? " hidden" : ""}><canvas id="scPhPhoto" aria-label="The photo"></canvas><p class="sc-phempty">Your photo shows here<small>A clear photo, face on, works best. Or drop one here. A second one from the side helps a lot.</small></p></div>`
       + `<div id="scPhMore"></div>`
       + `<label class="sc-check" id="scPhKeepRow"${edit?.photo ? "" : " hidden"}><input type="checkbox" id="scPhKeep"${(edit ? edit.photo : store.get("scPhKeep", true)) ? " checked" : ""}> Keep the photos with them, to change them from these later</label>`
@@ -267,7 +268,7 @@
       + `<span class="sc-ph3dturn"><button type="button" class="btn small" data-ph-turn="-1" title="Turn them to their right">Turn left</button><button type="button" class="btn small" data-ph-turn="0" title="Face on again">Face on</button><button type="button" class="btn small" data-ph-turn="1" title="Turn them to their left">Turn right</button></span></div>`
       + `<p class="hint">Drag the Sim to turn them all the way round.</p>`
       + `</div><div class="sc-ph2-set"><div class="hint" id="scPhProg" aria-live="polite"></div><div class="hint" id="scPhLook" role="status" hidden></div><div id="scPhSet"></div><div id="scPhOnline" class="sc-onpanel" hidden></div></div></div>`, box => {
-      box.classList.add("sc-phdlg");
+      box.classList.add("sc-phdlg"); box.classList.toggle("sc-newsim", made);
       const prog = box.querySelector("#scPhProg"), set = box.querySelector("#scPhSet"), simCv = box.querySelector("#scPhSim");
       // (Part 7) an empty box says what will show in it, until something is drawn there (its width set)
       for (const cv of box.querySelectorAll(".sc-phbox canvas")) new MutationObserver(() => cv.parentElement.classList.add("has")).observe(cv, {attributes: true, attributeFilter: ["width", "height"]});
@@ -286,7 +287,7 @@
       box.querySelector("#scPhSteps").addEventListener("click", e => {
         const k = e.target.closest("[data-ph-step]")?.dataset.phStep;
         if ((k === "face" || k === "wear") && ph.spec && ph.tab !== k) { ph.tab = k; settings(); }   // (13 Dec 2026: its tab opened)
-        const to = {photo: "#scPhPhotoBox:not([hidden]), #scPhSimBox", face: "[data-ph-grp], #scPhName", wear: "#scPhStyle", save: "#scPhSave", game: ".sc-phgame, #scPhSave"}[k];
+        const to = {photo: made ? "#scNwBox" : "#scPhPhotoBox:not([hidden]), #scPhSimBox", face: "[data-ph-grp], #scPhName", wear: "#scPhStyle", save: "#scPhSave", game: ".sc-phgame, #scPhSave"}[k];
         const el = to && box.querySelector(to);
         if (el) { el.scrollIntoView({block: "nearest", behavior: smooth()}); (el.matches("button, select, input") ? el : el.querySelector("button, select, input"))?.focus({preventScroll: true}); }
       });
@@ -439,7 +440,7 @@
         if (!sp) return;   // (a run that failed meanwhile: nothing to show; audit 20 Dec)
         const ae = document.activeElement, d = ae?.dataset || {};   // (8.35: the control in use keeps the focus through the redraw)
         const keep = !set.contains(ae) ? "" : ae.id ? "#" + CSS.escape(ae.id) : d.phGrp ? `[data-ph-grp="${d.phGrp}"]` : d.phSlider ? `[data-ph-slider="${d.phSlider}"]` : d.phTab ? `[data-ph-tab="${d.phTab}"]` : "";
-        const grp = store.get("scPhGroup", "nose"), names = Object.keys(S.photoSliders || {});
+        const grp = store.get("scPhGroup", "nose");
         set.inert = !!ph.making;   // (redrawn mid-run by a list arriving: still not to be saved or moved; audit 20 Dec)
         // (Phase 2, 2.1) custom items listed after the game's in each menu, as "c:<GUID>" (the game's value is kept beside it)
         const cu = customNow(sp.sex, ph.age || "Adult") || (customLoad(sp.sex, ph.age || "Adult").then(t => { if (t && box.isConnected && ph.spec === sp) settings(); }), null);
@@ -467,8 +468,7 @@
         P.face += (ph.L ? field("How closely to follow the photo", `<input type="range" id="scPhStrength" min="50" max="200" step="10" value="${Math.round(ph.strength * 100)}">`)
             + `<div class="sc-tools"><button type="button" class="btn small" id="scPhCloser" title="Tries more slider changes; about half a minute"${ph.finding ? " disabled" : ""}>Find a closer likeness</button></div>` : "")
           + `<div class="sc-seg" role="group" aria-label="Face sliders">${SLIDER_GROUPS.map(([k, t]) => `<button type="button" class="chip-btn${k === grp ? " on" : ""}" data-ph-grp="${k}" aria-pressed="${k === grp}">${t}</button>`).join("")}</div>`
-          + `<div class="sc-phsliders">${names.filter(n => (SLIDER_GROUPS.find(g => g[0] === grp)?.[2] || /x^/).test(n.replace(/^uumod/, ""))).map(n =>
-              field(esc(sliderLabel(n)), `<input type="range" min="-100" max="100" step="5" data-ph-slider="${n}" value="${Math.round(100 * (sp.fit[n] || 0))}">`)).join("")}</div>`;
+          + faceSlidersHtml(sp, grp);   // (N4)
         P.end += (ph.id ? photoCheckHtml(ph) : "")
           + (ph.id && ph.spec?.v === 2 ? photoGameHtml(ph) : "")
           + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhShare" title="One file to send to a friend with the tracker">Share</button><button type="button" class="btn" id="scPhDel">Remove from Photo Sims</button>` : ""}<button type="button" class="btn${ph.id && !photoUnsaved(ph) ? "" : " primary"}" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`
@@ -664,7 +664,7 @@
         const spec = ph.spec, map = await headMap(spec.sex, photoFitAge(ph)), {want, rows} = await photoWant(map, spec.sex, ph);
         const how = {turn: true, grey: false, oval: false, aug: false, method: "cma", ...(PH.score || {})};
         {
-          const lim = PH.limit ?? 1, names = Object.keys(S.photoSliders || fit0).filter(nm => (PH.templates ?? 0) > 0 || !/^[A-Z]/.test(nm));
+          const lim = PH.limit ?? 1, names = Object.keys(S.photoSliders || fit0).filter(nm => ((PH.templates ?? 0) > 0 || !/^[A-Z]/.test(nm)) && Math.abs(fit0[nm] || 0) <= lim);   // (N4: one moved past the fit's range by hand stays)
           const fo = {grey: how.grey, oval: how.oval, aug: how.aug}, want0 = await faceFeatures(ph.src, ph.L, fo), lm = await faceModelOnce();
           if (!want0 || !names.length) return fit0;
           const draw = async (fit, turn) => {
@@ -711,7 +711,7 @@
                                                                                        e => { PH.avgP = null; throw e; })).catch(() => null))?.carry?.[spec.sex] : null;
           if (holdBy > 0 && !sdOf) return fit0;   // (the table couldn't be read: no search rather than a free one)
           const hold = sdOf ? Object.fromEntries(Object.entries(sdOf).map(([k, e]) => [k, [(fit0[k] || 0) - holdBy * e[3], (fit0[k] || 0) + holdBy * e[3]]])) : null;
-          const clampFit = fit => { for (const nm of Object.keys(fit)) { const tpl = /^[A-Z]/.test(nm), h = hold?.[nm];
+          const clampFit = fit => { for (const nm of Object.keys(fit)) { if (Math.abs(fit0[nm] || 0) > lim) continue; const tpl = /^[A-Z]/.test(nm), h = hold?.[nm];
             let v = Math.max(tpl ? 0 : -lim, Math.min(tpl ? 1 : lim, fit[nm]));
             if (h) v = Math.max(h[0], Math.min(h[1], v));
             fit[nm] = Math.round(v * 1e4) / 1e4; } return fit; };
@@ -1531,7 +1531,7 @@
         if (grp) (ph.chose ??= new Set()).add(grp);
         queueMicrotask(mainBtn);
         if (t.id === "scPhGameAge" && ph.game) { ph.game.age = PHOTO_AGES.includes(t.value) ? t.value : "Adult"; if (!ph.game.busy) ph.game.msg = /sc-err/.test(ph.game.msg) ? "" : ph.game.saved && ph.game.msg === ph.game.saved[0] ? ph.game.saved[1] : ph.game.msg; return settings(); }   // (0.73b: the steps name the age. 1060: what was said of another age goes, the rest stays)
-        if (t.id === "scPhName") sp.name = t.value.trim().slice(0, 60) || "A photo Sim";
+        if (t.id === "scPhName") sp.name = t.value.trim().slice(0, 60) || blankName(ph);
         const cuNow = customNow(sp.sex, ph.age || "Adult"), cid = t.value?.startsWith?.("c:") ? t.value.slice(2) : "";
         const setCmk = (k, v, also = []) => { const m = {...(sp.cmk || {})}; for (const x of [k, ...also]) delete m[x]; if (v) m[k] = v; if (Object.keys(m).length) sp.cmk = m; else delete sp.cmk; };
         if (t.id === "scPhTone") { if (cid) { sp.skin = cid; sp.tone = cuNow?.skin?.find(x => x.id === cid)?.tone || sp.tone; } else { delete sp.skin; sp.tone = +t.value; } if (ph.toneAsk) { ph.toneAsk = null; settings(); } show(); }
@@ -1554,6 +1554,7 @@
           show();
         }
         if (t.id === "scPhBrow") { if (cid) setCmk("brows", cid); else { setCmk("brows", ""); sp.brow = t.value; } show(); }
+        if (t.id === "scPhWide") { setWide(t.checked); settings(); }   // (N4)
         if (beardChange(ph, t)) { settings(); show(); }
         if (solidSlide(ph, t)) show();   // (P9)
         if (t.id === "scPhBeard") {
@@ -1797,7 +1798,7 @@
           try {
           if (PH.onlineUnkept?.()) { prog.textContent = "They're trying on something not installed. Keep it, or choose another, before saving."; return; }   // (Phase 4b, 2c)
           const sp = ph.spec;
-          sp.name = (box.querySelector("#scPhName")?.value || sp.name).trim().slice(0, 60) || "A photo Sim";
+          sp.name = (box.querySelector("#scPhName")?.value || sp.name).trim().slice(0, 60) || blankName(ph);
           const keep = !!box.querySelector("#scPhKeep")?.checked;
           // (1693: unticked before the other photos were back in the window, their files went, and ticking it again couldn't bring
           // them back: held here first, and sent again then)
@@ -1933,8 +1934,8 @@
       });
       (async () => {   // (the sliders' names, from the game's own face basis, once)
         const ready = (async () => {
-          if (!S.photoSliders) { const got = await api(`/api/studio/photo/sliders.json`).catch(() => null); if (Object.keys(got?.sliders || {}).length) S.photoSliders = got.sliders; }
-          if (edit) try { await headMap(edit.sex, ph.age); } catch {}
+          if (!S.photoSliders) { const got = await api(`/api/studio/photo/sliders.json`).catch(() => null); if (Object.keys(got?.sliders || {}).length) { S.photoSliders = got.sliders; S.photoReach = got.reach; S.photoSpread = got.spread; } }
+          if (edit && !made) try { await headMap(edit.sex, ph.age); } catch {}
         })();
         if (edit) {   // (2348: a saved Sim's settings wait for the game's files, over a minute on a busy PC, and nothing said so)
           let bar = false;
@@ -1942,6 +1943,7 @@
           if (!box.isConnected) return;
           if (bar && !ph.src) prog.textContent = "";
           settings(); show();
+          if (made) newSimWire(ph, box, {settings, show, mainBtn});   // (N1)
         } else await ready;
         if (edit?.photo) {   // (0.49)
           let src = null, gone = false;

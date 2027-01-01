@@ -138,6 +138,7 @@
   function forMaker(what) {
     if (!S.open) return;
     if (what === "photo") photoDialog();
+    else if (what === "new") newSim();   // (N1)
     else if (what?.photo) {   // (Phase 5, P20) a photo Sim from the Photo Sims page: its window, at Put in the game if asked
       photoSims(true).then(l => {
         const ps = l.find(x => x.id === what.photo);

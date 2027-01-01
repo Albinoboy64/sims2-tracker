@@ -91,12 +91,12 @@ SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair"
 
 
 def _face(v):
-    """A Sim's face sliders: {blend shape: amount}, at most 40 of them, each -1 to 1."""
+    """A Sim's face sliders: {blend shape: amount}, at most 40 of them, each -2 to 2 (past 1 with Wider sliders, N4)."""
     if v is None:
         return {}
     if not isinstance(v, dict) or len(v) > 40:
         raise Bad("a Sim's face in the scene is damaged")
-    return {_text(k, 40, WORD): _num(x, -1, 1) for k, x in v.items()}
+    return {_text(k, 40, WORD): _num(x, -2, 2) for k, x in v.items()}
 
 
 def _seed(v):

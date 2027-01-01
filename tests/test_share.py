@@ -85,6 +85,14 @@ class ReaderTests(unittest.TestCase):
             with share.open_shared(p) as s:
                 self.assertEqual(s.manifest["version"], want)
 
+    def test_only_a_face_past_the_old_ends_needs_the_newest_version(self):
+        """N4: 9.14 and older refuse a slider past 1.5, and a scene's face past 1, as damage: such a file says it's from a newer tracker."""
+        for name, body, want in (("photosims.json", {"a": {"fit": {"uumodnoselongshort": 1.5}}}, 1), ("photosims.json", {"a": {"fit": {"uumodnoselongshort": -1.6}}}, 3),
+                                 ("scenes/0123456789abcdef.json", {"sims": [{"face": {"jaw": 1}}]}, 1), ("scenes/0123456789abcdef.json", {"sims": [{"face": {"jaw": 1.4}}]}, 3)):
+            with self.subTest(name=name, want=want):
+                self.assertEqual(share.needs_version(json.dumps(body).encode()), want)
+        self.assertEqual(share.needs_version(b"[" * 200000), 1)   # (never a crash; what reads it refuses it)
+
     def test_writer_refuses_what_a_kind_doesnt_hold(self):
         p = os.path.join(self.tmp, "b.s2tshare")
         for name in ("../x.json", "scenes/x.json", "kept.json", "manifest.json", "edits/0123456789abcdef/project.json"):

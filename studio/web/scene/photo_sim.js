@@ -160,8 +160,8 @@
   const BROWS = [["combed", "Combed"], ["bushy", "Bushy"], ["tweased", "Thin"]];
   const BEARDS = [["", "None"], ["uuface-stubble1", "Stubble, light"], ["uuface-stubble2", "Stubble"], ["uuface-stubble3", "Stubble, heavy"],
                   ["uuface-stubble4", "Stubble, full"], ["uuface-beard", "Beard"], ["uuface-goatee", "Goatee"], ["uuface-mustache", "Moustache"]];
-  const SLIDER_GROUPS = [["head", "Head", /^(face|forehead|cheeks|chkbones)/], ["brow", "Brows", /^brow/], ["eyes", "Eyes", /^eye/], ["nose", "Nose", /^nose/],
-                         ["mouth", "Mouth", /^(mouth|lip)/], ["jaw", "Jaw and chin", /^(jaw|chin)/], ["ears", "Ears", /^ears/]];
+  const SLIDER_GROUPS = [["head", "Head", /^(face|forehead|cheeks|chkbones|fat$|pinch)/], ["brow", "Brows", /^brow/], ["eyes", "Eyes", /^eye/], ["nose", "Nose", /^nose/],
+                         ["mouth", "Mouth", /^(mouth|lip)/], ["jaw", "Jaw and chin", /^(jaw|chin|underneck)/], ["ears", "Ears", /^ears/]];
   const SLIDER_WORDS = ["chkbones", "forehead", "nostrils", "rosebud", "concave", "convex", "straight", "corners", "eyelash", "bridge", "square", "orbit", "squint",
     "cheeks", "broad", "taper", "flare", "point", "angle", "shape", "scale", "thick", "width", "mouth", "narr", "moon", "wide", "weak", "strong", "brow", "arch", "back",
     "fwd", "roll", "down", "chin", "ears", "only", "eyes", "face", "short", "long", "small", "nose", "thin", "flat", "turn", "jaw", "lip", "big", "fat", "out", "tip",
@@ -174,6 +174,7 @@
     chinbackfwd: "Chin depth", chinpointflat: "Chin point", chintaperflare: "Chin width", chinupdown: "Chin length", earsbigsmall: "Ear size",
     eyelashbigsmall: "Eyelash length", eyesbackfwd: "Eye depth", eyesbroadnarr: "Eye width", eyesinout: "Space between the eyes", eyesmoonshape: "Eye curve", eyesorbitupdown: "Eye socket height",
     eyesrolloutin: "Eye tilt", eyessmallbig: "Eye size", eyessquintwide: "Eye opening", eyesupdown: "Eye height",
+    fat: "Face fullness", pinchorpullface: "Face depth", underneckupdown: "Under the chin",
     facelnarrwide: "Lower face width", faceunarrwide: "Upper face width", faceshortlong: "Face length", foreheadinout: "Forehead depth",
     jawbackfwd: "Jaw depth", jawnarrwide: "Jaw width", jawsquareangle: "Jaw squareness", lipzscale: "Lip height",
     mouthcornersdownup: "Mouth corner height", mouthcornersfwdback: "Mouth corner depth", mouthinout: "Mouth depth", mouthliprosebudl: "Lower lip shape", mouthliprosebudu: "Upper lip shape",

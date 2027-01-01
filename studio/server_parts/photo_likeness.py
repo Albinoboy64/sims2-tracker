@@ -287,7 +287,8 @@ NOT_FITTED = ("uumodfat", "uumodteethonly", "uumodeyelashbigsmall", "uumodpincho
 # (0.63) the game's own range: every Create-a-Sim slider record in Skins.package ("facemodifier") has positivelimit 1.5
 # and negativelimit -1.5, past the -1..1 the sliders were held to before. And the face templates Create-a-Sim starts
 # from (face3d.ARCH, less the alien), each 0..1, mixed in as a Sim's face mixes them (face3d's project).
-SLIDER_LIMIT = 1.5
+# (N4, 2 Jan 2027) Wider sliders goes up to 2 where the face holds up (slider_reach); the photo fit itself never does.
+SLIDER_LIMIT, GAME_LIMIT = 2.0, 1.5
 TEMPLATES = ("Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino", "Cmas", "Cmay", "Cmed", "Cper", "Cpla", "Cpol", "Csla", "Cteu",
              "Eafr", "Easi", "Ecer", "Eeas", "Eelf", "Eeng", "Emed", "Erus", "Este", "Etge")
 
@@ -328,7 +329,7 @@ PHOTO_KEYS = ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "sty
 
 
 def _photo_spec(v):
-    """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
+    """A photo Sim as the page sends it: {name, sex, fit {slider: -2..2}, tone 1-4, eye, brow, hair}."""
     from studio import beardshape, lensshape
     v = _dict(v, PHOTO_KEYS, "photo Sim")
     fit = v.get("fit") or {}
@@ -1041,7 +1042,7 @@ def migrate_photo_fit(planner, spec):
     was = face3d.place(href, old)   # (as 0.63 drew it: the neck ring faded)
     target = [[p[i] - h[i] for i in range(3)] for p, h in zip(was, href.v)]
     allowed = [k for k in list(gf.TEMPLATES) + list(gf.names_sliders) if k in TEMPLATES or re.fullmatch(SLIDER, k)]
-    raw = gf.fit_within(target, 3, sex, limit=SLIDER_LIMIT, use=allowed)
+    raw = gf.fit_within(target, 3, sex, limit=GAME_LIMIT, use=allowed)
     fit = {k: round(v, 4) for k, v in raw.items() if abs(v) >= 1e-3}
     tn, tc, sc = gf.columns(3, sex)
     moved = [any(c[3 * j + i] for c in tc + sc for i in range(3)) for j in range(len(target))]
