@@ -173,6 +173,16 @@ function toastMs(msg, bad, ms) {
   const words = String(msg).trim().split(/\s+/).length;
   return Math.max(4000, words * 100, ms || 0) * (len === 2 ? 2 : 1);
 }
+/* (1672) A message's button goes with the message, and took the keyboard with it: it's put back where it was, on the
+   same control if what the button did drew it again, or else on the open window's heading. */
+async function actKeys(from, run) {
+  if (from?.isConnected && from !== document.body) from.focus({preventScroll: true});
+  try { await keepFocus(run); }
+  finally {
+    const h = $("#dName");
+    if ((!document.activeElement || document.activeElement === document.body) && h?.getClientRects().length) { h.tabIndex = -1; h.focus({preventScroll: true}); }
+  }
+}
 function toast(msg, bad, ms, opts = {}) {
   const box = $("#toast");
   const same = [...box.children].find(el => el.dataset.msg === String(msg));
@@ -191,7 +201,7 @@ function toast(msg, bad, ms, opts = {}) {
   for (const act of [opts.action, opts.other].filter(Boolean)) {   // (1493: other, a second choice)
     const b = document.createElement("button");
     b.type = "button"; b.className = "toast-act"; b.textContent = act.label;
-    b.onclick = () => { if (b.disabled) return; b.disabled = true; close(); act.run(); };   // (8.37) once: a double-click or a second Ctrl+Z doesn't undo twice
+    b.onclick = () => { if (b.disabled) return; b.disabled = true; close(); actKeys(from, () => act.run()); };   // (8.37) once: a double-click or a second Ctrl+Z doesn't undo twice
     t.append(b);
   }
   if (bad && !opts.noDetails) {   // (phase 4.1) every error can give its details for help; the message stays
@@ -210,6 +220,8 @@ function toast(msg, bad, ms, opts = {}) {
   const pause = () => { if (started) { clearTimeout(timer); left = Math.max(1500, left - (Date.now() - started)); started = 0; } };
   x.onclick = close;
   t.addEventListener("mouseenter", pause); t.addEventListener("mouseleave", run);
+  let from = document.activeElement;   // (1672) where the keyboard was before it came to this message
+  t.addEventListener("focusin", e => { if (e.relatedTarget && !box.contains(e.relatedTarget)) from = e.relatedTarget; });
   t.addEventListener("focusin", pause); t.addEventListener("focusout", run);
   box.append(t);
   while (box.children.length > 3) {   // errors and kept messages go only when closed (up to 6, then the oldest)

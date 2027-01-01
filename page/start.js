@@ -38,7 +38,7 @@ function finderItems(text) {
   const keyOf = id => (Object.entries(KEYS).find(([, v]) => v === id) || [])[0];
   const add = (label, where, run, key, kind, also = "") => {   // also: other words it's found by (an old name: Part 8, P15)
     const l = foldText(label), i = l.indexOf(q);
-    if (q && i < 0 && !hitsAll(`${l} ${foldText(where)} ${also}`, words)) return;
+    if (q && (i < 0 || words.some(w => w.starts)) && !hitsAll(`${l} ${foldText(where)} ${also}`, words)) return;
     // (1431) 3: each word starts one of its own words (where it is counts only beside another word); 4: only inside one
     // (1556: of the words it doesn't show, three letters must be a whole one: "son" listed Make for the game, for its "songs")
     const at = (t, w) => ` ${t} `.includes(" " + w), own = w => at(l, w) || at(also, w.length > 3 ? w : w + " "), starts = words.some(own) && words.every(w => own(w) || at(foldText(where), w));

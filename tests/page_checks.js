@@ -2297,6 +2297,9 @@
       for (const [t, l] of [["whats new", "What's new in the tracker"], ["what's new", "What's new in the tracker"], ["versions and backups", "Versions & backups"], ["careers and", "Careers & Iconic Sims"], ["report", "Copy details for help"]])
         ok(finderItems(t).some(x => x.label === l && x.rank < 4), `"${t}" doesn't find ${l}`);
       eq(snipAt("x ".repeat(60) + "she doesn’t like peas", ["doesnt"]).includes("doesn’t like"), true, "a long note cut to where it is");
+      // (9.13) a word typed with an apostrophe is the start of one: "O'M" finds O'Mackey, not everything with "om" in it
+      eq(["Denise O’Mackey", "Tom Home", "Jo Omar-O'Mackey", "Zoe Bloom"].map(n => ["O'M", "o’m", "O'Mackey", "om"].map(t => +searchHit(n, t)).join("")), ["1111", "0001", "1111", "0001"], "what O'M finds");
+      ok(searchHit("the neighbours' kitchen", "neighbours'") && searchHit("what's new", "what's") && searchHit("Rock 'n' Roll", "'n' roll"), "other apostrophes as before");
       // (1621) the list is clear of the buttons over the table, whatever the room; over a page it's under the box
       const bar = () => qa(".tablebar .btn, .tablebar .chip-btn").filter(b => !b.closest(".menu-panel") && b.offsetWidth), lap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
       const L = q("#qList"), padded = q(".tablebar").style.paddingLeft;
@@ -3053,6 +3056,32 @@
         await until(() => !host.querySelector("[data-backup-prog]"), "the bar going when it's done", 10000);
         await until(() => /Backed up/.test(q("#toast").textContent), "Backed up");
       } finally { window.api = real; host.remove(); }
+    });
+
+    await check("1672: Back up now says so at once, and the keyboard is back on it after; Undo in a message gives the keyboard back", async () => {
+      await closeAll(); qa("#toast .toast").forEach(t => t.remove());
+      const real = window.api, hood = current; let made = 0, on = false, busy = true, go;
+      window.api = async (path, body) => {
+        if (path === `/api/backup/${encodeURIComponent(hood)}`) { made++; await new Promise(r => { go = r; }); on = true; return {started: true}; }
+        if (path === `/api/hood/${encodeURIComponent(hood)}/backups` && !body) return busy ? {busy: true, progress: 40, backups: []} : {busy: false, backups: [], last: {ok: true, message: "x.zip", at: Date.now() / 1000}};
+        const r = await real(path, body);
+        if (/^\/api\/versions\?/.test(path)) for (const h of r.hoods) if (h.live?.key === hood) h.live.busy = on && busy;
+        return r;
+      };
+      try {
+        openPanel({kind: "versions", home: hood}); const sel = '#drawer [data-ver-act="backup-live"]', b = await until(() => q(sel), "Back up now", 15000);
+        b.focus(); b.click(); b.click();
+        ok(/Backing up/.test(b.textContent) && b.getAttribute("aria-disabled") && document.activeElement === b, "said at once, with the keyboard still on it: " + b.textContent);
+        await until(() => go, "asked for"); go(); await until(() => q("#drawer [data-backup-prog]") && document.activeElement?.matches("[data-backup-prog]"), "the keyboard on its bar", 10000);
+        busy = false; await until(() => document.activeElement?.matches(sel), "the keyboard back on Back up now", 15000);
+        eq([made, /Backing up/.test(document.activeElement.textContent)], [1, false], "once, and it can be pressed again");
+        // a message's button, by mouse: the keyboard is where it was, or on the same control drawn again
+        const box = q("#dBody").appendChild(document.createElement("p")), draw = () => { box.innerHTML = '<button class="btn" id="t1672" type="button">Remove</button>'; }; draw();
+        q("#t1672").focus(); toast("Removed it", false, 9000, {action: {label: "Undo", run: draw}});
+        const undo = qa("#toast .toast-act").pop(); undo.focus(); undo.click(); await until(() => document.activeElement?.id === "t1672", "the keyboard on it after Undo");
+        q("#t1672").focus(); toast("Removed that", false, 9000, {action: {label: "Undo", run: () => box.remove()}});
+        const other = qa("#toast .toast-act").pop(); other.focus(); other.click(); await until(() => document.activeElement?.id === "dName", "or on the window's heading");
+      } finally { window.api = real; await closeAll(); }
     });
 
     await check("Part 8 batch 2: the Downloads check's top bar has fewer buttons, the rest under Go to and ⋯ (P14)", async () => {

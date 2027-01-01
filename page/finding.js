@@ -3,8 +3,12 @@
    (1624) so are "what's" and "whats", "&" and "and". */
 function foldText(t) { return String(t ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’‘]/g, "").replace(/&/g, "and").replace(/\s+/g, " ").trim(); }
 /* A search is its words, in any order; "words in quotes" stay together. */
-function searchWords(q) { return [...foldText(q).matchAll(/"([^"]+)"|[^\s"]+/g)].map(m => (m[1] || m[0]).trim()).filter(Boolean); }
-function hitsAll(folded, words) { return words.every(w => folded.includes(w)); }
+function searchWords(q) {
+  // (9.13) one typed with an apostrophe is the start of a word: "O'M" is O'Mackey, and listed everything with "om" in it
+  const marked = new Set([...String(q ?? "").replace(/[’‘]/g, "'").matchAll(/"([^"]+)"|[^\s"]+/g)].map(m => (m[1] || m[0]).trim()).filter(w => /\p{L}'/u.test(w)).map(foldText));
+  return [...foldText(q).matchAll(/"([^"]+)"|[^\s"]+/g)].map(m => (m[1] || m[0]).trim()).filter(Boolean).map(w => marked.has(w) ? Object.assign(new String(w), {starts: true}) : w);
+}
+function hitsAll(folded, words) { return words.every(w => w.starts ? new RegExp("(^|[^\\p{L}\\p{N}])" + String(w).replace(/[^\p{L}\p{N}\s]/gu, "\\$&"), "u").test(folded) : folded.includes(w)); }
 function searchHit(text, q) { return hitsAll(foldText(text), searchWords(q)); }
 /* (210, 415) Why Find anything lists a Sim whose name doesn't match: what about them has the words, those of their name
    aside. One thing with all of them if there is one, else the few that have them between them ("goth scientist"). */

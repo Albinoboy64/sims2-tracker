@@ -406,6 +406,18 @@ const VER_DOING = {maxis: "make a fresh Maxis start", backup: "back up", switch:
 /* After Back up now: follow the backup until it's done, then say "Backed up" or "Couldn't back up …" (the server
    keeps the last result for each neighbourhood). */
 const backupWatched = new Set();
+/* (1672) The keyboard was on Back up now, which goes while the backup is made: it waits on the backup's bar, and is on the
+   button again after, unless it's been moved meanwhile. */
+let backupKey = false;
+const BACKUP_BTN = '[data-ver-act="backup-live"], [data-today="backup"], [data-h-backup]';
+function backupKeys(done) {
+  const on = document.activeElement, lost = !on || on === document.body;
+  if (backupKey && !lost && !on.matches("[data-backup-prog]")) backupKey = on.matches(BACKUP_BTN);
+  if (!backupKey) return;
+  const seen = sel => [...document.querySelectorAll(sel)].find(x => x.getClientRects().length && !x.disabled);
+  if (done || lost) { const at = !done && seen("[data-backup-prog]") || seen(BACKUP_BTN) || (done ? $("#dName") : null); if (at && at !== on) { if (!at.matches("button")) at.tabIndex = -1; at.focus({preventScroll: true}); } }
+  if (done) backupKey = false;
+}
 /* (Part 8, P12) A backup's bar: how much of the neighbourhood is in the zip so far (savebackup.percent), redrawn by
    watchBackup wherever it shows (a version card, the Save check, Today). */
 function backupProgHtml(hood, pct) {
@@ -424,17 +436,17 @@ async function watchBackup(hood) {
       await new Promise(r => setTimeout(r, 1000));
       let r;
       try { r = await api(`/api/hood/${encodeURIComponent(hood)}/backups`); } catch { continue; }
-      if (r.busy) { backupProgress(hood, r.progress); continue; }
+      if (r.busy) { backupProgress(hood, r.progress); backupKeys(); continue; }
       document.querySelectorAll(`[data-backup-prog="${CSS.escape(hood)}"]`).forEach(el => el.remove());
       if (panel?.kind === "health" && current === hood) $("#dActions [data-h-backup]")?.removeAttribute("disabled");
       const last = r.last;
-      if (!last || last.at < since) { if (i >= 4) return; continue; }
+      if (!last || last.at < since) { if (i >= 4) return backupKeys(true); continue; }
       if (!last.ok) toast(couldnt(`back up ${name}`, last.message), true);
       else if (last.copy_error) toast(last.copy_error, true);
       else toast(`Backed up ${name}${last.kept ? `. ${last.kept}` : ""}`, false, last.kept ? 12000 : 0);
-      if (panel?.kind === "versions") renderVersionsPanel();
-      if (panel?.kind === "today" && current === hood) todayExtras();
-      return;
+      if (panel?.kind === "versions") await renderVersionsPanel();
+      if (panel?.kind === "today" && current === hood) await todayExtras();
+      return backupKeys(true);
     }
   } finally { backupWatched.delete(hood); }
 }
@@ -501,6 +513,8 @@ async function verAction(btn) {
   if (!v && act !== "backup-live") return;
   const today = vDate(Date.now() / 1000);
   if (act === "backup-live") {
+    backupKey = !!document.activeElement?.matches(BACKUP_BTN);
+    if (btn.matches?.("button")) { if (btn.getAttribute("aria-disabled")) return; (btn.querySelector("b") || btn).textContent = "Backing up…"; btn.setAttribute("aria-disabled", "true"); }   // (1672: a small one said nothing for 3 s; drawn again below)
     try {
       let r = await api(`/api/backup/${encodeURIComponent(key)}`, {});
       if (r.game && await sure("Back up while the game is open?", "A backup is safest with the game closed, or at least not while it's saving.", "Back up anyway"))
@@ -510,8 +524,9 @@ async function verAction(btn) {
         setTimeout(() => { if (![...document.querySelectorAll("[data-backup-prog]")].some(b => b.dataset.backupProg === key && b.getClientRects().length)) toast("Backing up. Your game isn't changed, and you can keep using the tracker"); }, 400);
       }
       if (r.busy) toast("A backup is already being made");
-      if (panel?.kind === "versions") renderVersionsPanel();
-    } catch (e) { toast(couldnt("back up", e), true); }
+      if (panel?.kind === "versions") await renderVersionsPanel();
+      backupKeys(!r.started && !r.busy);
+    } catch (e) { toast(couldnt("back up", e), true); if (panel?.kind === "versions") keepFocus(renderVersionsPanel); }
     return;
   }
   if (act === "backup-stored") return verRun({action: "backup", key});
