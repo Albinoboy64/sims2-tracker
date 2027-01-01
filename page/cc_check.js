@@ -910,7 +910,7 @@ function stabCrashHtml(s, running) {
   const c = s.last;
   if (!c) return `<div class="stab-row"><span class="lvl ok">Fine</span><div><b>No crash reports</b><p>The game hasn't left a crash report${s.edition === "legacy" ? "" : " in its Logs folder"}.</p></div></div>`;
   const mem = c.memory ? (c.maybe_near ? ` It was using ${stabGb(c.memory)}.` : ` It was using ${stabGb(c.memory)} of the ${c.limit_gb} GB it could use then.`) : "";
-  let html = `<div class="stab-crash${c.recent ? " recent" : ""}" id="ccStabCrash"><h4>The last crash</h4>`
+  let html = `<div class="stab-crash" id="ccStabCrash"><h4>The last crash</h4>`
     + `<p>The game stopped ${esc(stabDay(c.t))} at ${esc(clock(c.t))}${stabWhere(c)}.${mem} ${stabWhy(c)}</p>`;
   if (c.near_limit) html += `<p class="hint">Fewer large custom content items, a lower texture memory setting${c.limit_gb === 2 ? ", or a fix that lets the game use 4 GB" : ""} can help.</p>`;
   if (c.recent && !running) html += `<p class="cc-fix"><button class="btn small" type="button" data-report-crash="${esc(c.file)}" title="${reportsOn ? "Shows the whole report first; nothing is sent without Send" : "Shows the whole report, ready to copy"}">${reportsOn ? "Send" : "Report"} this crash</button></p>`;

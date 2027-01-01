@@ -353,9 +353,11 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .bd-days small { font-weight: 400; }
 
 /* ---------- banners & empty states ---------- */
-.banner { margin: 12px 20px 0; padding: 10px 14px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn);
+.banner { margin: 12px 0 14px; padding: 10px 14px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn);
   display: flex; gap: 10px; align-items: flex-start; }
-.banner.good { background: var(--accent-soft); color: var(--accent-strong); margin: 0 0 14px; }
+#banner > .banner, #tipBanner > .banner { margin: 12px 20px 0; }   /* (2423) above the table; in a page or a panel they line up with what's round them */
+.banner:first-child { margin-top: 0; }
+.banner.good { background: var(--accent-soft); color: var(--accent-strong); margin-top: 0; }
 .banner.critical { background: var(--danger); color: var(--bg); font-weight: 600; }   /* (review of 8617a8e) the disk is too full for backups */
 .banner.critical .btn.link { color: var(--bg); text-decoration: underline; }
 .banner.upd { background: var(--accent-soft); color: var(--ink); align-items: center; flex-wrap: wrap; }
@@ -1030,12 +1032,11 @@ body.set-open .drawer { width: min(860px, 100vw); }   /* (7.64) Settings opens w
 .stab-row details summary, .stab-crash details summary { cursor: pointer; color: var(--accent-strong); font-size: 0.85rem; }
 .stab-sure { color: var(--muted); white-space: nowrap; }
 .lvl.ok { background: var(--panel-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
-.stab-crash { padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.stab-crash { margin-top: 10px; padding: 10px 0 2px; border-top: 1px solid var(--line); }
 .stab-errs { margin: 6px 0; padding-left: 18px; overflow-wrap: anywhere; }
 .stab-errs > li { margin: 0 0 8px; }
 .stab-errs > li > small { display: block; }
 .stab-log { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85em; margin: 4px 0 8px; max-height: 9em; overflow: auto; }
-.stab-crash.recent { border-top: 2px solid var(--warn); }
 .stab-crash p { margin: 4px 0; max-width: 80ch; }
 .stab-dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0; }
 .stab-dl dt { color: var(--muted); }
@@ -1211,7 +1212,7 @@ button.tile:hover { border-color: var(--accent); }
 @media (max-width: 760px) {
   .tools, .legend { padding-left: 16px; padding-right: 16px; }
   .wrap { --padx: 16px; padding: 0 var(--padx) 60px; }
-  .banner { margin-left: 16px; margin-right: 16px; }
+  #banner > .banner, #tipBanner > .banner { margin-left: 16px; margin-right: 16px; }
   .status { width: 100%; }
   .facts { grid-template-columns: 1fr; }
 }
