@@ -2,6 +2,16 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.13", ["New photo Sim: when the light makes their skin hard to tell, the Sim is shown in two tones and you can click the closer. The one chosen for them stays until you do.",
+            "In Scene, a sunken hot tub with no floor round it sits in the ground, not in the air, and a Sim who can't get out clear of something says so.",
+            "Scene and the Lot maker draw leaves and flowers without the thin dark outline they had close up.",
+            "On Scene's timeline, a cushion goes down and up with the pose, and a photo Sim keeps what you turned by hand when their partner's age changes.",
+            "A scene whose hot tub can't be found shows its Sims on the floor, and keeps where they were for when it's back.",
+            "Back up now says so at once, and the keyboard goes back to the button after. Undo in a message puts the keyboard back where it was too.",
+            "Searching a name with an apostrophe, such as O'M, finds only names that start that way.",
+            "Copying a movement no longer asks about sitting when someone holds their legs wide apart.",
+            "Make for the game can give a new colour to some hair from Downloads that it listed, then refused."],
+    []],
   ["9.12", ["In Scene, two Sims who cuddle in bed or on a sofa stay side by side on it when it stops, instead of standing in one spot. Standing up from the far side of a double bed no longer leaves a Sim in the middle of it."],
     []],
   ["9.11", ["Restoring, deleting and copying backups is safer: a second copy on another drive, or another tracker's backups, can no longer be cleared by mistake.",
