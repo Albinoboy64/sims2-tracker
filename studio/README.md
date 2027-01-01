@@ -322,6 +322,10 @@ Create parts) fill the window.
     and pirate hats kept their own colours, only the hair changed, and an elder's went grey. The earmuffs hat is offered with outerwear only, as the game's is.
   - **Things from Downloads, Studio's own among them** (1208): `InstallSource` asks for their pictures by the index's name for them (`named`), and borrows the catalogue entry of the game's nearest
     part of the same place, age and sex. Before, the colour box opened on the last colour used and Put in the game always refused.
+  - **One list for a part and its catalogue entry** (2401, 1 Jan 2027; NyshaMTS's hair, made outside the game): the part's list then holds the entry's things too, an empty slot for its missing picture
+    and a built-in collection no file holds (0x0FFEFEFE, 0x0FFE0080), and the checker refused both. The checker is as it was. In a list with an empty slot, `recolour.make` puts the part's own model in
+    each place the part names nothing in, so the number and order stay. Lists without one are carried over as before, and a file the part does name must be there. Made from the real files in a test copy,
+    every age and both sexes; not yet looked at in the game.
   - **Check says the hair colour the file gets** (1213; `tone`), where a colour made before stays under the one it had.
   - **The bottom that goes with a Downloads top** (1214 to 1216, 1218; `clothessets`): the maker counts first, then how alike the file names and their folders are, so "Pyjama_Top" doesn't take a
     stranger's "Pyjama_Bottom". A file that couldn't be opened is tried again. Sets whose names say nothing alike still get the old pick.

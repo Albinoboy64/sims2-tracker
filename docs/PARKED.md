@@ -16,6 +16,13 @@ Everything before these went out in 9.11 to 9.12 (31 Dec 2026).
 - Back up now says so at once, and the keyboard goes back to the button after. Undo in a message puts the keyboard back where it was too.
 - Searching a name with an apostrophe, such as O'M, finds only names that start that way.
 - Copying a movement no longer asks about sitting when someone holds their legs wide apart.
+- Make for the game can give a new colour to some hair from Downloads that it listed, then refused.
+
+## Hair from Downloads drawn with bare patches (2402, 1 Jan 2027)
+
+- The sample hair of 2401 (NyshaMTS's, from Mod The Sims) is drawn mostly as bare scalp in Make for the game, before any colour is changed, in 9.12 as well. The game draws it whole. The picture on its base
+  (the `SimSkin` part) is see-through all over, and all its colour is in the layer above (`hair_alpha5`), which Studio's view shows only in slivers. It isn't the depth rule: drawing layers level with the base
+  too changed nothing. Cause not found; found while mending 2401, for the owner to choose.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
@@ -29,7 +36,7 @@ Everything before these went out in 9.11 to 9.12 (31 Dec 2026).
 - A tuft of hair across the cheek (2333, 30 Dec): mended after 9.06 (`hair_mend.tongues`), tried on the very hair it was found on, and seen right in the Legacy game on an adult, elder, teenager and child (30 Dec).
 - Left as they are: on some short cuts the hair crosses the very top edge of the ear, one braided bob has a small notch in its hairline by one eye,
   and on one style of long curls the end of a lock lies over the hairline with a straight-cut edge (fifth look; it's joined on, and shows only close up).
-- Not tried in the game: swimming, sleeping and hats. A Sim whose ears are at the far end of the ears-out slider may still show them through close hair.
+- Seen right in the game swimming and asleep, and several on one lot (Legacy copy, 1 Jan 2027). A hat takes its place: the game's are hairstyles themselves. A Sim whose ears are at the far end of the ears-out slider may still show them through close hair.
 - Tried on one graphics card only (an RTX 4070) and on the processor. How little memory a card can have isn't known.
 - It can't be shared as a recipe: it's made from the player's photo, which never leaves their PC. A Sims2Pack works.
 - Photo matching has it already: made hair is in photo Sims' Hairstyle list, and Look again compares it like any from Downloads.

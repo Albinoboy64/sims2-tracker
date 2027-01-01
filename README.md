@@ -1490,8 +1490,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   needs a wall across one of its ends, as the game places them; Lot check says so
   if one hasn't.
   The build cost uses build mode's full prices for walls, wallpaper and floors;
-  it may differ a little from the game's own total, and what moving in charges
-  hasn't been checked in the game yet. Save as a Sims2Pack takes what the lot bin
+  it may differ a little from the game's own total. Moving a family in was tried
+  once in the game and cost what the Lot maker said. Save as a Sims2Pack takes what the lot bin
   takes, and the pack lists only the base game.
   A lot shared with Share in Lots you're making is built from your friend's own
   game: when they carry on with it, walls and floors their game hasn't got
@@ -1533,11 +1533,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   bookcases, wardrobes and chests of drawers, each a copy of one of the game's, so its seat and top stay at the
   heights Sims use. Finishes are the game's own floor textures or a part of your
   own photo. Sizes read off a photo are only as good as the marks: an edge seen at
-  an angle reads short, so check them. A Sim has sat on a made sofa and used a made
-  bookcase; one eating at a made table hasn't been watched yet. The small dining
+  an angle reads short, so check them. Sims have sat on a made sofa, used a made
+  bookcase and eaten at a made table. The small dining
   table can't go on a Lot maker lot, as none of the game's own lots has one.
-  Sims have changed clothes at a made wardrobe and a made chest of drawers; a child
-  using one hasn't been watched yet. The wardrobe's two doors are always 1.3 m
+  Sims have changed clothes at a made wardrobe and a made chest of drawers, a child
+  at the drawers too. The wardrobe's two doors are always 1.3 m
   across together and the drawer that opens keeps its height, where the game puts
   a Sim's hand; a wider wardrobe gets wider sides. Neither has clothes inside.
   Sims have slept in made single beds and made double beds, alone and two at once;
@@ -1558,8 +1558,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   comes out simpler.
   Its download (4 GB, got once on its button) has been
   tried on one kind of graphics card; without a card that can do it, a hair takes
-  about twenty minutes. Hair made this way hasn't been watched on a Sim who swims,
-  sleeps or wears a hat.
+  about twenty minutes. Hair made this way has been seen on Sims who swim and
+  sleep; a hat takes its place, as the game's hats are hairstyles themselves.
+
+- **A few hairstyles from Downloads** have bare patches in Make for the game's 3D
+  picture, though the game draws them whole: ones whose colour is all in a second,
+  see-through layer. Found on one so far; its new colour goes in the game all the
+  same, but hasn't been looked at there yet.
 
 - **Paintings in Make for the game:** a photo goes only in the game's flat
   paintings, posters and tapestries (28 of them). Masks, fish reliefs and other

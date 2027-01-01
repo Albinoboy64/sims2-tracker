@@ -485,6 +485,13 @@ def make(src, key, target, label, small=False, clash=None, tone=None):
         mine = [r for m in _subsets(items, refs).values() for r in refs if tuple(r[:3]) == m and src.ref(*m) is not None][:1]
         if mine:   # (1116: the snow hats list another colour's material that isn't in the game and is never drawn: one of their own holds its place)
             refs = [mine[0] if r[0] == T["TXMT"] and src.ref(*r[:3]) is None else r for r in refs]
+        named = {k: v for _, k, v in items if k.endswith("idx")}
+        spare = {at for at, r in enumerate(refs) if at not in named.values() and r[0] != T["TXMT"]}
+        if any(tuple(refs[at]) == (0, 0, 0, 0) for at in spare) and 0 <= named.get("resourcekeyidx", -1) < len(refs):
+            # (2401: some hair from Downloads shares one list with its catalogue entry, so the list holds that entry's own things too: an empty slot for the
+            # missing picture and a collection no file holds, both refused. The part names none of them: its own model holds their places. A list with no empty
+            # slot is carried over as it is, and a file the part does name must still be there)
+            refs = [refs[named["resourcekeyidx"]] if at in spare else r for at, r in enumerate(refs)]
         if own_grey:   # (its pictures stay the game's, but one it shares with the colour, such as a hat's)
             drawn = set(_subsets(items, refs).values())
             new_refs, refs = [mat_keys[tuple(r[:3])] if tuple(r[:3]) in drawn and tuple(r[:3]) in mat_keys else tuple(r) for r in refs], []

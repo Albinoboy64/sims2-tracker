@@ -196,6 +196,38 @@ class Making(unittest.TestCase):
         with self.assertRaisesRegex(rc.RecolourError, "can't be read from the game"):
             rc.plan(g, "2c17b74a:00000001")
 
+    def test_a_list_shared_with_a_catalogue_entry(self):
+        """(2401) Some hair from Downloads shares one list with its catalogue entry: an empty slot for the missing picture, the words, a built-in
+        collection no file holds. It was listed, then refused ("needs a resource (ID 00000000)"). Its own model holds the places the part doesn't
+        name, so the rest keep theirs; a missing file is still missing."""
+        built_in = (cc.T["COLL"], 0x0FFEFEFE, 0x0FFE0080, 0)
+        empty, gone = (0, 0, 0, 0), (cc.T["STR#"], GAME, 0x77, 0)
+
+        class Shared(FakeGame):
+            extra = (empty, STR, built_in)
+            def parts_list(self, key): return [CRES, SHPE, self.mat[:4], *self.extra]
+        g = Shared()
+        res = rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Moonlight")["resources"]
+        rep = cc.check(w.package_bytes(res), world())
+        self.assertTrue(rep.ok, rep.problems)
+        ids = {r[2] for r in res if r[0] == cc.T["GZPS"]}
+        self.assertEqual(len(ids), 3, "adult, teen and the elder's grey")
+        for r in res:
+            if r[0] == cc.T["3IDR"] and r[2] in ids:
+                refs = [tuple(x) for x in cc.read_idr(r[4])]
+                self.assertEqual((len(refs), refs[:2], refs[3:]), (6, [CRES, SHPE], [CRES, CRES, CRES]), "the same number, in the same order")
+
+        for extra, said in (((gone, STR), "(ID 00000077) that isn't in the package"), (((cc.T["STR#"], 0, 0, 0), STR), "(ID 00000000) that isn't in the package")):
+            g.extra = extra   # (a real file that's missing, and one with only its number nought)
+            rep = cc.check(w.package_bytes(rc.make(g, "2c17b74a:00000001", (40, 90, 220), "Moonlight")["resources"]), world())
+            self.assertIn(said, " ".join(rep.problems))
+
+        for shape, said in ((empty, "00000000"), ((cc.T["SHPE"], GAME, 0x78, 0), "00000078")):   # (the same list, but what the part does name isn't there)
+            class Bare(Shared):
+                def parts_list(self, key, shape=shape): return [CRES, shape, self.mat[:4], empty, STR, built_in]
+            rep = cc.check(w.package_bytes(rc.make(Bare(), "2c17b74a:00000001", (40, 90, 220), "Moonlight")["resources"]), world())
+            self.assertIn("(ID %s) that isn't in the package" % said, " ".join(rep.problems))
+
     def test_another_ages_hat_is_named_by_its_age(self):
         """(1116) it was "picture 3", so Keep the game's colours for the hat passed it over."""
         class Two(FakeGame):
