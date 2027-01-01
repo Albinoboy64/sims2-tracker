@@ -592,7 +592,7 @@ class Changes:
             now = {r[0].lower(): r for r in snapshot(downloads, progress and (lambda f: progress(0.5 + 0.5 * f, "Comparing Downloads with how it was")),
                                                       cache=hash_cache(self.data_dir, inst))}
             archived = {e["rel"].lower() for e in state["actions"] if e.get("archived")}
-            diffs = [f"{before[k][0]} is {'in the Mod Archive' if k in archived else 'missing'}" for k in sorted(set(before) - set(now))]
+            diffs = [f"{before[k][0]} is {'in the Mod archive' if k in archived else 'missing'}" for k in sorted(set(before) - set(now))]
             diffs += [f"{now[k][0]} is new (added since; left as it is)" for k in sorted(set(now) - set(before))]
             diffs += [f"{now[k][0]} has changed" for k in sorted(set(now) & set(before)) if now[k][2] != before[k][2]]
             if os.path.isdir(os.path.join(folder, "replaced on undo")):

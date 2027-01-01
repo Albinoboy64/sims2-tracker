@@ -260,7 +260,7 @@ def check_location(location_path):
                              "advice": "If you don't play this neighbourhood, the empty folder does no harm. If it's one that came with "
                                        "the game (Pleasantview is N001, Strangetown N002, Veronaville N003) and you want it back, put it "
                                        "back from a backup: the game won't set up a single missing neighbourhood again by itself. "
-                                       "(The tracker never changes your files itself.)",
+                                       "(The Save check only looks: it never changes your files.)",
                              "names": []})
         elif has_pkg and not os.path.isdir(os.path.join(e.path, "Characters")):
             findings.append({"level": "warn", "title": f"Missing Characters folder: {e.name}",
@@ -340,7 +340,7 @@ def _find_templates(roots=None):
 CANT_READ = {"level": "warn", "title": "The latest save can't be read", "names": [],
              "detail": "The neighbourhood file looks damaged or cut short.",
              "advice": "Don't save over it. See whether the game still opens it; if it doesn't, restore the neighbourhood from a "
-                       "backup in Versions & Backups."}
+                       "backup in Versions & backups."}
 
 
 def unreadable(hood_dir):

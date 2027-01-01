@@ -55,7 +55,7 @@ def handle_get(h, path, qs):
     try:
         if path == "/api/studio/info":
             sc = _scenes(h)
-            return h._send(200, {"version": VERSION, "whats_new": WHATS_NEW, "usage": sc.usage(), "online": ONLINE_ON})
+            return h._send(200, {"version": VERSION, "usage": sc.usage(), "online": ONLINE_ON})
         if path == "/api/studio/space":   # (0.25) room in Downloads for a video or a big picture, the tracker's own check
             import savebackup
             try:

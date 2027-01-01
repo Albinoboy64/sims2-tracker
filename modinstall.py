@@ -55,7 +55,7 @@ RPC_FILES = ("Sims2RPC.exe", "Sims2RPCSettings.exe", "Sims2RPCUpdater.exe", "con
 STAGING, BACKUPS = "Game Mods", "Game Mod Backups"
 GAME_OPEN = ("Couldn't change TS2 Extender: The Sims 2 was started, and it uses these files while it runs. Nothing was "
              "changed. Close the game, then try again.")
-UNFINISHED = "An earlier TS2 Extender change to this game isn't finished. Press Finish putting it back in the Live panel first."
+UNFINISHED = "An earlier TS2 Extender change to this game isn't finished. Press Finish putting it back in Live first."
 PART = safefile.TEMP
 THEIRS = "theirs"   # (_put_back_one) somebody else's file is where the game's was
 

@@ -15,7 +15,7 @@ function sparkline(vals) {
 function lineChart(series, yfmt = compact, unit = "") {
   const W = 600, H = 230, L = 48, R = series.length <= 4 && series.length > 1 ? 92 : 14, T = 10, B = 26;
   const pts = series.flatMap(s => s.points);
-  if (new Set(pts.map(p => Math.round(p[0]))).size < 2) return `<p class="hint">Not enough saves yet. This chart fills in as you play and save, or right away from <button class="btn link small" data-old-copies type="button">old saves you kept</button>, if you have any.</p>`;
+  if (new Set(pts.map(p => Math.round(p[0]))).size < 2) return `<p class="hint">Not enough saves yet. This chart fills in as you play and save, or straight away from <button class="btn link small" data-old-copies type="button">old saves you kept</button>, if you have any.</p>`;
   let t0 = Math.min(...pts.map(p => p[0])), t1 = Math.max(...pts.map(p => p[0]));
   if (t1 === t0) t1 = t0 + 86400;
   const ymax = niceMax(Math.max(...pts.map(p => p[1]))), ymin = Math.min(0, ...pts.map(p => p[1]));
@@ -317,7 +317,7 @@ function renderModsNote() {
   }
   if (!st?.install || !st.location || !n?.kind || st.snoozed || gmBusy) { if (!gmBusy) el.innerHTML = ""; return; }
   if (n.kind === "remove") {   // TS2 Extender on an edition it stops from starting
-    el.innerHTML = `<div class="mods-note" role="alert"><span aria-hidden="true">⚠</span><span class="mn-text"><b>TS2 Extender</b> is in this game, but it doesn't work with this edition (${esc(st.edition || "this game")}). Undo it in the Live panel.</span><span class="mn-btns">
+    el.innerHTML = `<div class="mods-note" role="alert"><span aria-hidden="true">⚠</span><span class="mn-text"><b>TS2 Extender</b> is in this game, but it doesn't work with this edition (${esc(st.edition || "this game")}). Undo it in Live.</span><span class="mn-btns">
       <button class="btn small primary" type="button" data-gm="manage">Open in Live</button>
       <button class="btn small" type="button" data-gm="snooze" title="Hide this note for 30 days">Not now</button></span></div>`;
     return;
@@ -411,7 +411,7 @@ async function gmAct(act, btn) {
       toast("Noted: the tracker checks that copy of the game.");
       return;
     }
-    if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; store.set("liveLater", true); liveRail(); renderModsNote(); toast("Hidden for 30 days. The Live panel has it any time."); return; }
+    if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; store.set("liveLater", true); liveRail(); renderModsNote(); toast("Hidden for 30 days. Live has it any time."); return; }
     if (act === "what") {
       api("/api/gamemods", {hood, action: "latest"}).then(r => { fbState[hood] = r; renderModsNote(); }).catch(() => {});
       const inLive = panel?.kind === "live";   // (Part 8, P7) installing starts from Live only
@@ -509,10 +509,10 @@ async function gmDoIt() {
     + group(["add"], "Added") + group(["replace"], "Replaced (the old ones are backed up)") + group(["aside"], "Set aside (moved into the backup, not deleted)")
     + (q ? `<div class="gm-q"><p style="margin-top:0">${esc(q.text)}</p>${Object.entries(q.options).map(([k, t]) => `<label><input type="radio" name="gmLoader" value="${esc(k)}"${k === loader ? " checked" : ""}> ${esc(t)}</label>`).join(" &nbsp; ")}</div>` : "")
     + `<p><label><input type="checkbox" id="gmBridge"${addBridge ? " checked" : ""}> Also add the Live link (read-only: shows where you're playing and lets you jot notes from the cheat console)</label>`
-    + (st.warn ? `<br><small class="hint">Left off for a copy TS2 Extender hasn't been tried with, so you know which one to blame if the game won't start. Add it later from the Live panel.</small>` : "") + `</p>`
+    + (st.warn ? `<br><small class="hint">Left off for a copy TS2 Extender hasn't been tried with, so you know which one to blame if the game won't start. Add it later from Live.</small>` : "") + `</p>`
     + (plan.needs_admin ? `<p>The game is in a protected folder, so <b>Windows will ask for permission</b>. It asks about Python, the program the tracker runs on.</p>` : "")
     + (plan.rpc ? `<p>From now on, start the game the normal way (EA app, Steam or its shortcut), not with Sims2RPC.exe.</p>` : "")
-    + `<p class="hint">Everything replaced or set aside is backed up first, and Undo in the Live panel takes it all out. Keep the game closed until it's done.</p>`
+    + `<p class="hint">Everything replaced or set aside is backed up first, and Undo in Live takes it all out. Keep the game closed until it's done.</p>`
     + await memWarnHtml(`hood=${encodeURIComponent(hood)}`);
   const onChange = e => { if (e.target.name === "gmLoader") loader = e.target.value; if (e.target.id === "gmBridge") addBridge = e.target.checked; };
   document.addEventListener("change", onChange);
@@ -529,7 +529,7 @@ async function gmDoIt() {
   liveLinkChanged(hood);
   if (r.declined) { await ask({title: "Nothing was changed", html: `<p>Windows' permission prompt was declined, so the tracker didn't touch your game. You can copy the files yourself instead:</p>` + gmHowHtml(fbState[hood]), info: true}); return; }
   if (!r.ok) {   // (part 9) "as it was" only when it is: a helper still running or a failed rollback leaves a change to finish
-    const after = r.interrupted ? "The tracker finishes putting your game back. Keep the game closed: it does this when it next starts, or when you press Finish putting it back in the Live panel."
+    const after = r.interrupted ? "The tracker finishes putting your game back. Keep the game closed: it does this when it next starts, or when you press Finish putting it back in Live."
       : "Your game is as it was.";
     await ask({title: "TS2 Extender wasn't installed", html: `<p>${esc(r.error || "The tracker couldn't say why. Try again.")}</p><p>${after}</p>`, info: true});
     if (r.interrupted) { renderModsNote(); if (panel && ["live", "settings"].includes(panel.kind)) renderPanel(); }
@@ -539,7 +539,7 @@ async function gmDoIt() {
     <li>To check in the game: press <b>Ctrl+Shift+C</b> and type <code>ts2extender</code>. It shows the version. A new splash screen also appears as the game starts.</li>
     <li>If Steam's "Verify integrity" or the EA app's "Repair" runs, it can undo mods. The note on the main screen comes back if so.</li>
     <li>Antivirus tools sometimes flag the .asi file. That's expected for this kind of mod (TS2 Extender's own page says so).</li>
-    <li>${st.warn ? "<b>If the game crashes or won't start</b>, open" : "Changed your mind?"} Undo in the Live panel puts everything back.</li></ul>`});
+    <li>${st.warn ? "<b>If the game crashes or won't start</b>, open" : "Changed your mind?"} Undo in Live puts everything back.</li></ul>`});
   gmCcRefresh();
 }
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-gm]"); if (b) { e.preventDefault(); gmAct(b.dataset.gm, b); } });

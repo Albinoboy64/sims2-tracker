@@ -40,7 +40,7 @@
   }
   async function newScene() {
     if (held()) return;
-    if (await openDoc(blank()) && S.open) toast("Started a new scene. Your last one is under its name at the top, Open or start a scene.", false, 8000);
+    if (await openDoc(blank()) && S.open) toast("Started a new scene. To go back to your last one, click the scene's name at the top, then Open or start a scene.", false, 8000);
   }
   async function openDoc(doc, id = "", keep = false) {
     if (held()) return false;   // (0.74: a change still being made would otherwise land in the new scene's Undo)
@@ -579,7 +579,7 @@
     + `<p class="hint">Drag one on the picture to move it; saved pictures and videos show them as they are.${capsOf().length ? ` <span id="scCapMost">Each can be up to 200 characters.</span>` : ""}</p>`;
   const effectsHtml = () => { const f = fxOf(); return field("Look", `<select id="scFxLook">${LOOKS.map(([k, t]) => `<option value="${k}"${(f.look || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
     + [["bloom", "Bloom"], ["vignette", "Vignette"], ["grain", "Film grain"], ["letterbox", "Letterbox"]].map(([k, t]) => `<label class="sc-check"><input type="checkbox" data-sc-fx="${k}"${f[k] ? " checked" : ""}> ${t}</label>`).join("")
-    + `<p class="hint">As the game's cinematic camera has them; the amounts are ours.</p>`; };
+    + `<p class="hint">As the game's cinematic camera has them; the amounts are Studio's.</p>`; };
 
   // Photo (step 8): a size, PNG or JPG, and whether to keep it with the Sims in it (G7)
   const SIZES = [["window", "As the window"], ["1080", "1080p (1080 pixels tall)"], ["2160", "4K (2160 pixels tall)"], ["custom", "Another height…"]];
@@ -604,13 +604,13 @@
       + `<div id="scPHBox"${p.size === "custom" ? "" : " hidden"}>${field("Height in pixels", `<input type="number" id="scPH" min="200" max="4320" step="10" value="${sizeH(p.size, p.h)}">`)}</div>`
       + field("Format", `<select id="scPFmt"><option value="png"${p.fmt !== "jpg" ? " selected" : ""}>PNG (sharpest)</option><option value="jpg"${p.fmt === "jpg" ? " selected" : ""}>JPG (smaller file)</option></select>`)
       + (keepable.length ? `<label class="sc-check"><input type="checkbox" id="scPKeep"${p.keep ? " checked" : ""}> Keep it with ${esc(keepable.length > 2 ? "the Sims in it" : keepable.map(a => a.sim.first).join(" and "))} too</label>` : "")
-      + `<p class="hint">It goes where your browser keeps downloads; kept pictures also show on each Sim's page, never in the game.</p>`
+      + `<p class="hint">It goes to Windows' Downloads folder; kept pictures also show on each Sim's page, never in the game.</p>`
       + `<div class="sc-dlg-end">${STORY.shots.length ? `<button type="button" class="btn" id="scPStory">Story page (${STORY.shots.length})…</button>` : ""}`
       + `<button type="button" class="btn" id="scPAdd" title="Collect this shot for a page of several, with captions"${STORY.shots.length >= STORY_MAX ? " disabled" : ""}>Add to a story page</button>`
       + `<button type="button" class="btn" id="scPVe" title="Hold this picture still as a clip of your video">Add to my video</button>`
       + `<button type="button" class="btn primary" id="scPGo">Save picture</button></div></div>`
       + `<div id="scPVid"${kind === "video" ? "" : " hidden"}>` + field("What to record", `<select id="scPVWhat">${vidOpts}</select>`)
-      + `<p class="hint">${loop ? "One run of what's playing, or the timeline from the start, as a clip where your browser keeps downloads." : "The timeline from the start, as a clip where your browser keeps downloads. Play a move or interaction first to record one loop of it."} For a finished video with titles and music, use Add to my video.</p>`
+      + `<p class="hint">${loop ? "One run of what's playing, or the timeline from the start, as a clip in Windows' Downloads folder." : "The timeline from the start, as a clip in Windows' Downloads folder. Play a move or interaction first to record one loop of it."} For a finished video with titles and music, use Add to my video.</p>`
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="scPVVe" title="Draw it as a clip of a video you're putting together">Add to my video</button>`
       + `<button type="button" class="btn primary" id="scPVGo">Record a clip</button></div></div>`, box => {
       box.querySelectorAll("[data-sc-kind]").forEach(b => b.onclick = () => {
@@ -656,7 +656,7 @@
       + `<div class="sc-tools"><button type="button" class="btn small" data-sc-up="${i}" title="Earlier on the page"${i ? "" : " disabled"}>Up</button>`
       + `<button type="button" class="btn small" data-sc-drop="${i}" title="Take this shot off the page">Remove</button></div></li>`).join("");
     dialog("Story page", field("Title", `<input type="text" id="scStTitle" maxlength="80" value="${esc(STORY.title)}">`) + `<ul class="sc-list">${rows}</ul>`
-      + `<p class="hint">Shots are laid out two across with their captions, and saved where your browser keeps downloads as one picture. Shots are kept until Scene closes.</p>`
+      + `<p class="hint">Shots are laid out two across with their captions, and saved in Windows' Downloads folder as one picture. Shots are kept until Scene closes.</p>`
       + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scStGo">Save story page</button></div>`, box => {
       const keep = () => { STORY.title = box.querySelector("#scStTitle").value.trim(); box.querySelectorAll("[data-sc-cap]").forEach(c => { STORY.shots[+c.dataset.scCap].caption = c.value.trim(); }); };
       box.querySelectorAll("[data-sc-up]").forEach(b => b.onclick = () => { keep(); const i = +b.dataset.scUp; [STORY.shots[i - 1], STORY.shots[i]] = [STORY.shots[i], STORY.shots[i - 1]]; storyDialog(i > 1 ? `[data-sc-up="${i - 1}"]` : `[data-sc-drop="0"]`); });
@@ -712,7 +712,7 @@
   // Recording (step 8): whatever plays (an interaction, a pose or dance, the timeline), from the picture with its
   // effects and captions, for one loop of it or a set length
   // (8.35) one wording for a file the browser saves: "Downloads" in this app is the game's folder
-  function savingNote(name, part = "") { return `Saving ${part || `“${name}”`} where your browser keeps downloads.`; }
+  function savingNote(name, part = "") { return `Saving ${part || `“${name}”`} to Windows' Downloads folder.`; }
   function recordFrom() { return fxOn() ? $("#scFx") : $("#scCv"); }
   function startRecording(ms, onDone) {
     const src = recordFrom();
@@ -722,7 +722,7 @@
       const rec = new MediaRecorder(src.captureStream(30), {mimeType: rt.mime});
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
-        if (!chunks.length) { S.err = "Couldn't record the clip: the browser stopped the recording. Try again."; sideAndTop(); onDone?.(); return; }   // (0.33)
+        if (!chunks.length) { S.err = "Couldn't record the clip: the recording stopped by itself. Try again."; sideAndTop(); onDone?.(); return; }   // (0.33)
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob(chunks, {type: rt.type}));
         a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} video.${rt.ext}`;

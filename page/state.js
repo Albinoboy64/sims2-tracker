@@ -833,7 +833,7 @@ function showPacifierTip() {
   const grown = new Set(["Young Adult", "Adult"]);
   if (data && !data.sims.some(x => !x.dead && !x.gone && famById(x.family_id)?.lot && (x.expecting || (x.partner && grown.has(x.age))))) return;
   store.set("pacifierShown", Date.now());
-  $("#tipBanner").innerHTML = `<div class="banner" role="status">${ic("info")} <div><b>The Sims 2 is open.</b> Expecting a baby this session? Roll the pacifier in Create-a-Sim first (randomise a few Sims, then leave without saving) or use a resetter, so the new baby doesn't copy an older sibling's looks.`
+  $("#tipBanner").innerHTML = `<div class="banner" role="status">${ic("info")} <div><b>The Sims 2 is open.</b> Expecting a baby this session? Roll the pacifier in Create-a-Sim first (randomise a few Sims, then leave without saving), so the new baby doesn't copy an older sibling's looks.`
     + `<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" id="tipOk">Got it</button><button class="btn link small" id="tipOff">Don't remind me</button></div></div></div>`;
   $("#tipOk").onclick = () => { $("#tipBanner").innerHTML = ""; };
   $("#tipOff").onclick = () => { store.set("pacifierOff", true); $("#tipBanner").innerHTML = ""; toast("Pacifier reminder off. Turn it back on in Settings."); };

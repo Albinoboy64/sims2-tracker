@@ -613,8 +613,10 @@ class MadeFolder:
             madefiles.back_in_the_game(m["made"], self.folder)
             return m
         except (OSError, ValueError, UnicodeError):
-            raise Refused("Couldn't go on: the tracker's record of the files it made (manifest.json in its data folder) "
-                          "is damaged, so nothing was changed. The copy before the last change is manifest.json.bak.") from None
+            raise Refused("Couldn't go on: the tracker's record of the files it made (manifest.json in the made folder of its data) "
+                          "is damaged, so nothing was changed. To put it right, close the tracker, "
+                          "delete manifest.json and rename manifest.json.bak to manifest.json (the copy "
+                          "from before the last change).") from None
 
     def _write_manifest(self, m, what):
         path = os.path.join(self.home, MANIFEST)

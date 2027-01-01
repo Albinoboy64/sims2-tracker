@@ -462,7 +462,7 @@ function fbNoteHtml(st, A, B) {
       <p><b>No mod?</b> Before the birth, in the same play session, press Randomize in Create-a-Sim a few times.</p>
       <p style="margin-bottom:0"><button class="btn small" id="fbAgain" type="button">Check again</button> ${tick}</p></details></div></div>` + what
     + (kid ? `<details class="fb-what"><summary>When First-Born mode doesn't apply</summary><p class="hint">It says "probably", never "will": the copy only happens when this birth is the first thing in the play session that makes the game choose genes at random.
-      It doesn't apply if ${esc(kid.first)} wasn't the first genetics event of their own session, or if something else made random choices of genes earlier in this session: another birth,
+      It doesn't apply if the game had already chosen genes at random in the session ${esc(kid.first)} was born in, or if something else made random choices of genes earlier in this session: another birth,
       pressing Randomize or the pacifier in Create-a-Sim, or the game making new townies. Rolling the pacifier is exactly the workaround players use.
       Before a couple's first child, their first baby can't be predicted.</p></details>` : "");
 }

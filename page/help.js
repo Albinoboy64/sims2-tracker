@@ -126,7 +126,7 @@ const HELP = [
       <p>Each household can run one challenge. A goal the tracker can't see in the save can be ticked off by hand. With the <b>Live link</b> on, things the game shows but doesn't save (like a Sim Shrink visit or a Re-Nu-You) count too; without it, those goals say they need the Live link.</p>`},
     {id: "legacy", t: "How do I follow a legacy family?", b: `
       <p>Open <b>Legacy &amp; challenges → Legacy family</b> and choose the founder (the tracker asks first, and you can undo it), or start a Legacy Challenge, which sets it for you.</p>
-      <p>It lists every generation, lets you mark each generation's heir, and shows the household's challenge score. <b>Role</b> and <b>Generation</b> then fill themselves in across the table. <b>Save as picture</b> saves the whole family laid out by generation, with the spouses who married in. If two families have a challenge, <b>Follow</b> at the top changes which one this page is about: heirs, Role and Generation are for one family at a time.</p>`},
+      <p>It lists every generation, lets you mark each generation's heir, and shows the household's challenge score. <b>Role</b> and <b>Generation</b> then fill themselves in across the table. <b>Save picture</b> saves the whole family laid out by generation, with the spouses who married in. If two families have a challenge, <b>Follow</b> at the top changes which one this page is about: heirs, Role and Generation are for one family at a time.</p>`},
     {id: "birthdays", t: "How do I see who grows up next?", b: `
       <p>The <b>Birthdays</b> tab in Rotation lists who grows up next, and Today shows birthdays in the next two days. The <b>Grows up in</b> column in the table shows how many Sim days are left on each Sim's age bar.</p>
       <p>Sims only age while their household is being played.</p>`}]},
@@ -134,7 +134,7 @@ const HELP = [
   {id: "hg2", name: "Family & love", pages: [
     {id: "tree", t: "How do I see a family tree?", b: `
       <p>Open <b>Family tree</b> (key T) for grandparents down to grandchildren. Click anyone for their details, or ⤢ to see their own tree.</p>
-      <p><b>Legacy family</b> at the top goes to every generation of one founder's descendants, where heirs are marked. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>`},
+      <p><b>Legacy family</b> at the top goes to every generation of one founder's descendants, where heirs are marked. <b>Save picture</b> saves the tree you're looking at to Windows' Downloads folder.</p>`},
     {id: "rels", t: "How do I see who likes whom?", b: `
       <p>Open <b>Relationships</b> (key O): couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet.</p>
       <p>Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know, and who they're best friends for life with. New crushes, best friends and enemies appear in the Timeline.</p>`},
@@ -276,7 +276,7 @@ const HELP = [
       <p>A copy of the tracker's own data is made every day; choose how many are kept in Settings → Your data. If something goes wrong, the tracker's log (<b>tracker.log</b> in that folder) says what happened. To move the tracker to another PC, copy the whole Sims 2 Tracker folder: your data comes with it.</p>
       <p>If your <b>saves</b> move (another drive, a new Documents folder, a new PC), the tracker looks for them. When the save times match it carries on by itself and says so; when it can't be sure it asks <b>Have your saves moved?</b> Say yes and notes from both places are kept; where you gave an answer in both (a rating, an heir, a goal, who's left out), the new folder's is kept. Both can be undone for two weeks in <b>Settings → Game folders & packs</b>.</p>`},
     {id: "phone", t: "How do I see my neighbourhood on my phone?", b: `
-      <p>Turn on <b>Settings → Phone view</b> and scan the code with your phone. It works on your home Wi-Fi, read only, with a private link.</p>
+      <p>Turn on <b>Settings → Phone view</b> and scan the code with your phone. It works on your home Wi-Fi, read-only, with a private link.</p>
       <p>In a very narrow window, the main page has one line pointing to it; its <b>×</b> hides that line for good.</p>`},
     {id: "excel", t: "How do I get my neighbourhood into Excel, or bring a spreadsheet in?", b: `
       <p><b>Export</b>, above the table, saves the neighbourhood as an Excel spreadsheet in the layout of the original tracking spreadsheet, notes included, or the rotation sheet in play order. <b>Import…</b> brings in notes and your rotation from a tracking spreadsheet (.xlsx or .csv).</p>

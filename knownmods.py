@@ -122,7 +122,7 @@ KNOWN = [
      "what": "Sims' and pets' shadows indoors show properly on newer graphics cards, instead of as black boxes.",
      "not_for": {"legacy": "The Legacy Collection doesn't need it: its shadows already show properly. It replaces the game's "
                            "own shadow shader, so you get its shadows instead of the game's."},
-     "action_not_for": "Nothing has to change. Put it aside (with the game closed) if you'd rather have the game's own shadows.",
+     "action_not_for": "Nothing has to change. Set it aside (with the game closed) if you'd rather have the game's own shadows.",
      "tracker": "Nothing to do."},
     {"id": "kestrellyn_abduction", "name": "Abduction Reaction Fix by kestrellyn", "kind": "game fix", "recommended": "abduction",
      "editions": EVERY, "one_choice": True,
@@ -143,7 +143,7 @@ KNOWN = [
              "They stop its decals drawing over roads.",
      "plural": True,
      "not_for": {"legacy": "Its program file doesn't work on the Legacy Collection, so these shaders do nothing useful here."},
-     "action_not_for": "Put them aside, with the game closed.",
+     "action_not_for": "Set them aside, with the game closed.",
      "tracker": "Nothing to do."},
 ]
 BY_ID = {m["id"]: m for m in KNOWN}
@@ -272,12 +272,12 @@ def findings(known, order):
         if e.get("other_edition"):
             out.append(("other_edition", "note", e["files"],
                         f"{e['name']} {'are' if m.get('plural') else 'is'} made for {_editions(m['editions'])}, and this copy is {EDITION_WORDS[e['other_edition']]}. "
-                        + m.get("not_for", {}).get(e["other_edition"], ""), m.get("action_not_for", "Put it aside, with the game closed."), {}))
+                        + m.get("not_for", {}).get(e["other_edition"], ""), m.get("action_not_for", "Set it aside, with the game closed."), {}))
         elif e.get("no_program"):
             out.append(("known_part", "note", e["files"],
                         f"{e['name']} are here, but its program file ({m['program_file']}) isn't next to the game, so they do nothing useful.",
                         f"Add {m['program_file']} from the same download next to the game (Game mods in Live lists what's there), "
-                        "or put these aside.", {}))
+                        "or set these aside.", {}))
         vers = e.get("versions") or {}
         chosen = sorted({v for f in e["files"] for v in vers.get(f, [])})
         if m.get("one_choice") and len(chosen) > 1:

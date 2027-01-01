@@ -735,7 +735,7 @@ class MovedSaves:
             insts = {i["id"]: i for i in self.store.instances()}
             old, new = insts.get(body.get("old")), insts.get(body.get("new"))
             if not q or not old or not new or old["available"] or not new["available"]:
-                raise ValueError(f"Couldn't {doing}: the folders have changed since. Look again in Settings, under Game folders.")
+                raise ValueError(f"Couldn't {doing}: the folders have changed since. Look again in Settings, under Game folders & packs.")
             if action == "no":
                 kept = self._kept()
                 kept["no"].append([old["id"], os.path.normcase(new["path"])])
@@ -743,7 +743,7 @@ class MovedSaves:
             else:
                 self._busy(doing)
                 if self._made(new["id"]):
-                    raise ValueError("Couldn't join them: versions have been made or custom content put aside in the new folder, and those can't be joined. "
+                    raise ValueError("Couldn't join them: versions have been made or custom content set aside in the new folder, and those can't be joined. "
                                      "Undo or delete them first, then try again.")
                 self._join(old, new, by_itself=False)
             self._sig = None

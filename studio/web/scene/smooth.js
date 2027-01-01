@@ -591,7 +591,7 @@
         const rec = new MediaRecorder(stream, {mimeType: rt.mime});
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         rec.onstop = () => {
-          if (!chunks.length) { S.err = "Couldn't record the clip: the browser stopped the recording. Try again."; sideAndTop(); return; }   // (0.33)
+          if (!chunks.length) { S.err = "Couldn't record the clip: the recording stopped by itself. Try again."; sideAndTop(); return; }   // (0.33)
           const a = document.createElement("a");
           a.href = URL.createObjectURL(new Blob(chunks, {type: rt.type}));
           a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} video.${rt.ext}`;   // (8.35: one name, as recordLoop's)
@@ -1144,7 +1144,7 @@
       + field("Weather", `<select id="scWeather" title="Rain or snow falling, and snow lying on a lot">${WEATHER.map(([k, t]) => `<option value="${k}"${k === (S.scene.weather || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       + `<label class="sc-check"><input type="checkbox" id="scShadows"${S.scene.noshadows ? "" : " checked"}> Shadows on the floor</label>`
       + `<div id="scGameLine">${gameLine()}</div>`
-      + (S.scene.light && S.scene.light !== "game" ? `<p class="hint">Our own lighting, not the game's; it stays with the camera, as the game's portrait lights do.</p>` : "")
+      + (S.scene.light && S.scene.light !== "game" ? `<p class="hint">Studio's own lighting, not the game's; it stays with the camera, as the game's portrait lights do.</p>` : "")
       + field("Frame", `<select id="scGuide">${GUIDES.map(([k, t]) => `<option value="${k}"${k === (S.scene.guide || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       + `<label class="sc-check"><input type="checkbox" id="scGrid"${S.scene.grid ? " checked" : ""}> Rule-of-thirds grid</label>`
       + (S.scene.guide ? `<p class="hint">Save picture saves what's inside the frame.</p>` : "") + `</div>`

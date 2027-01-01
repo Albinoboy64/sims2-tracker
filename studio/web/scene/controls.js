@@ -679,7 +679,7 @@
     dialog("Keys and help", hintMore("Select a Sim or a piece in the picture or under In the scene, and the panel's tabs change it.",
         "Add Sims, pets and furniture with Add… at the top. The panel's tabs pose them, change their faces and looks, or make them dance; Save picture or video keeps either, and the scene's name, at the top left, has Save scene.")
       + `<table class="sc-keys"><tbody>${rows.map(([k, w]) => k ? `<tr><th scope="row"><kbd>${esc(k)}</kbd></th><td>${esc(w)}</td></tr>` : `<tr class="sc-keyhead"><th scope="colgroup" colspan="2">${esc(w)}</th></tr>`).join("")}</tbody></table>`
-      + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scDisk"></div><div id="scNews">${loadingHtml()}</div></details>`, box => {
+      + `<details class="sc-about"><summary>Studio's files</summary><div id="scDisk">${loadingHtml()}</div><p class="hint">What's new lists Studio's changes with the rest of the tracker's.</p></details>`, box => {
       // (0.25) what Studio keeps in the tracker's data folder, with Clear for what's safe to let go
       const mb = n => n < 1e6 ? `${(n > 0 ? Math.max(1, Math.round(n / 1e3)) : 0).toLocaleString("en-GB")} KB` : `${(n / 1e6).toLocaleString("en-GB", {maximumFractionDigits: 1})} MB`;
       const CLEARS = {removed: "Clear", pictures: "Clear unused", videos: "Clear"};
@@ -694,7 +694,7 @@
           // (8.37, item 51: none of these can be undone, so each asks first, saying what goes for good)
           const Q = {removed: ["Clear what you removed?", "Removed scenes, lots, drafts and videos go for good. They can't be put back."],
                      pictures: ["Clear unused pictures?", "Pictures no scene, Undo or kept picture uses go for good. They can't be put back."],
-                     videos: ["Clear downloaded videos?", "Videos fetched for copying dances go for good. Copied moves stay. They can't be put back."]}[what];
+                     videos: ["Clear downloaded videos?", "Videos fetched for copying dances go for good and can't be put back. Copied moves stay."]}[what];
           if (Q && !await ask({title: Q[0], html: `<p>${Q[1]}</p>`, ok: "Clear for good", danger: true})) return;
           b.disabled = true;
           // (pictures: the scene as it is now is kept first, and anything the scene or its Undo names stays)
@@ -708,8 +708,7 @@
         try {
           const r = await api("/api/studio/info");
           disk(r.usage);
-          box.querySelector("#scNews").innerHTML = r.whats_new.slice().reverse().map(([v, lines]) => `<h4>${esc(v)}</h4><ul>${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>`).join("");
-        } catch (e) { box.querySelector("#scNews").innerHTML = `<p class="hint">${esc(couldnt("load what's new", e.message))}</p>`; }
+        } catch (e) { box.querySelector("#scDisk").innerHTML = `<p class="hint">${esc(couldnt("add up Studio's files", e.message))}</p>`; }
       }, {once: true});
     });
   }

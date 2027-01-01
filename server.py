@@ -2406,7 +2406,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return 400, {"error": str(e)}
             if r["ended"] is not None:   # (410: the owner's choice, 25 Dec) its counts, ticks and confirmed points are locked with it
-                return 409, {"error": "This challenge is finished. Choose Carry on with it to change it", "final": True}
+                return 409, {"error": "This challenge is finished. To change it, choose “Carry on with it” first", "final": True}
             if data["fam"] != r["fam_id"]:
                 return 400, {"error": "A challenge stays with its household."}
             try:
@@ -3628,7 +3628,7 @@ class Handler(BaseHTTPRequestHandler):
             if not entry or entry.get("game") != inst_id:
                 return self._send(404, {"error": "That mod isn't in the Mod archive."})
             try:
-                rel = self.app.changes.install(inst_id, folder, entry["path"], entry["rel"], "put back from the Mod Archive",
+                rel = self.app.changes.install(inst_id, folder, entry["path"], entry["rel"], "put back from the Mod archive",
                                                kinds=(os.path.splitext(entry["rel"])[1].lower() or ".package",))
             except (OSError, ValueError) as e:
                 return self._send(500, {"error": friendly(e, "put this mod back")})

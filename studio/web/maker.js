@@ -1061,7 +1061,7 @@
     else {
       const a = Object.assign(document.createElement("a"), {href: `/api/studio/share/file?token=${got.token}`, download: got.name});
       document.body.appendChild(a); a.click(); a.remove();
-      M.msg = `<p class="hint">${esc(`Saving “${got.name}” where your browser keeps downloads, for a friend to install with the Clean Installer.`)}`
+      M.msg = `<p class="hint">${esc(`Saving “${got.name}” to Windows' Downloads folder, for a friend to install with the Clean Installer.`)}`
         + ` On the Legacy Collection, the Clean Installer can put files in the wrong folder until the ${BSI_LINK} has been run once.`
         + esc((got.files.length > 1 ? ` It holds ${got.files.length} files: what it needs that the tracker made is in it too.` : "")
         + (got.needs.length ? ` It also uses custom content from your Downloads folder that isn't in it: ${got.needs.slice(0, 5).join(", ")}${got.needs.length > 5 ? ` and ${got.needs.length - 5} more` : ""}. Your friend needs that as well.` : "")) + `</p>`;

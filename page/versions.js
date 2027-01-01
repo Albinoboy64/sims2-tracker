@@ -158,7 +158,7 @@ function verFind(key) {
 
 /* (audit of 8.47, item 4) Versions & backups and Tracker's changes before any game folder is known. */
 const noGameHtml = () => `<div class="empty"><h2>No game folder yet</h2>The tracker hasn't found your Sims 2 saves. `
-  + `<button class="btn link small" type="button" data-set-games>Settings → Game folders</button> lets you add the folder yourself.</div>`;
+  + `<button class="btn link small" type="button" data-set-games>Settings → Game folders &amp; packs</button> lets you add the folder yourself.</div>`;
 async function renderVersionsPanel() {
   clearTimeout(verTimer);
   const inst = curLoc ?? instances[0]?.id;
@@ -278,7 +278,7 @@ function spaceHtml(sp) {
     ["", "Things you deleted in Studio", sp.removed, later(sp.removed), ["removed", "Clear"]],
     ["", "Copies of made items you undid", sp.undone, later(sp.undone), ["undone", "Clear"]],
     ["", "Custom content set aside", sp.aside, "Empty it in the Downloads check"],
-    ["", "Custom content archive and backups", sp.archive, "Delete them in the Downloads check"],
+    ["", "Mod archive and saved mod lists", sp.archive, "Delete them in the Downloads check"],
     ["", "Game mods", sp.mods, "TS2 Extender's downloads, and what it replaced"],
     ["", "Files the tracker's window keeps", sp.window, ""],
     ["", "Indexes of your game", sp.working, "Made again when they're needed"],
@@ -306,7 +306,7 @@ function verWhereHtml(r, h) {
       + (r.space.free != null && r.space.free < 3e9 ? `<div class="banner" role="status" style="margin:8px 0 0">⚠ <div><b>This drive is nearly full.</b> New backups need room: delete backups or versions you don't need, or free up space on the drive.</div></div>` : "") : "")
     + (window.Studio?.share ? `<div class="space-list" id="verStudio"><h4>Studio work</h4><p class="hint">Scenes, photo Sims, videos and the record of made items. A copy (without video files) goes with each daily data copy.</p>`
       + `<div class="tidy"><button class="btn small" data-ver-studio="export" title="One file to move to another PC or keep safe">Export all my Studio work</button>`
-      + `<button class="btn small" data-ver-studio="open" title="An export, or something a friend shared">Open a shared file</button></div></div>` : "")
+      + `<button class="btn small" data-ver-studio="open" title="An export, or something a friend shared">Open a shared file…</button></div></div>` : "")
     + `<p class="hint" style="margin:6px 0 2px">Backups, and versions that aren't in your game, are kept in the tracker's data folder, apart from the game, so they stay safe. Leave their files as they are: use this screen to switch, restore or delete.</p></div>`;
 }
 function verHoodHtml(h, r) {

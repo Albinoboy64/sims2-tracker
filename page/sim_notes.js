@@ -704,7 +704,7 @@ function updateBadges() {
   const n = healthProblems();
   $("#healthBadge").textContent = healthFailed ? "?" : n || "";
   railTip("healthBtn", "Looks for damage in this neighbourhood's save" + (healthFailed ? ": couldn't read it, open to try again"
-    : n ? `: ${n} problem${n > 1 ? "s" : ""} worth a look` : ": no problems found"));
+    : n ? `: ${n} problem${n > 1 ? "s" : ""} found` : ": no problems found"));
   const nx = famById(rot().up_next);
   $("#rotNext").textContent = nx ? "▶ " + nx.name : "";
   railTip("rotBtn", nx ? `Which household to play next: the ${nx.name} household` : "Which household to play next, and how long to play them");
@@ -758,7 +758,7 @@ async function renderHealthPanel() {
   html += res.findings === null
     ? `<div class="banner">${ic("info")} <div>${esc(data.name)} hasn't been checked yet. It's checked each time you save it in the game.</div></div>`
     : problems.length
-      ? `<div class="banner" role="status">⚠ <div><b>${problems.length} problem${problems.length > 1 ? "s" : ""} worth a look.</b> Nothing here stops you playing, but back up before changing anything.</div></div>`
+      ? `<div class="banner" role="status">⚠ <div><b>${problems.length} problem${problems.length > 1 ? "s" : ""} found.</b> Nothing here stops you playing, but back up before changing anything.</div></div>`
       : `<div class="banner good">✓ <div><b>No problems found</b> in ${esc(data.name)}.</div></div>`;
   const facts = [];
   if (bk) facts.push(bk.backups.length ? `Last backup: ${when(bk.backups[0].made)}.` : `No backup of ${esc(data.name)} yet.`);
@@ -836,16 +836,16 @@ function sameDnaFinding() {
 /* One Health check row: is a First-Born Syndrome fix installed in the game that plays this neighbourhood? */
 function fbFinding(fb) {
   if (fb.blocked && fb.fix === "extender") return {level: "info", title: "TS2 Extender is installed", names: [],
-    detail: fb.blocked, advice: "Undo in the Live panel takes the install out.", live: true};
+    detail: fb.blocked, advice: "Undo in Live takes the install out.", live: true};
   if (fb.blocked && !fb.fix) return {level: "info", title: "First-Born fix: not found", names: [],
     detail: "Without a fix, the first baby born each time you load the game copies the couple's first child (same colours and face). " + fb.blocked,
     advice: "Sims2RPC (Babies has the link) fixes it when you start the game with Sims2RPC.exe."};
   if (fb.fix === "extender" && fb.warn) return {level: "info", title: gmRiskTitle(fb.warn), names: [],
     detail: "TS2 Extender is installed, so every baby's genes are chosen afresh. " + sentences(fb.warn)[0], more: sentences(fb.warn).slice(1).join(" "),
-    advice: "Undo in the Live panel takes it out.", live: true};
+    advice: "Undo in Live takes it out.", live: true};
   if (fb.fix === "extender") return {level: "info", title: `TS2 Extender ${fb.note?.installed || "(version unknown)"}`, names: [],
     detail: "TS2 Extender is installed, so every baby's genes are chosen afresh." + (fb.note?.kind === "update" ? ` Version ${fb.note.latest} is out: Live updates it.` : ""),
-    advice: fb.note?.installed ? "" : "The Live panel can check for the latest version, or reinstall it.", live: true};
+    advice: fb.note?.installed ? "" : "Live can check for the latest version, or reinstall it.", live: true};
   const found = fb.fix ? (fb.fix === "official" ? "fixed in your game's version" : fb.fix === "manual" ? "you've said it's fixed another way" : (FB_NAME[fb.fix] || "A fix") + " found") : "";
   return {level: "info", title: `First-Born fix: ${found ? "found" : "not found"}`, names: [],
     detail: found ? `${found[0].toUpperCase() + found.slice(1)}, so every baby's genes are chosen afresh.`

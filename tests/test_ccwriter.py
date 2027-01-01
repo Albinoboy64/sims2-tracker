@@ -711,6 +711,21 @@ class ReviewFixTests(unittest.TestCase):
             with self.assertRaisesRegex(w.Refused, "no record"):
                 self.made.undo(name)
 
+    def test_the_repair_a_damaged_record_suggests_works(self):
+        """(2416) Delete manifest.json, rename manifest.json.bak: everything made, the last one too, can still be undone."""
+        self.made.save("Blue top", self.raw, world())
+        self.made.save("Other", w.package_bytes([an_anim()]), world())
+        path = os.path.join(self.made.home, w.MANIFEST)
+        with open(path, "wb") as f:
+            f.write(b"{not json")
+        with self.assertRaisesRegex(w.Refused, "rename manifest.json.bak to manifest.json"):
+            self.made.undo("Other.package")
+        os.remove(path)
+        os.rename(path + ".bak", path)
+        for name in ("Other.package", "Blue top.package"):
+            self.made.undo(name)
+        self.assertEqual(os.listdir(self.made.folder), [])
+
     # 5
     def test_animations_with_ik_or_events_refused(self):
         k, d = an_anim()[:4], an_anim()[4]

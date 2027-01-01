@@ -7383,7 +7383,7 @@ class SceneUxPage(unittest.TestCase):
             self.assertNotIn("as a video in your Downloads folder", text)
         self.assertNotIn("It goes to your Downloads folder", self.shell)
         self.assertNotIn("<b>Save to your Downloads folder</b>", self.shell)
-        self.assertIn("`Saving ${part || `“${name}”`} where your browser keeps downloads.`", self.scene)
+        self.assertIn("`Saving ${part || `“${name}”`} to Windows' Downloads folder.`", self.scene)
         self.assertIn('{action: {label: "Stop", run: () => { stopped = true; note = null; }}}', self.shell)   # (opening a shared file)
         self.assertIn("if (f.size > 2e6 && note)", self.shell)
 

@@ -3336,7 +3336,7 @@
         q("#askOk").click();
         await until(() => q("#ask").open && /TS2 Extender 1\.0\.0\?/.test(q("#askTitle")?.textContent || ""), "the install question");
         ok(/Ultimate Collection and disc copies/.test(q("#ask").textContent), "which download");
-        ok(q("#gmBridge") && !q("#gmBridge").checked && /Add it later from the Live panel/.test(q("#ask").textContent), "the Live link starts unticked");
+        ok(q("#gmBridge") && !q("#gmBridge").checked && /Add it later from Live/.test(q("#ask").textContent), "the Live link starts unticked");
         q("#askOk").click();
         await until(() => q("#ask").open && /is in/.test(q("#askTitle")?.textContent || ""), "the done message");
         ok(/If the game crashes or won't start/.test(q("#ask").textContent), "says what to do if it crashes");
@@ -5683,7 +5683,7 @@
       } finally { panel && (panel.relEmpty = false); Object.assign(matchPrefs, was); store.set("matchPrefs", matchPrefs); closePanel(true); }
     });
 
-    await check("8.35 B11, B12, B13, B24, B33: the map's lots, Play, Save as picture, lot pictures and resizing", async () => {
+    await check("8.35 B11, B12, B13, B24, B33: the map's lots, Play, Save picture, lot pictures and resizing", async () => {
       const real = window.api, realClick = HTMLAnchorElement.prototype.click, saved = [];
       openMap();
       await until(() => mapOpen() && MAP.states?.length && !/Reading the map/.test(q("#mapSide").textContent), "the map");
@@ -5723,12 +5723,12 @@
         const z = MAP.z;
         dispatchEvent(new Event("resize"));
         eq(MAP.z, z, "a resize undid the zoom");
-        // B13: Save as picture says it's saving, once
+        // B13: Save picture says it's saving, once
         HTMLAnchorElement.prototype.click = function () { if (this.download) saved.push(this.download); else realClick.call(this); };
         const going = mapPng();
-        ok(q("#mapPng").disabled && q("#mapPng").textContent === "Saving…", "Save as picture doesn't say it's saving");
+        ok(q("#mapPng").disabled && q("#mapPng").textContent === "Saving…", "Save picture doesn't say it's saving");
         await going;
-        ok(saved.length === 1 && !q("#mapPng").disabled && q("#mapPng").textContent === "Save as picture", "Save as picture isn't back as it was: " + q("#mapPng").textContent);
+        ok(saved.length === 1 && !q("#mapPng").disabled && q("#mapPng").textContent === "Save picture", "Save picture isn't back as it was: " + q("#mapPng").textContent);
       } finally {
         MAP.states = was; MAP.idx = Math.max(0, was.length - 1); stopPlay();
         delete MAP.geo[area]; delete MAP.base[area];

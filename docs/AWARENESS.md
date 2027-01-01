@@ -66,13 +66,13 @@ Live, How to do it, Not now) (R), the after-play mods question (S), off-screen b
 | Rotation (1; tabs 2) | Passed-over card (S), drag and ▲▼ to reorder (S), row menu (S), Add back (S), links (O). Tabs: This round (O), Birthdays (O), Keeping in step (Add old saves you kept) (R), Play log (S), Settings (turn length, away mode, automatic order, new round, round number and how to find it, spreadsheet) (R). |
 | Timeline (1) | Kind chips (S), household filter (S), ⋯ Add history from old saves (R), links and pictures (O), And N more, Show more (S), before-the-tracker folds (R). |
 | Challenges (1; tabs 2) | Challenge rows, start a challenge (preset, founder) (S), official rules link (R), finish/delete (R), Score: −/+, done, awards, confirm (O while in a challenge), mini-challenges (S), Edit items (R). Legacy family tab: keep, tree, change founder, heir, start a challenge (S). |
-| Family tree (1, full view) | Close family / Legacy (S), centre on a Sim (S), faces (S), previous Sim (S), Save as picture (S), close (O); cards: open, centre, menu (life stages, heir) (S), founder buttons (R). |
+| Family tree (1, full view) | Close family / Legacy (S), centre on a Sim (S), faces (S), previous Sim (S), Save picture (S), close (O); cards: open, centre, menu (life stages, heir) (S), founder buttons (R). |
 | Relationships (1) | Find a partner, jump chips, household filter, links, Their children, Find a partner per lonely Sim, empty sections (S). |
 | Find a partner (1) | Picker search and rows (S); list: details, choose someone else, show/from/sort filters, turn-on matches only, ?, Details folds, links (S). |
 | Babies (1) | Two parent lists, couple chips (O when planning), jump chips, links, alien carrier, First-Born controls (S/R), folds, Roll one within the range (S). 3D: Show their children in 3D, Try again (S); sex, hairstyle, Another child, expression, Bigger view, Save picture (S); More: outfit, other outfits, head, twins, real sizes, Create-a-Sim view, face part from, auto for each couple (R). With Studio on: "My photo Sims" as parents, Pose in Scene (S). |
 | Faces (1) | Sim, beside them, whole household, Their children (S), Try again (R), clothes, other outfits, expression, head (S), Save picture (S), More: Create-a-Sim view, Real sizes (R), drag to turn (S), double-click or Pose in Scene for head to toe (S). |
 | Bigger 3D view (from Babies, 2-3) | Who chips and previous/next, head and shoulders / whole body, zoom, starting view, turn slowly, body pose, animation, play again, face animation, Save picture (S); Add to my video with what and where (Studio) (R). |
-| Map (1, full view) | Area tabs, houses from above / lots, Save as picture, zoom, earlier/play/time slider/later, the side panel (lot, household, Go to now, Sim links) (S). Lots (tab): open the map, households, on the map (S). |
+| Map (1, full view) | Area tabs, houses from above / lots, Save picture, zoom, earlier/play/time slider/later, the side panel (lot, household, Go to now, Sim links) (S). Lots (tab): open the map, households, on the map (S). |
 | Album (1) | Household filter, heading links, photos, viewer arrows and Save (S). |
 | Stats (1, full view) | Jump chips, headline tiles, charts, record links, population table, Find a partner, close (S). |
 | Guides (1; tabs 2) | Graveyard search and This legacy only (S), careers (S), Iconic (R). |
@@ -108,7 +108,7 @@ page if pop-ups are blocked). Faces and Babies are in 1a.
 | Two or more Sims | Couple pose, interaction with play/stop/swap roles (S), add their possible child (S), arrange (rows, half circle, by height, family portrait, wedding, team photo, party, everyone looks at the camera), copy a pose to the others (S), per-Sim buttons, expression for everyone (S). |
 | Furniture / lot things | Style, turn, who's on it (S); a lot thing: make it a scene piece, take it away (S). Remove from scene (O). |
 | Save / open a scene (2) | Name, save, save as new; open (back to the last one), share, delete with Undo, open a shared file, new empty scene (O). |
-| Keys and help (3) | Keys, More about this, About Studio (version, what's new, Studio's files), clear / clear unused (R). |
+| Keys and help (3) | Keys, More about this, Studio's files, clear / clear unused (R). |
 | Save picture (2) | Picture or video; size, height, format; keep it with the Sims (S); Save picture (O); story page (S); add to my video (S); what to record, Record the video (S). Story page box (S). |
 | Timeline bar (2) | Play/stop, moment, loop, pose here, camera point here, record, length, breathing and blinking, remove pose/camera point (S). |
 | Sound picker (from Music or Sound) | Their voice (voice, mood, length, lines), the game's sounds (sets, earlier/later/any), your own (add a file, record from the microphone) (S). |

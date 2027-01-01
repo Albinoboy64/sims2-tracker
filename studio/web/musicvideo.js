@@ -1038,7 +1038,7 @@
     }).catch(e => stuck(couldnt("draw the video", e), renderStep, {cast: true}));
   }
   function doneStep(name) {
-    body(`<p>The music video is made: ${esc(name)}.</p>${st.p?.opts ? joinsField(st.p.opts.joins) : ""}<div class="sc-dlg-end"><button type="button" class="btn" id="mvRadio" title="Play this song on a station in the game">Put this song on the radio…</button><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn" id="mvToVideo" title="Trim it, or put it with other clips, in Videos">Add it to a video…</button><button type="button" class="btn primary" id="mvGet" title="It goes where your browser keeps downloads">Save the video…</button></div>`);
+    body(`<p>The music video is made: ${esc(name)}.</p>${st.p?.opts ? joinsField(st.p.opts.joins) : ""}<div class="sc-dlg-end"><button type="button" class="btn" id="mvRadio" title="Play this song on a station in the game">Put this song on the radio…</button><button type="button" class="btn" id="mvAgain" title="Draw it again with the scene as it is now">Draw it again</button><button type="button" class="btn" id="mvToVideo" title="Trim it, or put it with other clips, in Videos">Add it to a video…</button><button type="button" class="btn primary" id="mvGet" title="It goes to Windows' Downloads folder">Save the video…</button></div>`);
     $q("#mvRadio").onclick = e => toRadio(e.currentTarget);
     $q("#mvToVideo").onclick = async () => {   // (E32)
       const o = {mv: st.id, name: st.p?.name};
@@ -1048,7 +1048,7 @@
     // (the joins can change here too, for Draw it again: they change only the drawing, not the movement)
     const jn = $q("#mvJoins");
     if (jn) jn.onchange = () => { st.p.opts = {...st.p.opts, joins: jn.value === "fade" ? "fade" : "cut"}; store.set("scMvJoins", st.p.opts.joins); save().catch(e => toast(couldnt("keep the choice", e), true)); };
-    $q("#mvGet").onclick = e => { if (e.detail > 1) return; const a = document.createElement("a"); a.href = `/api/studio/mv/file?id=${encodeURIComponent(st.id)}`; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast(`Saving “${name}” where your browser keeps downloads.`); };   // (8.35: not the game's Downloads)
+    $q("#mvGet").onclick = e => { if (e.detail > 1) return; const a = document.createElement("a"); a.href = `/api/studio/mv/file?id=${encodeURIComponent(st.id)}`; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast(`Saving “${name}” to Windows' Downloads folder.`); };   // (8.35: not the game's Downloads)
     $q("#mvAgain").onclick = async () => {
       try { await songAndSims(); } catch (e) { return toast(couldnt("draw it again", e), true); }
       renderStep();
@@ -1080,9 +1080,9 @@
   // the video, frame by frame: carried on from where the tracker's copy got to, if it matches
   async function renderAll(job, fresh = false) {
     const k = K(), P = st.p, [W, H] = SIZES[P.opts?.size] || SIZES["720"], N = Math.max(1, Math.round(P.dur * OUT_FPS));
-    if (typeof VideoEncoder === "undefined") throw new Error("this window can't encode video");
+    if (typeof VideoEncoder === "undefined") throw new Error("this window can't make video");
     let codec = "avc1.640028", cfg = {codec, width: W, height: H, bitrate: W >= 1920 ? 10_000_000 : 6_000_000, framerate: OUT_FPS, avc: {format: "avc"}, latencyMode: "quality"};
-    if (!(await VideoEncoder.isConfigSupported(cfg).catch(() => ({}))).supported) { cfg = {...cfg, codec: codec = "avc1.42E028"}; if (!(await VideoEncoder.isConfigSupported(cfg).catch(() => ({}))).supported) throw new Error("this window can't encode H.264 video"); }
+    if (!(await VideoEncoder.isConfigSupported(cfg).catch(() => ({}))).supported) { cfg = {...cfg, codec: codec = "avc1.42E028"}; if (!(await VideoEncoder.isConfigSupported(cfg).catch(() => ({}))).supported) throw new Error("this window can't make video"); }
     const say = (pct, text) => { if (!st.box?.isConnected) job.off = true; const e = $q("#mvProg"); if (e) e.innerHTML = progHtml(pct, text); };
     // where the tracker's copy got to
     const got = await api(`/api/studio/mv/project?id=${encodeURIComponent(st.id)}`);

@@ -18,7 +18,7 @@
     Q.n = Q.slow = 0;
     if (!step) return;
     Q.auto = Q.auto === "high" ? "balanced" : "light";
-    if (!Q.told) { Q.told = true; toast("Drawing more simply to keep up. Quality is in the View menu."); }
+    if (!Q.told) { Q.told = true; toast("Drawing more simply to keep up. To change this, press ⋯, then Quality."); }
     Q.redo = true;   // (made again once playing stops: doing it now would stop the animation)
   }
   function canvasSize() {

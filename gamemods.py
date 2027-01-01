@@ -462,7 +462,7 @@ FIXES = {
                      "separate tops and bottoms for every outfit type (with suitable custom content)",
                      "change personality in Create-a-Sim without the star sign changing",
                      "a Sims 3-style camera (optional)", "ocean reflections",
-                     "Lua scripts for modders (the tracker's own bridge uses this)"],
+                     "Lua scripts for modders (the Live link uses this)"],
     },
     "rpc": {
         "name": "Sims2RPC", "author": "LazyDuchess", "url": LINKS["rpc"],

@@ -487,12 +487,12 @@
       window.ask = async o => { asked.push(o.title + " " + o.html); return false; };
       window.api = (url, body) => {
         if (url === "/api/studio/clear") { cleared.push(body); return Promise.resolve({usage: {total: 0, parts: []}, gone: 0}); }
-        if (url === "/api/studio/info") return Promise.resolve({usage: {total: 3e6, parts: [["removed", "Removed things", 2e6], ["videos", "Downloaded videos", 1e6]]}, whats_new: []});
+        if (url === "/api/studio/info") return Promise.resolve({usage: {total: 3e6, parts: [["removed", "Removed things", 2e6], ["videos", "Downloaded videos", 1e6]]}});
         return realApi(url, body);
       };
       try {
         q("#scKeys").click();
-        const about = await until(() => q("#scDialog .sc-about"), "the Keys box's About Studio");
+        const about = await until(() => q("#scDialog .sc-about"), "the Keys box's Studio's files");
         about.open = true; about.dispatchEvent(new Event("toggle"));
         const b = await until(() => q('#scDialog [data-sc-clear="removed"]'), "Clear for removed things");
         b.click();
@@ -2613,7 +2613,7 @@
         q('#studioMaker [data-mk-pack="sims:0"]').click();
         await until(() => saved.length, "the pack saved");
         eq([asked[0].files, asked[0].sims, saved[0]], [[], ["Anna Photo.package"], ["/api/studio/share/file?token=" + "a".repeat(32), "saved Sim Anna.Sims2Pack"]], "the saved Sim asked for and its pack saved");
-        ok(/Saving “saved Sim Anna\.Sims2Pack” where your browser keeps downloads, for a friend.*until the Body Shop Installer for Legacy Collection has been run once.*holds 2 files.*Hair by Someone\.package\. Your friend needs that as well\./.test(q("#mkMade").textContent), q("#mkMade").textContent);
+        ok(/Saving “saved Sim Anna\.Sims2Pack” to Windows' Downloads folder, for a friend.*until the Body Shop Installer for Legacy Collection has been run once.*holds 2 files.*Hair by Someone\.package\. Your friend needs that as well\./.test(q("#mkMade").textContent), q("#mkMade").textContent);
         eq(q('#mkMade a[href="https://modthesims.info/d/690428/"]')?.textContent, "Body Shop Installer for Legacy Collection", "(8.35) a named link, no page number");
         ok(qa("#mkMade h4").some(h => h.textContent === "Made for the game") && !qa("#mkMade h4").some(h => h.textContent === "Colours"), "(8.35) tables and walls aren't listed under Colours");
         q('#studioMaker [data-mk-pack="recolours:2"]').click();
@@ -6175,8 +6175,8 @@
         await until(() => q("#veMkSave"), "made");
         ok(x.getAttribute("aria-disabled") !== "true" && !x.title, "× back once it's made");
         eq(saved.map(l => l.download), ["My video.mp4"], "(8.37, item 36) saved as soon as it's made");
-        ok(/Made and saved My video\.mp4 where your browser keeps downloads\./.test(q("#veDialog").textContent), "and says so");
-        eq(q("#veMkSave").textContent, "Save another copy…", "not \"to your Downloads folder\": it goes where the browser keeps downloads");
+        ok(/Made and saved My video\.mp4 in Windows' Downloads folder\./.test(q("#veDialog").textContent), "and says so");
+        eq(q("#veMkSave").textContent, "Save another copy…", "not \"to your Downloads folder\": it goes in Windows' Downloads folder");
       } finally {
         window.fetch = realFetch; store.set("veAddTab", wasTab);
         if (finish) finish(null);

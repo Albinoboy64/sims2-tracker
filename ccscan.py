@@ -927,7 +927,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
                     f"{'both' if len(files) == 2 else 'all of them'}.)") if e["same"] else ""
             add("conflict", "problem", list(files), f"These mods change the same {n} part{'s' if n > 1 else ''} of the game in different ways, so only one of them works: "
                 f"{files[-1]}, which the game reads last.{also}",
-                "First pick the one you want with Load last. If that's not enough, check for updates: a newer version is often made to work with the other mod (the mods' pages often list conflicts). Put one aside only if neither helps.",
+                "First pick the one you want with Load last. If that's not enough, check for updates: a newer version is often made to work with the other mod (the mods' pages often list conflicts). Set one aside only if neither helps.",
                 items=e["differ"][:12], **winner(files))
         else:
             add("same_change", "note", list(files), f"These files make exactly the same change to {len(e['same'])} part{'s' if len(e['same']) > 1 else ''} of the game, so one of them is enough.",
@@ -1440,7 +1440,7 @@ def deep(rep, planned, progress=None, stop=None, cache=None, workers=None):
             more = f" It has {len(got) - 1} more problem{'s' if len(got) > 2 else ''} like this." if len(got) > 1 else ""
             rep["findings"].append({"kind": "damaged_inside", "level": "problem", "files": [rel], "detail": got[0] + more,
                                     "what": "The game reads these parts without checking them, so it may crash or draw something wrong. "
-                                            "Download the file again from where it came from, or put it aside.",
+                                            "Download the file again from where it came from, or set it aside.",
                                     "items": got if len(got) > 1 else []})
     rank = {"problem": 0, "note": 1, "info": 2}
     rep["findings"].sort(key=lambda x: (rank[x["level"]], x["kind"], x["files"][0].lower() if x["files"] else ""))

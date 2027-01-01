@@ -1282,7 +1282,7 @@
     dlg("Open a video", (vids.length ? `<ul class="sc-list ve-vlist">${vids.map(v => `<li class="sc-row"><div><b>${esc2(v.name || "Untitled video")}</b><small>${v.clips === 1 ? "1 clip" : `${v.clips} clips`} · ${tm(v.dur)} · ${when(v.at)}${v.file ? " · made" : ""}</small></div>`
       + (v.id === V.id ? `<span class="hint">Open now</span>` : `<button type="button" class="btn small" data-ve-open="${v.id}">Open</button>`)
       + `<button type="button" class="btn small" data-ve-share="${v.id}" title="One file to send to a friend with the tracker">Share</button></li>`).join("")}</ul>` : `<p class="hint">No videos yet.</p>`)
-      + `<div id="veGone"></div><div class="sc-dlg-end"><button type="button" class="btn" id="veOpenShared" title="A video, scene or photo Sim a friend shared">Open a shared file</button></div>`, box => {
+      + `<div id="veGone"></div><div class="sc-dlg-end"><button type="button" class="btn" id="veOpenShared" title="A video, scene or photo Sim a friend shared">Open a shared file…</button></div>`, box => {
       window.Studio?.removedVideos?.(box.querySelector("#veGone"), gone);
       box.onclick = async e => {
         const sh = e.target.closest("[data-ve-share]");   // (phase 4.3)
@@ -1681,7 +1681,7 @@
     const p = P(), out = V.out?.file ? V.out.file : "";
     dlg("Make the video", fld("Size", `<select id="veMkSize">${opts({720: "720p, a smaller file", 1080: "1080p, sharper"}, p.size)}</select>`)
       + fld("Name", `<input type="text" id="veMkName" maxlength="80" value="${esc2(p.name)}">`)
-      + `<div id="veMkBody">${out ? `<p class="hint">Last made: ${esc2(out)}. <a href="/api/studio/edit/file?id=${V.id}" download="${esc2(out)}" title="It goes where your browser keeps downloads">Save the video…</a></p>` : ""}`
+      + `<div id="veMkBody">${out ? `<p class="hint">Last made: ${esc2(out)}. <a href="/api/studio/edit/file?id=${V.id}" download="${esc2(out)}" title="It goes to Windows' Downloads folder">Save the video…</a></p>` : ""}`
       + `<p class="hint">It's ${tm(layout(p).total)} long. Making it takes a little longer than that; the window needs to stay open.</p></div>`
       + `<div class="sc-dlg-end" id="veMkEnd"><button type="button" class="btn" data-ve-cancel>Cancel</button><button type="button" class="btn primary" id="veMkGo">Make the video</button></div>`, box => {
       box.querySelector("[data-ve-cancel]").onclick = () => closeDlg();
@@ -1718,7 +1718,7 @@
       if (!file) return;
       const a = Object.assign(document.createElement("a"), {href: `/api/studio/edit/file?id=${V.id}`, download: file});
       StudioVideos.download(a);
-      return toast(`Made and saved ${file} where your browser keeps downloads.`);
+      return toast(`Made and saved ${file} in Windows' Downloads folder.`);
     }
     if (!file) {   // (plan 137: what's done is kept, and an unchanged video carries on from it)
       const part = job.kept > 0;
@@ -1728,14 +1728,14 @@
       return wireEnd();
     }
     V.out = {...(V.out || {}), file};
-    // (8.37, item 36) saved as soon as it's made, where the browser keeps downloads; another copy on the button
-    body.innerHTML = `<p>Made and saved <b>${esc2(file)}</b> where your browser keeps downloads.</p>`;
-    end.innerHTML = `<button type="button" class="btn" id="veMkGo">Make it again</button><a class="btn" id="veMkSave" href="/api/studio/edit/file?id=${V.id}" download="${esc2(file)}" title="It goes where your browser keeps downloads">Save another copy…</a>`
+    // (8.37, item 36) saved as soon as it's made, in Windows' Downloads folder; another copy on the button
+    body.innerHTML = `<p>Made and saved <b>${esc2(file)}</b> in Windows' Downloads folder.</p>`;
+    end.innerHTML = `<button type="button" class="btn" id="veMkGo">Make it again</button><a class="btn" id="veMkSave" href="/api/studio/edit/file?id=${V.id}" download="${esc2(file)}" title="It goes to Windows' Downloads folder">Save another copy…</a>`
       + `<button type="button" class="btn primary" data-ve-cancel>Done</button>`;
     box.querySelectorAll("#veMkSize, #veMkName").forEach(x => { x.disabled = false; });
     end.querySelector("#veMkGo").onclick = () => makeRun(box);
     end.querySelector("[data-ve-cancel]").onclick = () => closeDlg();
-    end.querySelector("#veMkSave").addEventListener("click", () => toast(`Saving “${file}” where your browser keeps downloads.`));   // (8.35)
+    end.querySelector("#veMkSave").addEventListener("click", () => toast(`Saving “${file}” to Windows' Downloads folder.`));   // (8.35)
     StudioVideos.download(end.querySelector("#veMkSave").cloneNode());
     end.querySelector("[data-ve-cancel]").focus();
   }
@@ -1747,7 +1747,7 @@
     {at: "#veRows .ve-pic", title: "The clips", text: "They play in order. Drag a clip to move it, or drag its ends to use less of it; titles stay with the clip under them. Split cuts one in two at the red line, and [ and ] trim to it."},
     {at: "#veRows .ve-join, #veRows .ve-pic", title: "Joins", text: "The small square between two clips: click it to choose a cut, a cross-fade, a slide or a fade through black or white."},
     {at: "#vePanel", title: "Changing things", text: "Click a clip, a title or a sound to change it here. With nothing selected, this sets up the whole video."},
-    {at: "#veMake", title: "Make the video", text: "Puts it all together as one MP4 file and saves it where your browser keeps downloads."}];
+    {at: "#veMake", title: "Make the video", text: "Puts it all together as one MP4 file and saves it in Windows' Downloads folder."}];
   function tourStart() { closeMenu(); closePop(); V.tour = {i: 0, back: document.activeElement}; tourShow(); }
   function tourShow() {
     const card = $v("#veTour"), st = TOUR[V.tour.i], last = V.tour.i === TOUR.length - 1;

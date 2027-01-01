@@ -508,7 +508,7 @@ async function mapPng() {
   const g = MAP.geo[MAP.area], base = MAP.base[MAP.area], btn = $("#mapPng");
   if (!g || !base || btn.disabled) return;
   btn.disabled = true; btn.textContent = "Saving…";   // (8.35) the houses take a moment: one click, and it says so
-  try { await mapPngMake(g, base); } finally { btn.disabled = false; btn.textContent = "Save as picture"; }
+  try { await mapPngMake(g, base); } finally { btn.disabled = false; btn.textContent = "Save picture"; }
 }
 async function mapPngMake(g, base) {
   const pics = new Map();   // the houses from above, as shown (same pictures the map has loaded)
@@ -540,7 +540,7 @@ async function mapPngMake(g, base) {
     c.strokeText(txt, x + w / 2, y + h / 2 + 3); c.fillStyle = "#1b1b1b"; c.fillText(txt, x + w / 2, y + h / 2 + 3); c.textAlign = "start";
   }
   const blob = await new Promise(r => cv.toBlob(r, "image/png"));
-  if (!blob) return toast("Couldn't make the picture: the browser couldn't draw it. Try again.", true);
+  if (!blob) return toast("Couldn't make the picture: this window couldn't draw it. Try again.", true);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `${(MAP.areas.find(x => x.key === MAP.area)?.name || data.name).replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Neighbourhood"} map.png`;
@@ -579,7 +579,7 @@ async function loadStory(s, body = $("#dBody")) {
         + s.memories.map(([m, o]) => `<li>${esc(m.replace(" - ", " · "))}${o && nm(o) && o !== s.guid ? ` <span>with ${esc(nm(o))}</span>` : ""}</li>`).join("") + `</ol>` : "")
     + `<h3 class="sec">Milestones</h3>` + (miles.length ? `<ol class="story-miles">${panel.story.miles.map(([d, l]) => `<li><span>${esc(d)}</span> ${esc(l)}</li>`).join("")}</ol>`
       : `<p class="hint">Milestones appear here as you play: birthdays, promotions, partners and more, from each save the tracker sees.</p>`)
-    + `<p><button class="btn small" id="storySave" type="button">Save as picture</button></p></div>`;
+    + `<p><button class="btn small" id="storySave" type="button">Save picture</button></p></div>`;
   $("#storySave").onclick = () => storySave(panel.story);
 }
 function storySave(st) {

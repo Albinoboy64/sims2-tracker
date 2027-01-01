@@ -628,7 +628,7 @@
     if (!list) return loadingHtml("Reading the game's dances and moves");
     if (list.error) return `<p class="hint">Couldn't list the game's dances and moves: ${esc(lc(list.error).replace(/\.$/, ""))}. Try again in a moment.</p>`;
     const tab = MOVE_TABS.some(x => x[0] === S.moveTab) ? S.moveTab : "dances", find = S.moveFind.trim().toLowerCase();
-    const ours = tab === "dances" ? OUR_DANCES.map(([k, t]) => ["ours:" + k, "dances", "Our own (made in Studio)", t]) : [];
+    const ours = tab === "dances" ? OUR_DANCES.map(([k, t]) => ["ours:" + k, "dances", "Made in Studio", t]) : [];
     const shown = [...list, ...ours].filter(x => x[1] === tab && (!find || (x[2] + " " + x[3]).toLowerCase().includes(find)));
     const groups = [...new Set(shown.map(x => x[2]))];
     const playing = S.playing?.move, mine = playing && able.some(i => (playing.all || [playing.i]).includes(i));

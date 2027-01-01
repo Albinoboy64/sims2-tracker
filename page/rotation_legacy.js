@@ -897,7 +897,7 @@ function legacyGens(founder, sims) {
   }
   return gens;
 }
-/* (E33) The whole legacy family laid out by generation, spouses who married in beside their partner, for Save as picture. */
+/* (E33) The whole legacy family laid out by generation, spouses who married in beside their partner, for Save picture. */
 async function legacyPicture() {
   const sims = simsByGuid(), founder = sims.get(data.prefs?.legacy_founder);
   if (!founder) return;
@@ -956,7 +956,7 @@ function renderLegacyFamily() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("trophy")}</span><div class="d-title"><h2 id="dName" tabindex="-1">${founder ? `The ${esc(founder.last || founder.first)} legacy` : "Legacy family"}</h2>`
     + `<p>${founder ? `Founded by ${esc(fullName(founder))}` : "Follow one family through the generations"}</p></div>` + closeBtn;
   $("#dActions").innerHTML = !founder ? "" : picking ? `<button class="btn small" data-legacy-keep>Keep ${esc(fullName(founder))}</button>`
-    : `<button class="btn small" data-legacy-picture title="Every generation, in Windows' Downloads folder">Save as picture</button>` + (window.Studio?.scene ? `<button class="btn small" data-legacy-pose title="The founder and heirs in a row">Pose in Scene</button>` : "")
+    : `<button class="btn small" data-legacy-picture title="Every generation, in Windows' Downloads folder">Save picture</button>` + (window.Studio?.scene ? `<button class="btn small" data-legacy-pose title="The founder and heirs in a row">Pose in Scene</button>` : "")
     + `<button class="btn small" data-legacy-change title="Choose the founder again here">Change founder</button>`;
   setTabs(CHAL_TABS);
   const body = $("#dBody");

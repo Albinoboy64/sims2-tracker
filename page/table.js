@@ -14,12 +14,12 @@ const COLS = [
   ["sim_days", "Age in days", "num", "Sim days old, from the save. Blank where it can't be trusted."],
   ["partner", "Partner", "", "Spouse, fiancé(e) or steady partner, from your saved game."],
   ["aspiration", "Aspiration", "", "From your saved game."],
-  ["asp2", "2nd aspiration", "", "Secondary aspiration (Free Time), from your saved game."],
+  ["asp2", "2nd aspiration", "", "Secondary aspiration (FreeTime), from your saved game."],
   ["ltw", "Lifetime Want", "", "From your saved game."],
   ["career", "Career", "", "From your saved game."],
   ["level", "Level", "", "Career level."],
   ["job", "Job", "", "Job title, or Retired."],
-  ["hobby", "Hobby", "", "The hobby this Sim was born to love (Free Time)."],
+  ["hobby", "Hobby", "", "The hobby this Sim was born to love (FreeTime)."],
   ["zodiac", "Zodiac", "", "Star sign, from your saved game."],
   ["funds", "Family Funds", "", "From your saved game."],
   ["notes", "Notes", "", "Your notes about this Sim. Select to read or add one."],
@@ -40,12 +40,12 @@ function colGroups() {
   return [
     ["base", null, COLS.filter(c => !hide.has(c[0]))],
     ["asp", "showAsp", [["asp_points", "Reward points", "num", "Reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]]
-      .concat(has(x => x.happiness) ? [["happiness", "Lifetime happiness", "num", "Lifetime happiness, 0 to 30,000 (Free Time). From your save."]] : [])],
+      .concat(has(x => x.happiness) ? [["happiness", "Lifetime happiness", "num", "Lifetime happiness, 0 to 30,000 (FreeTime). From your save."]] : [])],
     ["sk", "showSkills", SKILLS.map(([k, n]) => ["sk_" + k, n, "sk", `${n} skill (0–10), from your save.`])],
     ["pe", "showPers", TRAITS.map(([k, n, o]) => ["pe_" + k, n, "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`])],
     ["more", "showMore", MORE_COLS.filter(([k]) => has(x => moreValue(x, k)))],
     ["in", "showInterests", INTERESTS.map((n, i) => ["in_" + i, n, "sk", `Interest in ${n} (0–10), from your save.`])],
-    ["ho", "showHobbies", has(x => Object.keys(x.hobbies || {}).length) ? HOBBY_NAMES.map(n => ["ho_" + n, "♥ " + n, "sk", `♥ = hobby enthusiasm. How keen they are on ${n} (0–10), from your save (Free Time).`]) : []],
+    ["ho", "showHobbies", has(x => Object.keys(x.hobbies || {}).length) ? HOBBY_NAMES.map(n => ["ho_" + n, "♥ " + n, "sk", `♥ = hobby enthusiasm. How keen they are on ${n} (0–10), from your save (FreeTime).`]) : []],
     ["ta", "showTalents", TALENT_COLS.filter(([k]) => has(x => moreValue(x, k)))],
     ["hs", "showHidden", HIDDEN_COLS.filter(([k]) => has(x => moreValue(x, k) !== ""))]];
 }
@@ -167,7 +167,7 @@ document.addEventListener("keydown", e => {   // Alt + arrow keys move the focus
 const skillPts = v => Math.floor((v || 0) + 1e-6);
 /* The "School, work & love" columns (each only when a Sim in this neighbourhood has one). */
 const MORE_COLS = [["x_grade", "Grade", "", "School grade, from your save (children and teens)."],
-  ["x_major", "College major", "", "Major at college, from your save (Young Adults at college)."],
+  ["x_major", "College major", "", "Major at university, from your save (young adults only)."],
   ["x_perf", "Job performance", "", "How close they are to a promotion or demotion, from your save."],
   ["x_attract", "Attracted to", "", "Who they're attracted to, from the scores in your save."],
   ["x_topics", "Favourite topics", "", "Interests of 7 or more out of 10, their strongest first."]];
@@ -823,7 +823,7 @@ function hiddenHtml(s) {
     + (learned.length ? `<div class="fact wide" title="From their memories"><b>Has learned</b><span>${esc(learned.join(", "))}</span></div>` : "")
     + `</div><p class="hint" style="margin-top:4px">The game keeps these out of sight. Fitness and the learned list match the game; the rest are read from where the game's own scripts keep them but couldn't be compared with anything on screen. Chess and yoga aren't stored separately: the game uses Logic and Body for them.</p>`;
 }
-/* Hobby enthusiasm (Free Time), as the game's 10-step bars. */
+/* Hobby enthusiasm (FreeTime), as the game's 10-step bars. */
 function hobbyHtml(s) {
   const h = Object.entries(s.hobbies || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   if (!h.length) return "";

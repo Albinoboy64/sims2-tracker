@@ -79,7 +79,7 @@ function renderCareers() {
   if (!OPTS) { body.innerHTML = loadingHtml("Loading the careers"); return; }
   const all = Object.entries(OPTS?.career_reqs || {}).filter(([, c]) => !/School|Pet|Owned Business/.test(c.object || ""));
   if (!all.length) {
-    body.innerHTML = `<div class="empty"><h2>Careers aren't ready yet</h2>The tracker reads them from your game's own files. If it has just started, they appear here by themselves. If they don't, check it has found your game under <b>Settings → Game folders</b>.</div>`;
+    body.innerHTML = `<div class="empty"><h2>Careers aren't ready yet</h2>The tracker reads them from your game's own files. If it has just started, they appear here by themselves. If they don't, check it has found your game under <b>Settings → Game folders &amp; packs</b>.</div>`;
     clearTimeout(careersWait);   // (428) looked for again while this shows
     careersWait = setTimeout(() => { if (panel?.kind === "guides" && panel.tab === "careers") api("/api/options").then(o => { OPTS = o; }, () => {}).finally(again); }, 5000);
     return;
@@ -288,11 +288,11 @@ async function renderCopiesBox(r) {
       <div class="path">${g.exists ? esc(packWords(g.packs)) + " · " : "Not found right now (a drive that isn't plugged in?) · "}${g.found === "added" ? "added by you" : g.found === "learnt" ? "found while you played it" : "found automatically"}`
       + ` · ${g.last_seen ? "seen running " + esc(when(g.last_seen)) : "not seen running yet"}`
       + (g.exists && g.saves === false ? " · no save folder yet (the game makes it the first time it starts)" : "") + `<br>${esc(g.root)}</div>`
-      + (g.ikea === false ? `<p class="hint" style="margin:4px 0 0">IKEA Home Stuff isn't in this copy. EA leaves it out of the Legacy Collection. The Legacy Collection Fixer can put it back: see TS2 Extender and the Live link in the Live panel.</p>` : "")
+      + (g.ikea === false ? `<p class="hint" style="margin:4px 0 0">IKEA Home Stuff isn't in this copy. EA leaves it out of the Legacy Collection. The Legacy Collection Fixer can put it back: see TS2 Extender and the Live link in Live.</p>` : "")
       + (g.registry?.missing?.length ? `<p class="hint" style="margin:4px 0 0">Windows' record of this copy lists ${esc(g.registry.missing.join(", "))}, but the tracker can't find ${g.registry.missing.length === 1 ? "its folder" : "their folders"}.</p>` : "")
       + (g.registry?.not_listed?.length ? `<p class="hint" style="margin:4px 0 0">${esc(g.registry.not_listed.join(", "))} ${g.registry.not_listed.length === 1 ? "is" : "are"} here but not in Windows' record of this copy's packs.</p>` : "")
       + (g.folders?.length > 1 ? `<details><summary class="hint" style="cursor:pointer">${g.folders.length} folders</summary>${g.folders.map(f => `<div class="path">${esc(f)}</div>`).join("")}</details>` : "")
-      + (g.found !== "auto" ? `<p class="hint" style="margin:4px 0 0">TS2 Extender hasn't been tried with copies in unusual places. The Live panel can install it, with a warning first.</p>` : "")
+      + (g.found !== "auto" ? `<p class="hint" style="margin:4px 0 0">TS2 Extender hasn't been tried with copies in unusual places. Live can install it, with a warning first.</p>` : "")
       + (g.found !== "auto" ? `<div class="btns"><span class="spacer"></span><button class="btn small" type="button" data-copy-remove="${esc(g.root)}" title="Takes it off this list. No files are touched.">Remove from the list</button></div>` : "")
       + `</div>`;
   const pick = l => `<label class="pref stack"><span>Game used for ${esc(l.label || l.path)}</span><select data-copy-for="${esc(l.path)}">`

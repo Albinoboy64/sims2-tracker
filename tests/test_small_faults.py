@@ -146,7 +146,7 @@ class Mods(TempCase):
             with self.assertRaises(ValueError):
                 self.changes.confirm(self.inst, keep=lambda e, path: arch.add(self.inst, path, e["rel"]))
             got = self.changes.undo(self.inst)
-        self.assertIn("a.package is in the Mod Archive", got["differences"])
+        self.assertIn("a.package is in the Mod archive", got["differences"])
         self.assertFalse([d for d in got["differences"] if "missing" in d])
 
     def test_a_damaged_kept_copy_never_costs_the_good_one(self):

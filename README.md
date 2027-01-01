@@ -207,8 +207,8 @@ Steam copy yet; if anything doesn't show up, please open an issue.
 
 The tracker knows which edition each save folder belongs to (the Ultimate
 Collection, the Legacy Collection on Steam or the EA app, or the disc game) and
-checks that game's own files for mods, the original neighbourhoods and the Health
-Check. If two copies of the game share one save folder (the Legacy Collection
+checks that game's own files for mods, the original neighbourhoods and the Save
+check. If two copies of the game share one save folder (the Legacy Collection
 from both Steam and the EA app), it uses the one you played last, and asks once
 which one you play until it has seen one running.
 
@@ -228,8 +228,8 @@ automatically, while you played it or by you, and when the tracker last saw it
 running. It also
 says when a copy has no save folder yet (the game makes one the first time it
 starts), when a Legacy Collection has no IKEA Home Stuff (EA leaves it out; the
-tracker tells by the pack's own files, not its folder number; the Downloads check,
-Game mods links to the Legacy Collection Fixer, which can put it back), and when the
+tracker tells by the pack's own files, not its folder number; Game mods, in the
+Downloads check, links to the Legacy Collection Fixer, which can put it back), and when the
 installer's list of packs in Windows doesn't match the pack folders. If more
 than one copy could play a save folder, it also asks which one you play.
 
@@ -382,7 +382,7 @@ page shows its description, and Lots shows the neighbourhood's own story.
 print or keep: a page for each of their Sims with their portraits at each life
 stage, their family, their milestones and memories in the Timeline's words, then
 pictures kept with them in Studio and the household's album. It's made on this
-PC from the tracker's own copies and saved to your Downloads folder; nothing is
+PC from the tracker's own copies and saved to Windows' Downloads folder; nothing is
 sent anywhere.
 
 ### History from before the tracker
@@ -506,7 +506,7 @@ sent anywhere.
   in one neighbourhood each get their own, with its own founder.
 - **Legacy family** (a tab in Legacy & challenges): your legacy family in one
   place, with every generation, who they married, each generation's heir and the
-  household's score. The founder is chosen here. **Save as picture** lays the family
+  household's score. The founder is chosen here. **Save picture** lays the family
   out by generation, and **Pose in Scene** stands the founder and heirs in a row.
 - **Counted from your saves:** generations, household funds (money only: lot
   value isn't in the save), family friends, lifetime wants that came true, top
@@ -568,7 +568,7 @@ sent anywhere.
   Friends, best friends and enemies are the game's own: it marks both Sims at once when the daily score (friends)
   or the lifetime score (best friends, enemies) reaches 50 or −50 both ways. A Sim's page shows them as that Sim's
   Relationships panel in the game does, and "Most friends" counts the game's friends, not one Sim's daily score.
-- **Babies** (in the side bar's Studio group, with Faces): pick any two Sims, townies included, and see the exact
+- **Babies** (under Family & love in the side bar): pick any two Sims, townies included, and see the exact
   chances for their children's hair and eye colours, skin tone and face parts.
   They are the game's own rules, read from its program and checked against a
   real birth: which colours win (by the strength the game gives each colour,
@@ -788,8 +788,8 @@ sent anywhere.
   included) and textures that stay crisp when small.
 - **Find a partner:** choose any single Sim (from your households, the
   Family Bin or a townie) to see everyone the right age they could date or marry,
-  with close family left out. Sort by best match, who already likes them or name,
-  (it's remembered), or show only turn-on matches; each row opens for details. Tags show where each Sim lives, in words (household,
+  with close family left out. Sort by best match, who already likes them or name
+  (the choice is remembered), or show only turn-on matches; each row opens for details. Tags show where each Sim lives, in words (household,
   Family Bin, townie). ✓ shows the
   turn-ons they share, the topics they both like talking about, and what their
   children could look like. Sims who wouldn't be attracted to each other (from the
@@ -870,7 +870,7 @@ sent anywhere.
   **time slider** steps back through each save that moved someone in or out (and
   your backups, for earlier times, and before those, worked back from the
   tracker's own history of who joined and left each household), showing who lived where then, with the lot's
-  picture from your backups. **▶ Play** runs through it. **Save as picture**
+  picture from your backups. **▶ Play** runs through it. **Save picture**
   saves the map.
 - **Save check:** looks for the usual signs of a damaged neighbourhood
   (missing or duplicate Sims, broken family trees and more) every time you save.
@@ -901,7 +901,7 @@ sent anywhere.
   Findings are split into
   **Problems** and **Worth knowing**; **I know, hide this** moves one you've already
   dealt with out of the way (**Show again** brings it back).
-  **Downloads check** (called Custom content before Part 8; in the side bar, key C,
+  **Downloads check** (in the side bar, key C,
   and at the top of the Save check) opens on the result of the last check. Its top bar
   keeps **Check again**, **Load order** (when files clash), **Go to ▾** (the sections)
   and **⋯** (Look inside every file and the Downloads check tour); Undo is on the
@@ -939,7 +939,7 @@ sent anywhere.
   so all your picks win, renaming only those it has to; clashes you leave alone
   keep today's winner. If two picks can't both work (the same files clash both
   ways, or the picks go round in a circle), it says so: no order fixes that, so
-  an update, a merged file or putting one aside is the way out. One **Rename**
+  an update, a merged file or setting one aside is the way out. One **Rename**
   click does it all, and **Undo** puts every name back.
   **Find the problem file** (called Find the troublemaker before 8.37; also **Find which one…** beside a
   crash's Set aside in Game stability) looks for one problem file by halves: the tracker sets
@@ -971,7 +971,7 @@ sent anywhere.
   from two copies of the game is stored once but listed in each copy's archive. The first time you
   open the Downloads check with mods installed, the tracker asks whether to keep a
   **saved mod list**: your mod files and the list (load order, sizes and
-  where each came from), just the list, or nothing. Copies stay until you
+  where each came from), just the list, or nothing. Saved lists stay until you
   delete them; **Put back what's missing** brings files back from one (and
   can be undone), and a list-only copy tells you what's missing.
   **Where's it from?** links a file to the page you got it from (package files
@@ -1009,8 +1009,8 @@ or skin tone first names the Sims who carry it.
 ### Versions & backups
 
 **Versions & backups** (in the side bar, or press **V**) keeps
-every copy of your neighbourhoods in one place, on four tabs: Versions, Backups,
-Storage and Settings. **Point at any neighbourhood** to
+every copy of your neighbourhoods in one place, on four tabs: Backups, Versions,
+Storage and Automatic backups. **Point at any neighbourhood** to
 see how many backups and other versions it has (and open Versions & backups), or
 right-click it for quick actions. Making a new version never
 deletes or changes the old one, and the screen shows exactly where on your PC
@@ -1193,7 +1193,7 @@ and painting by hand are under **More**, where **Place it by hand** lets you dra
 a picture into place and size it with the mouse wheel (or press **Fit** or
 **Fill**). Every Studio slider shows its number; double-click one to put it back.
 Scene poses Sims, babies and pets with the game's own furniture, lots and
-animations, and makes music videos from a video you choose. Create a Sim makes a
+animations, and makes music videos from a video you choose. **New photo Sim** makes a
 Sim from a photo.
 In Scene, what's selected has an outline: drag it, nudge it with the arrow keys,
 turn it with **R**, raise it with Page Up, copy furniture with Ctrl+D, or
@@ -1288,7 +1288,7 @@ under them as clips are trimmed or moved, Shift+click selects several, **[** and
 **]** trim to the red line, Ctrl and the mouse wheel zoom (**Whole video** fits it
 all), and **Split** names the clip it will cut. **Make the video** makes one MP4 in
 the page and saves it straight away; a long one can be stopped and carried on
-later, and so can copying a video file in be stopped. A video you delete is kept until you press **Clear them…**
+later. Copying a video file in can be stopped too. A video you delete is kept until you press **Clear them…**
 under **Open a video**. In Scene, **Videos…** under the scene's name opens the editor. Videos opens straight into the editor (Scene loads quietly behind it, as it
 draws the Scene clips), and the top bar says when the video is kept. **Make a
 music video…** (in Videos' File menu, or Add's Music videos) opens Scene's music video maker,
@@ -1345,7 +1345,7 @@ addresses only, MP4 or WebM, up to 200 MB; the download is stopped after 5 minut
 
 Your notes, heirs, rotation order, challenges and goals, ratings, history and pictures
 live in the `data` folder next to **Sims 2 Tracker.exe**, along with neighbourhood
-backups and versions, mods you've put aside (until you confirm everything
+backups and versions, mods you've set aside (until you confirm everything
 works), the Mod archive and saved mod lists, so copying that folder copies
 everything. Sims who move away or are deleted from the game stay in the tracker.
 
@@ -1354,7 +1354,7 @@ folder inside the data folder, each named by a checksum of its contents (so one
 picture used by several versions of a neighbourhood is stored once). The database
 keeps only their names. A tracker updated from an older version moves them out
 of the database by itself, a few at a time, writing and checking each file before
-emptying its copy in the database. Picture files are never deleted.
+emptying its copy in the database. Picture files nothing has used for 30 days go to the Recycle Bin.
 
 The tracker also makes a copy of its own data every day in `data\backups`,
 keeping the last 3 days and one in each calendar week for the month before (at most 7 copies,
@@ -1366,7 +1366,7 @@ record of made items, in `data\studio` (each game folder's own record) and `data
 too, as `studio-<date>.s2tshare` beside it, without video files (they're often
 large; at most 300 MB of these copies are kept). **Versions & backups → Storage →
 Export all my Studio work** saves everything, videos included unless you untick
-them, as one file you can open on another PC with **Open a shared file**.
+them, as one file you can open on another PC with **Open a shared file…**.
 
 ### What goes over the internet
 
@@ -1388,6 +1388,7 @@ Everything else happens only when you press the button for it:
   is compared with the pictures on this PC.
 - **Two picture models too big for the download** (for Find online, and for making furniture shapes
   from a photo): once each, from this project's GitHub releases.
+- **Hair from a photo:** its hair maker (about 4 GB), once, from this project's GitHub releases.
 - **From a real building** in the Lot maker: the address or postcode you type goes to OpenStreetMap's
   search (Nominatim), and the position to its map service (Overpass), which send back the
   buildings nearby. A map file you saved is read without the internet.
@@ -1599,7 +1600,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   records the game's 4 GB setting from the program file's date, so for a crash
   from before that date it can only say the game may have run out of memory.
 
-- **Skin tone from photos in coloured light:** Create a Sim reads the skin as
+- **Skin tone from photos in coloured light:** New photo Sim reads the skin as
   the photo shows it, so a light face in warm indoor light can come out a tone
   too dark, and a dark face lit hard against black a tone too light. You're
   asked which of two is closer only when they're two or more tones apart and the
@@ -1698,7 +1699,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   unit in the building (seen in the game on 4 December 2026). With the Live link
   in, only the household the game was playing counts as played; without it, each
   unit's own lot file is used.
-- **Gameplay mods by name:** the custom content check names Apartments and
+- **Gameplay mods by name:** the Downloads check names Apartments and
   Shopping on the Same Lot, Visible Hood FX (its program file and its shaders),
   Story Progression (known from its January 2023 version) and Visit Other Sims
   (known from a copy someone else uploaded, as its own site has gone). A much
@@ -1710,7 +1711,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   older or newer version, or a merged file isn't recognised: a program file with
   the right name shows as "another version", and a package as an ordinary file.
   Body Shop Installer is known by its folder (`EP9\CSBin`), read from its own
-  install script; no copy here has it installed, so that wasn't seen for real.
+  install script; it hasn't been tested with a copy that has it installed.
 - **Object Limit Fix on the Legacy Collection:** the Mod The Sims list points to
   TS2 Extender for this, but TS2 Extender's own notes never mention it, so the
   tracker doesn't say it's covered.
@@ -1745,7 +1746,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   game start ended, and not one begun over 12 hours before). When the neighbourhood is known, the explanation says
   what the Save check found there and offers the newest backup made before the crash, which opens in Versions &
   backups with Restore's usual confirm.
-  On this PC the Legacy Collection's crash dumps showed the same place nine times, each time when a test session
+  In testing, the Legacy Collection's crash dumps showed the same place nine times, each time as a session
   ended, so the game may be crashing as it closes. That can't be told for sure from the dump, so the tracker
   doesn't say it. Object error logs are only written with cheats on. The tracker says what each one means and names a file
   in Downloads that changes the steps the game was running, as far as the last Downloads check read it. That's a pointer, not proof,

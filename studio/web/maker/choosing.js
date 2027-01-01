@@ -65,7 +65,7 @@
             : ` <button type="button" class="btn small primary" data-mk-shput="${x.id}" title="Made from your game's files, checked, with Undo"${M.busy ? " disabled" : ""}>Put in the game</button>`)
           + ` <button type="button" class="btn small" data-mk-shdel="${x.id}" title="Takes it off this list"${M.busy ? " disabled" : ""}>Remove</button></li>`).join("")}</ul>`
         : say("Made items in a file a friend shares with you are listed here."))
-      + `<p><button type="button" class="btn small" id="mkOpenShared" title="Made items, scenes or photo Sims a friend shared">Open a shared file</button></p>`;
+      + `<p><button type="button" class="btn small" id="mkOpenShared" title="Made items, scenes or photo Sims a friend shared">Open a shared file…</button></p>`;
   }
   async function loadMade() {
     M.madeErr = [];

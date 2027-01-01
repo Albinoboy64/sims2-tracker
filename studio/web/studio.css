@@ -92,7 +92,6 @@ body.studio-scene-open { overflow: hidden; }
 .sc-about { margin-top: 12px; font-size: .875rem; }
 .sc-about summary { cursor: pointer; color: var(--muted); }
 .sc-about h4 { margin: 8px 0 2px; font-size: .8125rem; }
-.sc-about ul { margin: 0 0 6px; padding-left: 1.2em; }
 /* framing guides: the frame Photo keeps, the rest dimmed; a rule-of-thirds grid */
 .sc-frame { position: absolute; pointer-events: none; box-sizing: border-box; }
 .sc-frame[hidden] { display: none; }

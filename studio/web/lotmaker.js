@@ -401,7 +401,7 @@
       + `<details class="lm-fold" id="lmMoreFold"${L.moreOpen || FAM.sims || FAM.done ? " open" : ""}><summary>More: a family and a Sims2Pack</summary>`
       + `<h4>A family for it</h4><div id="lmFam">${familyBox(ready)}</div>`
       + `<h4>For another player</h4><p class="hint">A Sims2Pack they install with the Clean Installer. Lots made by the tracker hold no Sims. On the Legacy Collection, the Clean Installer can put files in the wrong folder until the ${BSI_LINK} has been run once.</p>`
-      + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to your PC's Downloads folder"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p></details>`
+      + `<p><button type="button" class="btn small" id="lmPack" title="Saves the lot as a Sims2Pack to Windows' Downloads folder"${L.busy || !L.w || !ready ? " disabled" : ""}>Save as a Sims2Pack</button></p></details>`
       + `</aside></div>`;
   }
   // Bringing in a plan, a photo or a scan: at the top of the column for a lot started from one (plan 270: it was the last
@@ -485,7 +485,7 @@
     try { r = await api("/api/studio/lots/family/undo", {hood: L.hood, lot: FAM.done.lot, sims: FAM.done.sims}); } catch (e) { r = {error: couldnt("undo it", e)}; }
     FAM.busy = false;
     if (r.error) FAM.err = r.error;
-    else { FAM.done = null; toast("Taken out of the lot bin and SavedSims. Nothing was deleted."); await load(); }
+    else { FAM.done = null; toast("Taken out of the lot bin and the Sim Bin. Nothing was deleted."); await load(); }
     if (L.open) draw();
   }
 
@@ -644,7 +644,7 @@
     else {
       const a = Object.assign(document.createElement("a"), {href: `/api/studio/share/file?token=${r.token}`, download: r.name});
       document.body.append(a); a.click(); a.remove();
-      toast(`Saving “${r.name}” where your browser keeps downloads.`, false, 8000);
+      toast(`Saving “${r.name}” to Windows' Downloads folder.`, false, 8000);
     }
     if (L.open) { draw(); seeAnswer(); }
   }

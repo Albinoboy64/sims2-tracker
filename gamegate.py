@@ -286,7 +286,7 @@ def check(route, facts_list, peak=None, reduction=None, written=False, full_colo
     g = gauge(peak, now["bytes"], medium, r)
     if now["stuck"]:
         notes.append(f"{now['stuck']} of its textures keep full size whatever Material Detail is set to (odd sizes or "
-                     "no smaller sizes). Making them a power of two with every smaller size lets the game shrink them.")
+                     "no smaller sizes). With sides such as 512 or 1,024 and every smaller size, the game can shrink them.")
     if reduction is None and now["textures"]:
         notes.append("The tracker can't read your Material Detail setting, so it counted High, the game's default.")
     return {"route": route, "ok": not problems, "problems": problems, "notes": notes, "gauge": g,

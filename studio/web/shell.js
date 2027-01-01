@@ -239,13 +239,13 @@
       <p>Select the Sim. The <b>Face</b> tab has <b>Expression</b>, <b>Look at</b> and the face sliders; the <b>Clothes</b> tab has <b>Life stage</b>, <b>Outfit</b>, <b>Try on…</b> for any top, bottom, full outfit or hairstyle you have, and <b>Through the ages</b>.</p>
       <p>Changes in Scene stay in the scene: the Sim in your game is never changed. <b>Back to the expression</b> undoes face slider changes, and <b>Their own</b> puts their own outfit back. A pet has a <b>Head</b> tab instead of Face.</p>`},
     {id: "scene-together", part: "scene", t: "How do I make two Sims hug or hold a baby?", b: `
-      <p>Select both (Shift+click the second) and open the <b>Together</b> tab. Choose a <b>Couple pose</b>, or an <b>Interaction</b> and press <b>Play</b>; <b>Swap roles</b> swaps who does what. <b>Hold this moment</b> stops it where it is and keeps both Sims that way, to change by hand; <b>Look at each other</b> turns their heads.</p>
+      <p>Select both (Ctrl+click the second) and open the <b>Together</b> tab. Choose a <b>Couple pose</b>, or an <b>Interaction</b> and press <b>Play</b>; <b>Swap roles</b> swaps who does what. <b>Hold this moment</b> stops it where it is and keeps both Sims that way, to change by hand; <b>Look at each other</b> turns their heads.</p>
       <p>Interactions depend on who's selected: holding, picking up and carrying babies and pets, stroking a pet, a slow dance and more. <b>Add their possible child</b> adds a child the two could have. With three or more, <b>Arrange them</b> lines them up in a row, two rows, a half circle or by height, or as a family portrait, wedding, team photo or party, and <b>Everyone looks at the camera</b>. Interactions between two pets aren't in Studio yet.</p>`},
     {id: "scene-setting", part: "scene", t: "How do I choose where a scene takes place?", b: `
       <p>With nothing selected, the <b>Scene</b> tab's <b>Setting</b> chooses what's behind the Sims: a plain colour, a picture (sky, garden, living room…), your own picture, a photo from the Album, a lot's picture, a room with the game's floors and walls, or one of your neighbourhood's lots in 3D.</p>
       <p>The same tab has <b>Light</b>, <b>Weather</b> and shadows on the floor, and folds for music, captions and speech bubbles, and camera effects. A scene can also stand on a lot you're making in the Lot maker (<b>Use in a scene</b> there).</p>`},
     {id: "scene-save", part: "scene", t: "How do I save a picture or a video of a scene?", b: `
-      <p>Press <b>Save picture or video</b> in the top bar, choose <b>A picture</b> or <b>A video</b>, then <b>Save picture</b> or <b>Record a clip</b>. It goes where your browser keeps downloads. To put clips together with titles and music into a finished video, use <b>Add to my video</b> and <b>Videos</b>.</p>
+      <p>Press <b>Save picture or video</b> in the top bar, choose <b>A picture</b> or <b>A video</b>, then <b>Save picture</b> or <b>Record a clip</b>. It goes to Windows' Downloads folder. To put clips together with titles and music into a finished video, use <b>Add to my video</b> and <b>Videos</b>.</p>
       <p>A picture can be the window's size, 1080p, 4K or another height, as PNG or JPG, and kept on the pages of the Sims in it. <b>Add to a story page</b> and <b>Add to my video</b> (for the video editor) are in the same window. To frame the shot first, choose a <b>Frame</b> (square, 4:5, 16:9 or 9:16) and the rule-of-thirds grid on the Scene tab: Save picture then keeps what's inside the frame.</p>
       <p>For a video with moves, open <b>Movement → Timeline</b> in the top bar: put moments on it (<b>Put it on the timeline</b> in the Moves tab, <b>Camera point here</b> for the camera), then press <b>Save picture or video</b> and <b>Record a clip</b>.</p>`},
     {id: "scene-file", part: "scene", t: "How do I save a scene and come back to it?", b: `
@@ -343,7 +343,7 @@
       <p>When the tracker finds it, <b>How to find them</b> appears as you copy a video. GVHMR is written for Linux, so on Windows some of its parts need other versions; its own page is the place to ask.</p>`},
     {id: "moves-mv", part: "moves", t: "How do I make a music video?", b: `
       <p>Press <b>Movement → Dance from a video…</b> in Scene (or <b>Make a music video…</b> in Videos' File menu), then under <b>A whole song: a music video</b>, <b>Choose the song's video…</b> (MP4 or WebM, up to 5 minutes). Pause on each dancer and click them to choose which of your Sims plays them (up to six), press <b>Find them in every shot</b>, then <b>Make the video</b>.</p>
-      <p>Where Studio isn't sure who's who, it asks. Choose whether to copy their hands, faces and the camera, the size (720 or 1080 lines) and cuts or cross-fades between shots. When it's done, <b>Save the video…</b> saves the MP4 where your browser keeps downloads, <b>Add it to a video</b> puts it at the end of one of your videos, and <b>Put this song on the radio…</b> puts the song in the game. <b>Carry on</b> picks up one you started, and opens the scene it was made in if its Sims aren't in this one. Your Sims dance in the scene's setting, and the camera follows the song's own shots. It uses the whole song: to use part of it, add it to a video in <b>Videos</b> and trim it there.</p>`},
+      <p>Where Studio isn't sure who's who, it asks. Choose whether to copy their hands, faces and the camera, the size (720 or 1080 lines) and cuts or cross-fades between shots. When it's done, <b>Save the video…</b> saves the MP4 in Windows' Downloads folder, <b>Add it to a video</b> puts it at the end of one of your videos, and <b>Put this song on the radio…</b> puts the song in the game. <b>Carry on</b> picks up one you started, and opens the scene it was made in if its Sims aren't in this one. Your Sims dance in the scene's setting, and the camera follows the song's own shots. It uses the whole song: to use part of it, add it to a video in <b>Videos</b> and trim it there.</p>`},
 
     {id: "videos", part: "videos", t: "How do I put clips together into a video?", b: `
       <p>Open <b>Videos</b> in the side bar and press <b>Add…</b>: saved scenes, music videos, video files from this PC, pictures, titles, title cards from the Timeline, and music or sounds, your own files too. Each goes in at the red line. When it's ready, <b>Make the video</b> makes one MP4 and saves it straight away.</p>
@@ -354,12 +354,12 @@
 
     {id: "videos-effects", part: "videos", t: "How do I slow a clip down, or show two at once?", b: `
       <p>Click a clip and choose its <b>Speed</b>; its own sound slows or quickens with it. <b>Show the next clip with this one</b> plays the two together: choose side by side, one above the other, or one small in a corner.</p>
-      <p>To change the volume part-way, put the red line there and press <b>Change the volume here…</b>. For cuts on the beat, click the music, press <b>Find the beat</b>, then <b>Put the cuts on the beat</b>. Shift+click picks several clips, titles or sounds: drag any of them to move them all.</p>`},
+      <p>To change the volume partway, put the red line there and press <b>Change the volume here…</b>. For cuts on the beat, click the music, press <b>Find the beat</b>, then <b>Put the cuts on the beat</b>. Shift+click picks several clips, titles or sounds: drag any of them to move them all.</p>`},
     {id: "share", part: "share", t: "How do I share my Studio work with a friend?", b: `
-      <p>Press <b>Share</b> on a photo Sim, a scene, a made item, a video or a lot you're making, then <b>Save the file</b>. It goes where your browser keeps downloads, for a friend who also has the tracker.</p>
+      <p>Press <b>Share</b> on a photo Sim, a scene, a made item, a video or a lot you're making, then <b>Save the file</b>. It goes to Windows' Downloads folder, for a friend who also has the tracker.</p>
       <p>The window lists what's in the file and what's left out. Photos and video of real people go only if you tick them (only send someone's photo or video if they're happy for you to); a photo Sim travels as their face as a Sim, not the photo. Neighbourhood Sims and radio songs stay out. <b>Export all my Studio work</b>, under Versions &amp; backups → Storage, puts everything in one file.</p>`},
     {id: "share-open", part: "share", t: "How do I open something a friend shared?", b: `
-      <p>Press <b>Ctrl+O</b>, or <b>Open a shared file</b> in Photo Sims, Make for the game, Videos or Versions &amp; backups → Storage, and choose the file. You see what's in it before <b>Add to my Studio</b>; nothing of yours is replaced.</p>
+      <p>Press <b>Ctrl+O</b>, or <b>Open a shared file…</b> in Photo Sims, Make for the game, Videos or Versions &amp; backups → Storage, and choose the file. You see what's in it before <b>Add to my Studio</b>; nothing of yours is replaced.</p>
       <p>Made items wait in Make for the game (and on Today) until you put them in the game yourself. A shared lot joins your Lots you're making.</p>`},
   ];
   // the guide on its own, in a box over whatever Studio part is open: the same pages, searchable, opened at one
@@ -434,7 +434,7 @@
     if (got.error) return toast(got.error, true);
     const a = Object.assign(document.createElement("a"), {href: `/api/studio/share/file?token=${got.token}`, download: got.name});
     document.body.append(a); a.click(); a.remove();
-    toast(`Saving “${got.name}” (${shSize(got.size)}) where your browser keeps downloads.`, false, 8000);
+    toast(`Saving “${got.name}” (${shSize(got.size)}) to Windows' Downloads folder.`, false, 8000);
   };
   // Open a shared file: sent to the tracker in pieces, checked whole, shown, and only added on Add to my Studio
   Studio.openShared = (onDone) => {

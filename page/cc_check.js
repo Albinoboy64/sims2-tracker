@@ -420,9 +420,9 @@ function ccArchiveHtml() {
        : job?.state === "error" ? `<p class="cc-bad">⚠ ${esc(job.error)}</p>` : job?.state === "stopped" ? `<p class="hint">The copy was stopped. Nothing was kept from it.</p>` : "")
     + (b.length ? `<ul class="cc-keep-list">` + b.map(x => `<li><b>${esc(when(x.made))}</b> <small class="hint">${x.count} files · ${x.with_files ? `mods and list, ${mb(x.size)}` : "the list only"}</small>`
         + ` <button class="btn link small" data-bk-restore="${esc(x.name)}" data-bk-files="${x.with_files ? 1 : ""}">${x.with_files ? "Put back what's missing" : "What's missing now?"}</button>`
-        + ` <button class="btn link small" data-bk-delete="${esc(x.name)}">Delete</button></li>`).join("") + `</ul>` : `<p class="hint">No copies yet.</p>`)
+        + ` <button class="btn link small" data-bk-delete="${esc(x.name)}">Delete</button></li>`).join("") + `</ul>` : `<p class="hint">No saved lists yet.</p>`)
     + `<p class="cc-src-btns"><button class="btn small" data-bk-new="files">Copy my mods and the list now</button><button class="btn small" data-bk-new="list">Copy the list only</button>`
-    + `<small class="hint">${ccArch.choice === "no" ? "You chose no automatic copy. " : ""}Copies stay until you delete them.</small></p></section>`;
+    + `<small class="hint">${ccArch.choice === "no" ? "You chose no automatic copy. " : ""}Saved lists stay until you delete them.</small></p></section>`;
   return out;
 }
 async function ccArchiveClick(e) {
@@ -535,7 +535,7 @@ async function ccAside(files, why, then) {   // then: (8.35) run once they're se
 }
 /* (phase 4c) Make smaller: what would change first (read only), then on a yes a copy with smaller textures goes in
    through the change set, the original kept; Undo brings it back. The game must be closed. */
-const SHRINK_WHY = {big: "very large", odd: "sides not a power of two", "no mips": "no smaller sizes"};
+const SHRINK_WHY = {big: "very large", odd: "sides the game can't shrink", "no mips": "no smaller sizes"};
 async function ccShrink(file) {
   let p;
   try { p = (await api("/api/shrink", {instance: ccInst, file})).plan; }
@@ -859,7 +859,7 @@ function stabObjHtml(list) {
     + `<b>${n === 1 ? "An object error" : `${n >= 50 ? "50 or more" : n} object errors`} in the last 30 days</b>`
     + `<p>An object or a Sim ran into an error and the game wrote it down (it only does this with cheats on). The game usually carries on.</p>`
     + `<ul class="stab-errs">${items.join("")}</ul>` + (more.length ? `<details class="stab-more"><summary>${more.length} more kinds of error</summary><ul class="stab-errs">${more.join("")}</ul></details>` : "")
-    + `<details><summary>What to do</summary><p>One that came up once needs nothing. If the same one keeps coming back${files ? ", look for a newer version of the file named, or put it aside with the game closed and see whether it stops" : ", think back to what you added to Downloads just before it started"}.</p>`
+    + `<details><summary>What to do</summary><p>One that came up once needs nothing. If the same one keeps coming back${files ? ", look for a newer version of the file named, or set it aside with the game closed and see whether it stops" : ", think back to what you added to Downloads just before it started"}.</p>`
     + `<p>If the game shows an error box, don't choose Delete for a Sim: it takes them off the lot.</p></details>`
     + `</div><small class="stab-sure" title="How sure the tracker is">${files ? STAB_SURE.likely : STAB_SURE.sure}</small></div>`;
 }
