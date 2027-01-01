@@ -8,16 +8,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 9.11 to 9.13 (1 Jan 2027).
-
-- Scene: a Sim asleep in bed has their feet on the bed, not inside the mattress, on their side or their back and in Cuddle asleep.
-- Scene and lots: the racing car and underwater beds aren't drawn twice, and Sims lie on them, not behind them.
-- Hair with layers of its own, some from Downloads and some with beads, bands or clips, is drawn whole in 3D. Some of it showed bare patches before.
-- A photo Sim: someone bald on top gets one of the game's bald styles, not a full head of hair.
-- A tidier look: line icons in place of emoji, plain edges on cards, and every list drawn the same way.
-- Dates from earlier years say which year, so old photos in the Album no longer look like this year's.
-- Plainer wording: one name for each thing, and messages that say what to do next.
-- With Windows' high contrast on, the small icons are as easy to see as the words.
+Everything waiting here went out in 9.11 to 9.14 (1 Jan 2027).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
