@@ -546,7 +546,7 @@
       const P = [], R = [];
       for (let k = 0; k < Math.min(468, L.length, map.L.length); k++) { P.push([L[k].x * src.width, L[k].y * src.height]); R.push([map.L[k][0], map.L[k][1]]); }
       const [c, s, tx, ty] = laySimilar(P, R), q = c * c + s * s || 1;
-      const G = HAIR_GRID, cell = PH_SIZE / G, hair = new Uint8Array(G * G), known = new Uint8Array(G * G);
+      const G = HAIR_GRID, cell = PH_SIZE / G, hair = new Uint8Array(G * G), known = new Uint8Array(G * G), skin = new Uint8Array(G * G), tint = new Float32Array(3 * G * G);
       // (B, short grey crops) the segmenter calls short grey or white hair "other" or even clothes, never hair, so an
       // elder's crop scored nothing against every style. Above the forehead (the head picture's point 10) and between
       // the face's sides, a cell of those classes whose colour is grey (little saturation, not dark) counts as hair.
@@ -569,10 +569,10 @@
         const px = (c * rx + s * ry) / q, py = (-s * rx + c * ry) / q;   // (back into the photo)
         if (px < 0 || py < 0 || px >= src.width || py >= src.height) continue;
         const mx = Math.min(W - 1, Math.floor(px * W / src.width)), my = Math.min(H - 1, Math.floor(py * H / src.height)), k = cls[my * W + mx];
-        known[y * G + x] = 1; hair[y * G + x] = k === 1 ? 1 : 0;   // (class 1: hair)
+        known[y * G + x] = 1; hair[y * G + x] = k === 1 ? 1 : 0; skin[y * G + x] = k === 2 || k === 3 ? 1 : 0; if (img) { const o = 4 * (Math.floor(py) * src.width + Math.floor(px)); for (let n = 0; n < 3; n++) tint[3 * (y * G + x) + n] = img[o + n]; }   // (class 1: hair; 2 and 3: the body's skin and the face's)
         if (grey && k >= 4 && (y + 0.5) * cell < top && (x + 0.5) * cell > left && (x + 0.5) * cell < right && greyAt(px, py)) hair[y * G + x] = 1;   // (4 clothes, 5 other; not 3, face skin: a brown crop's shading is grey too)
       }
-      return {hair, known};
+      return {hair, known, skin, tint};
     } finally { mk?.close?.(); res?.close?.(); }
   }
   // ---- (0.50) the closest outfits to a photo: the person's top and bottom colours and how much of each upper arm,
@@ -728,12 +728,36 @@
   // closestHair's list, in the order it's offered. out: [[key, name, file, score, [[key, name, file, colour, stamp, own colour, can't go in], ...]], ...]
   function hairsInOrder(out, want, own = "") {
     // the styles that come in their hair colour first (2203; a custom colour that's only nearest to it isn't it: brown hair got caramel), and the
-    // game's own where two score the same (1283); the last but one says how they were scored (2217). (2272) Before all that, those that can go into the game
-    // (a kimono wig was their first choice, and they went in wearing another): a bald one keeps its place, as nothing that can is bald
+    // game's own where two score the same (1283); the last three say how
+    // they were scored (2217), whether it can't go in, and whether it's one for a bare head. (2272) Before all that, those that can go into the game
+    // (a kimono wig was their first choice, and they went in wearing another): a bald one keeps its place, as nothing that can is bald.
+    // (2399) First of all, those for a head the photo shows bare on top (x[5], bareStyle)
     const has = x => Math.max(...x[4].map(c => c[5] ? c[5] === own ? 2 : 0 : c[3] === want || !c[3] ? 1 : 0));
     const cant = x => x[4].every(c => c[6]), last = x => +(cant(x) && !/bald/i.test(x[1]));
-    return out.sort((a, b) => last(a) - last(b) || has(b) - has(a) || b[3] - a[3] || !!a[2] - !!b[2]).map(x => { const [k, nm, f] = hairIn(x[4], want, own); return [k, nm, f, x[3], x[4], PH.hairByLook, cant(x)]; });
+    return out.sort((a, b) => (b[5] || 0) - (a[5] || 0) || last(a) - last(b) || has(b) - has(a) || b[3] - a[3] || !!a[2] - !!b[2]).map(x => { const [k, nm, f] = hairIn(x[4], want, own); return [k, nm, f, x[3], x[4], PH.hairByLook, cant(x), x[5] || 0]; });
   }
+  // (2399) Judged by outline, a bald head can't match: the game's bald styles have no hair to lay over the photo's, so they score nothing, and any big style that
+  // touched a few stray hairs came first (an Afro, for a man nearly bald on top). So where the photo clearly shows a bare top and no style fits well, a bald one comes first:
+  // the semi-bald one with hair seen at the sides, else the bare one. Clearly: nearly all of the top is skin, and as colourful as the forehead, since the segmenter calls white
+  // hair skin too (a black and white photo can't tell them apart, so it's left alone). Set on openly licensed photos of men; studio/README.md has the numbers.
+  const BARE_SKIN = 0.8, BARE_HAIR = 0.03, BARE_TINT = 0.6, BARE_LEAST_TINT = 0.12, BARE_SIDES = 0.06, BARE_FIT = 0.36;
+  function bareTop(ours, map, best) {
+    const G = HAIR_GRID, L = map.L;
+    if (best >= BARE_FIT || !ours.skin || ![10, 152, 105, 334, 234, 454].every(k => L?.[k])) return "";
+    const c = v => v * G / PH_SIZE, top = c(L[10][1]), face = c(L[152][1]) - top, brow = c((L[105][1] + L[334][1]) / 2);
+    const xl = c(Math.min(L[234][0], L[454][0])), xr = c(Math.max(L[234][0], L[454][0])), w = xr - xl, mid = (xl + xr) / 2;
+    const cells = (x0, x1, y0, y1) => { const r = []; for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (x + 0.5 > x0 && x + 0.5 < x1 && y + 0.5 > y0 && y + 0.5 < y1) r.push(y * G + x); return r; };
+    const share = (r, of) => r.length ? r.filter(i => of[i]).length / r.length : 0;
+    const crown = cells(mid - 0.3 * w, mid + 0.3 * w, top - 0.26 * face, top - 0.06 * face), seen = share(crown, ours.known);
+    if (seen < 0.6 || share(crown, ours.skin) < BARE_SKIN * seen || share(crown, ours.hair) > BARE_HAIR) return "";
+    const tint = r => { const m = [0, 1, 2].map(n => r.map(i => ours.tint[3 * i + n]).sort((a, b) => a - b)[r.length >> 1] || 0), hi = Math.max(...m); return hi ? (hi - Math.min(...m)) / hi : 0; };
+    const own = tint(cells(mid - 0.25 * w, mid + 0.25 * w, top + 0.02 * face, brow - 0.03 * face).filter(i => ours.skin[i]));
+    if (own < BARE_LEAST_TINT || tint(crown.filter(i => ours.skin[i])) < BARE_TINT * own) return "";
+    const down = top + 0.55 * face, sides = [...cells(xl - 0.2 * w, xl + 0.06 * w, top - 0.1 * face, down), ...cells(xr - 0.06 * w, xr + 0.2 * w, top - 0.1 * face, down)];
+    return share(sides, ours.hair) > BARE_SIDES ? "sides" : "all";
+  }
+  // (2399) which of the bald styles a name is, for bareTop's answer: 2 the one that fits it, 1 the other, 0 neither
+  const bareStyle = (name, bare) => { const k = /semibald/i.test(name) ? "sides" : /hairbald_bare/i.test(name) ? "all" : ""; return bare && k ? 1 + (k === bare) : 0; };
   async function closestHair(ph, map, say, q = "") {   // (q, Phase 4b 2c: "&trial=1", only the hairstyles being tried on)
     const ours = await photoHair(ph.src, ph.L, map), G = HAIR_GRID, half = PH_SIZE / 2 / map.S;
     const box = [map.cx - half, map.cx + half, map.cy - half, map.cy + half].map(v => Math.round(v * 1e4) / 1e4).join(",");
@@ -812,11 +836,13 @@
       }
       out.push([key, name, file, score, colours]);
     }
+    const bare = bareTop(ours, map, Math.max(0, ...out.map(x => x[3])));
     PH.hairByLook = false;
     if (PH.hairLook ?? HAIR_BY_LOOK) {   // (637: by their look, where the picture-matching model is here: hair_match.js)
       const look = await hairByLook(ph, map, out, say).catch(e => { console.warn("hairstyles by their look:", e); return null; });
       if (look) { PH.hairByLook = true; out.forEach((x, i) => { x[3] = look[i] > -1 ? look[i] : x[3] - 10; }); }   // (one not worked out yet comes after, by its outline)
     }
+    if (!PH.hairByLook && out.some(x => bareStyle(x[1], bare) === 2)) out.forEach(x => { x[5] = bareStyle(x[1], bare); });   // (2399: by their look a bald one is found already; hair at the sides with no semi-bald style for them, as for women and teens, changes nothing)
     return hairsInOrder(out, hairWant(ph), ph.spec.hairg);
   }
   // (13 Dec 2026) the closest hairstyles to every photo of them that shows their face (the first, and others at their
@@ -839,7 +865,8 @@
       }
       k++;
     }
-    return [...sum.values()].map(([x, total, n]) => [x[0], x[1], x[2], total / n, x[4], x[5], x[6]]).sort((a, b) => b[3] - a[3]);
+    // (2404: in the same order as from one photo; by score alone, a style that can't go into the game or doesn't come in their colour could be first)
+    return hairsInOrder([...sum.values()].map(([x, total, n]) => [x[0], x[1], x[2], total / n, x[4], x[7]]), hairWant(ph), ph.spec.hairg).map(x => { x[5] = first[0][5]; return x; });
   }
   // which head point each of MediaPipe's face points sits on, for one sex and age (0.67, B11: each age's own head and
   // point order; worked out once per visit)

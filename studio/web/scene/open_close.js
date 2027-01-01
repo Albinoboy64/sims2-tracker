@@ -186,7 +186,7 @@
     // (13 Dec 2026) the same with a turned picture (turn, as drawHead's) and the picture face on beside it (more: [{cv, L,
     // yaw}], each searched at its own turn and the scores averaged)
     closestHairTurned: async (cv, L, sex, hair, turn, say) => closestHair({src: cv, L, spec: {sex, hair}}, await headMapAt(sex, "Adult", turn), say),
-    hairsInOrder,
+    hairsInOrder, bareTop, bareStyle,
     closestHairAll: async (cv, L, sex, hair, more, say) => closestHairAll({src: cv, L, spec: {sex, hair}}, more.map(m => ({...m, src: m.cv, kind: "side"})), await headMap(sex), say),   // (0.67, D1: the bench's hairstyle exam; keep: an object given the photo's hair, for hairShape)
     set photoHairHead(v) { PH.hairHead = v; },
     set photoGreyHair(v) { PH.greyHair = v; }, photoRedo: id => PH.redo(id),

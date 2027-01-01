@@ -95,7 +95,13 @@ Create parts) fill the window.
   game's own 256 come worked out (`web/hair_looks.json`, made by `tools/hair_looks.py`; again if the model or the drawing changes: `test_studio` wants its model to be the one fetched).
   A Downloads style takes about 3 s the first time, the twelve likeliest by outline a search, and is kept in `<data>/studio/hairlooks.json` under its file's size and time.
   A photo Sim already made keeps the hairstyle it has.
-- **The photo's glasses** (P3, 30 Dec 2026, waiting for a release; `scene/glasses_match.js`, `web/glasses_looks.json`, `tools/glasses_looks.py`, `server_parts/made_glasses.py`).
+- **Bald on top, by the outline** (2399, 1 Jan 2027; `bareTop` in `scene/photo_sim.js`). Without the picture model a man nearly bald on top was given an Afro: the game's bald styles have no hair to lay
+  over the photo's, so they score nothing, and a big style touching a few stray hairs came first. Where the photo clearly shows a bare top and no style's outline fits (under 0.36), the game's semi-bald
+  style comes first if hair is seen at the sides, else its bare one, with the other next. Women and teens have no semi-bald style, so with hair at the sides their list stays as it was. Clearly means at least 80% of the top is skin, no more than 3% is hair, and it's at least 0.6 as colourful as the forehead: the
+  segmenter takes white hair for skin, and that's how the two are told apart. A black and white photo can't be, so it's left alone. Set on 368 openly licensed photos, mostly men: 20 get a bald style now, 16 of them
+  bald or balding (the first man's photo only checked it). Then on 483 FairFace men it wasn't set on: 10 do, seven bald or balding, one with a receding hairline, and two wrong (a grey-haired man side on and a torn poster; the outline had them wrong before too). None of 456 FairFace women does (one did until the line about women and teens: dark hair, side on).
+  Every other photo's list is as it was. With the picture model on the PC nothing changes: it had found that man the semi-bald style already. Children have no bald style in the game.
+- **The photo's glasses** (P3, 30 Dec 2026; `scene/glasses_match.js`, `web/glasses_looks.json`, `tools/glasses_looks.py`, `server_parts/made_glasses.py`).
   - **The nearest pair:** a strip round the eyes, levelled and in grey, goes through the picture-matching model (when it's on the PC; the plain pair otherwise, as before).
     A rule set on photos under open licences tells rimless, thick, thin and round frames apart; sunglasses are set against drawings of the game's own. Of one shape's
     colours, the nearest to the frame's. Never aviators.

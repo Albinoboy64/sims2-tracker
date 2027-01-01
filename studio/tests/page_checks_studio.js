@@ -3243,6 +3243,21 @@
       const got = StudioScene.hairsInOrder([st("kimono", .9, 1, 1), st("bob", .5, 0), st("caesar_bald", .7, 1), st("frosty", .6, 0, 1)], "brown");
       eq(got.map(x => [x[1], x[6]]), [["caesar_bald0", true], ["frosty0", false], ["bob0", false], ["kimono0", true]], "the order, and which can't");
     });
+    await check("2399: where a photo shows a bare top and no hairstyle fits, a bald one comes first", async () => {
+      const G = 64, map = {L: []}, at = (k, x, y) => { map.L[k] = [x * 8, y * 8, 0]; };   // (the head picture is 512 points a side)
+      at(10, 32, 24); at(152, 32, 54); at(105, 27, 32); at(334, 37, 32); at(234, 20, 38); at(454, 44, 38);
+      const photo = (f, colour = () => [220, 170, 150]) => { const o = {hair: new Uint8Array(G * G), skin: new Uint8Array(G * G), known: new Uint8Array(G * G).fill(1), tint: new Float32Array(3 * G * G)};
+        for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) { const i = y * G + x, k = f(x, y); o.hair[i] = +(k === "h"); o.skin[i] = +(k === "s"); o.tint.set(colour(x, y), 3 * i); } return o; };
+      const head = (x, y) => x > 17 && x < 47 && y > 14 && y < 54, top = (x, y) => head(x, y) && y < 24, side = x => x < 21 || x > 43, B = (o, best = 0.1) => StudioScene.bareTop(o, map, best);
+      eq(B(photo((x, y) => head(x, y) ? "s" : "")), "all", "bare all over");
+      const sides = photo((x, y) => head(x, y) ? side(x) && y > 22 && y < 40 ? "h" : "s" : "");
+      eq([B(sides), B(sides, 0.5)], ["sides", ""], "hair at the sides; and a hairstyle that fits well is kept");
+      eq([B(photo((x, y) => top(x, y) ? "h" : head(x, y) ? "s" : "")), B(photo((x, y) => head(x, y) && !top(x, y) ? "s" : ""))], ["", ""], "hair on top, or a hat");
+      eq([B(photo((x, y) => head(x, y) ? "s" : "", (x, y) => y < 24 ? [235, 228, 222] : [220, 170, 150])), B(photo((x, y) => head(x, y) ? "s" : "", () => [180, 180, 180]))], ["", ""], "white hair taken for skin, and a black and white photo");
+      const st = (name, score) => [name, name, "", score, [[name, name, "", "brown", "", "", +/bald/.test(name)]], StudioScene.bareStyle(name, "sides")];
+      eq(StudioScene.hairsInOrder([st("amhairround_brown", .1), st("amhairbald_bare_brown", 0), st("amhairsemibald_brown", 0), st("amhaircaesar_bald_brown", 0)], "brown").map(x => x[1]),
+        ["amhairsemibald_brown", "amhairbald_bare_brown", "amhairround_brown", "amhaircaesar_bald_brown"], "and their order");
+    });
     await check("8.37 controls: in Make for the game, Undo takes back a change of a wall's picture size", async () => {
       await k37Maker("walls", k37Item, k37Wall(), async M => {
         await k37Wallpaper();
@@ -4150,21 +4165,6 @@
         S.scene.sims.pop(); S.actors.pop(); S.sel = []; S.err = "";
       });
     });
-    await check("2397: two who cuddle in bed or on a sofa are each on their own side of it after Stop, never in one spot", async () => {
-      await sc202(async (S, rec) => {
-        const X = StudioScene, real = window.api, room = S.room, items = S.items; S.room = null;
-        const one = {...rec, guid: "b", place: {x: 3, y: 0, turn: 0}}, a = S.actors[0], b = {...a, rec: one, slot: undefined, sk: S3.copySk(a.sk)};
-        S.scene.sims.push(one); S.actors.push(b);
-        // a clip of one still frame: the hips a little to one side of the spot between them
-        const b64 = v => btoa(String.fromCharCode(...new Uint8Array(new Float32Array(v).buffer))), hips = a.sk.num[a.sk.at.pelvis];
-        const clip = y => ({fps: 30, frames: 2, bones: [hips], data: b64([0, 0, 0, 1, 0, y, 0.7, 0, 0, 0, 1, 0, y, 0.7])}), bed = {...items[0], use: "bed", slots: [[0.17, 0.4, 0, Math.PI / 2], [0.83, 0.4, 0, Math.PI / 2]]};
-        const at = () => [rec, one].map(r => [+r.place.x.toFixed(2), +r.place.y.toFixed(2)]), apart = () => Math.hypot(rec.place.x - one.place.x, rec.place.y - one.place.y);
-        for (const x of S.actors) Object.assign(x, {err: "", busy: false, stage: {pairs: [["bedspoon", "Cuddle asleep in bed", "bed", "ab"]], object_poses: [["o-sleepback", "Asleep on their back", "bed"], ["u-sleepside", "Asleep on their side", "bed"]]}});
-        window.api = async (p, o) => (/pair\.json/.test(p) ? {a: clip(-0.25), b: clip(0.2)} : real(p, o));
-        const busyWas = S.actors.map(x => x.busy);
-        try {
-          Object.assign(bed.rec.place, {x: 0, y: 0, turn: 0}); S.items = [bed]; S.sel = ["s0", "s1"];
-          // (nothing is fetched here: they keep the drawing they have)
     await check("2398: asleep in bed, their feet rest on it, not inside it, and nothing above the legs moves", async () => {
       await sc202(async (S, rec) => {
         const X = StudioScene, M = S3, b64 = v => btoa(String.fromCharCode(...new Uint8Array(v.buffer)));
@@ -4185,6 +4185,21 @@
         eq([starts("o-sleepback", stage), starts("u-sleepside", stage), starts("o-relax", stage), starts("o-sleepback", {...stage, object_poses: []})].map(h => h > 0.69), [true, true, false, false], "raised only asleep");
       });
     });
+    await check("2397: two who cuddle in bed or on a sofa are each on their own side of it after Stop, never in one spot", async () => {
+      await sc202(async (S, rec) => {
+        const X = StudioScene, real = window.api, room = S.room, items = S.items; S.room = null;
+        const one = {...rec, guid: "b", place: {x: 3, y: 0, turn: 0}}, a = S.actors[0], b = {...a, rec: one, slot: undefined, sk: S3.copySk(a.sk)};
+        S.scene.sims.push(one); S.actors.push(b);
+        // a clip of one still frame: the hips a little to one side of the spot between them
+        const b64 = v => btoa(String.fromCharCode(...new Uint8Array(new Float32Array(v).buffer))), hips = a.sk.num[a.sk.at.pelvis];
+        const clip = y => ({fps: 30, frames: 2, bones: [hips], data: b64([0, 0, 0, 1, 0, y, 0.7, 0, 0, 0, 1, 0, y, 0.7])}), bed = {...items[0], use: "bed", slots: [[0.17, 0.4, 0, Math.PI / 2], [0.83, 0.4, 0, Math.PI / 2]]};
+        const at = () => [rec, one].map(r => [+r.place.x.toFixed(2), +r.place.y.toFixed(2)]), apart = () => Math.hypot(rec.place.x - one.place.x, rec.place.y - one.place.y);
+        for (const x of S.actors) Object.assign(x, {err: "", busy: false, stage: {pairs: [["bedspoon", "Cuddle asleep in bed", "bed", "ab"]], object_poses: [["o-sleepback", "Asleep on their back", "bed"], ["u-sleepside", "Asleep on their side", "bed"]]}});
+        window.api = async (p, o) => (/pair\.json/.test(p) ? {a: clip(-0.25), b: clip(0.2)} : real(p, o));
+        const busyWas = S.actors.map(x => x.busy);
+        try {
+          Object.assign(bed.rec.place, {x: 0, y: 0, turn: 0}); S.items = [bed]; S.sel = ["s0", "s1"];
+          // (nothing is fetched here: they keep the drawing they have)
           for (const x of S.actors) x.busy = true;
           const n = S.done.length; await X.playPair("bedspoon");
           ok(S.playing, "it plays: " + S.err); eq(at(), [[0.5, 0.4], [0.5, 0.4]], "from the spot between them while it plays");
