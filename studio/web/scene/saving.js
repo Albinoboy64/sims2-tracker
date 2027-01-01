@@ -5,9 +5,9 @@
       const a = act(i), pose = a?.sk ? {q: a.sk.q.map(x => x.map(c => Math.round(c * 1e5) / 1e5)), t: a.sk.t.map(x => x.map(c => Math.round(c * 1e5) / 1e5)), ...(a.sk.shut ? {shut: true} : {})} : r.pose || null;
       const {oneSpot, ...kept} = r;   // (1.04: asMade's flag isn't saved; a partner that never opened would keep it, and the server refuses it)
       const spot = oneSpotOf(r);   // (1.06 review: a couple half moved is saved on the spot they shared, to be moved again when it opens)
-      const place = {...r.place, ...(spot || {})};   // (Part 9: a turn past half a circle is saved as its own within one, so it never grows out of range)
+      const {deep, ...place} = {...r.place, ...(spot || {}), ...deepOf(r)};   // (Part 9: a turn past half a circle is saved as its own within one, so it never grows out of range)
       if (Number.isFinite(place.turn) && Math.abs(place.turn) > Math.PI) place.turn = M.wrap(place.turn);
-      return {...kept, ...(spot || place.turn !== r.place.turn ? {place} : {}), pose};
+      return {...kept, ...(spot || deep || place.turn !== r.place.turn ? {place} : {}), pose};
     }), items: sc.items.map(it => ({key: it.key, label: it.label || "", place: it.place.off ? (({off, ...p}) => p)(it.place) : it.place, hidden: !!it.hidden, locked: !!it.locked, model: it.model || "", ...(it.dress ? {dress: it.dress} : {})})),
       camera: {...sc.camera, pan: [...sc.camera.pan]}};
   }

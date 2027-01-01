@@ -581,13 +581,13 @@
     // (1221) then the whole face has its say: the skin tone, and whether hair is grey, black or brown (blond and red stay
     // the pixels'). Where the player clicked a white or grey the hair stays the pixels', evened by it; the click doesn't
     // even the skin (PHOTO_REF_MODE), so the skin tone is the whole face's all the same.
-    let whole = null;
+    let whole = null, pixels = 0;
     if ((PH.look ?? PHOTO_LOOK) && opts.look !== false && (skinSeg || ac?.skin)) {
       try {
         const read = {seg: toLab(skinSeg || ac.skin), skin: toLab(ac?.skin || skinSeg), hair: toLab(hairC || hc)};
         whole = PH.look === "keep" ? {feats: await wholeFeatures(cv, L), read} : await wholeGuess(cv, L, read);   // ("keep": the numbers kept, for measuring)
         if (whole.tone) {
-          tone = whole.tone;
+          pixels = ac?.skin ? tone : 0; tone = whole.tone;
           if (!opts.ref) {
             // (1578: for a Sim the player made an elder, hair the pixels call blond is grey when the whole face says grey before blond. Not for
             // everyone: on the labelled photos left out of the fit it found no more grey hair and lost two blonds in 45)
@@ -615,7 +615,7 @@
     }
     const look = {v: 1, ...(ac?.cast ? {cast: ac.cast} : {}),   // (13 Dec 2026: kept with the Sim, for things made to the photo later)
       ...(areas?.skin ? {skin: Object.fromEntries(Object.entries(areas.skin).filter(([, c]) => c && c[3] >= 20).map(([k, c]) => [k, hex(c)]))} : {})};
-    return {tone, eye, hair, grey, codes, look, custom: cus,
+    return {tone, eye, hair, grey, codes, look, custom: cus, other: cus.skin ? 0 : toneOther(tone, pixels),
       raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: r3(ec), from, skinRgb: r3(skin), hairRgb: r3(hc), white: r3(white), hairLo: r3(hairLo), hairMid: r3(hairMid), hairUsed: r3(hairC), whole, skinSeg: r3(skinSeg), areas, hairGap: hairC ? +Math.sqrt(Object.values(HTAB).reduce((b, c) => Math.min(b, (toLab(hairC)[0] - c[0]) ** 2 + (toLab(hairC)[1] - c[1]) ** 2 + (toLab(hairC)[2] - c[2]) ** 2), Infinity)).toFixed(1) : null}};
   }
   // (0.69b) The photo's colours area by area, as a colour checker reads a face: the skin in nine areas (forehead,
@@ -1031,6 +1031,24 @@
   }
   // whether two poses hold the body alike (each bone's turn within half a degree); the head, face and fingers can differ
   const BODY_BONES = ["pelvis", "spine0", "spine1", "spine2", ...["l_", "r_"].flatMap(s => ["upperarm", "forearm", "thigh", "calf"].map(b => s + b))];
+  // (1765) what's been turned or moved by hand since their pose was put on, by bone, and the same put on the pose they have now
+  const handTurns = a => !a.sk || !a.start0 ? null : Object.entries(a.sk.at).flatMap(([n, i]) => {
+    const q = a.sk.q[i], q0 = a.start0.q[i], t = a.sk.t[i], t0 = a.start0.t[i];
+    if (!q0) return [];
+    const turned = Math.abs(q.reduce((s, x, k) => s + x * q0[k], 0)) < 0.99999, moved = t.map((x, k) => x - t0[k]);
+    return turned || moved.some(d => Math.abs(d) > 0.001) ? [[n, turned ? q.slice() : null, moved]] : [];
+  });
+  const handTurnsBack = a => a.handed.forEach(([n, q, moved]) => { const i = a.sk.at[n]; if (i === undefined) return; if (q) a.sk.q[i] = q; a.sk.t[i] = a.sk.t[i].map((x, k) => x + moved[k]); });
+  // (1813) the legs as the pose chosen has them, so it isn't the standing pose, and that one needn't be drawn to find out
+  const sameLegs = (sk, p, q) => ["l_thigh", "r_thigh", "l_calf", "r_calf"].every(b => { const i = sk.at[b]; return i !== undefined && Math.abs(p[i].reduce((n, x, k) => n + x * q[i][k], 0)) > 0.99999; });
+  // (1652) another window may have let their kept photos go since they were sent: those still in this one are sent again, and the rest aren't named any more
+  async function photosAgain(ph) {
+    const gone = async id => { if (!id) return false; try { return (await fetch(`/api/studio/picture?id=${id}`)).status === 404; } catch { return false; } };
+    const [first, more, kept] = await Promise.all([gone(ph.keptId), Promise.all((ph.more || []).map(m => gone(m.pic))), Promise.all(ph.unread.map(k => gone(k.photo)))]);
+    if (first && ph.src) { ph.kept = null; ph.keptId = ""; }
+    more.forEach((g, n) => { if (g) ph.more[n].pic = ""; });
+    if (kept.some(Boolean)) ph.unread = ph.unread.filter((_, n) => !kept[n]);
+  }
   const sameBody = (sk, p, q) => BODY_BONES.every(b => { const i = sk.at[b]; return i === undefined || Math.abs(p[i].reduce((n, x, k) => n + x * q[i][k], 0)) > 0.99999; });
   async function loadPhoto(a) {
     const r = a.rec;
@@ -1058,7 +1076,7 @@
         `/api/studio/use/${encodeURIComponent(S.scene.hood)}/${r.photo}.json?use=${encodeURIComponent(r.stance)}&age=${encodeURIComponent(r.age || own)}`) : got.face.studio;
       a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       // (1761) before 8.96 they stood in these poses, and a scene saved then keeps that pose: one still standing takes the pose chosen
-      if (/^[oc]-/.test(r.stance || "") && a.pending?.q?.length === a.sk.q.length && !sameBody(a.sk, a.pending.q, a.sk.q)) {
+      if (/^[oc]-/.test(r.stance || "") && a.pending?.q?.length === a.sk.q.length && !sameLegs(a.sk, a.pending.q, a.sk.q)) {
         const up = new URLSearchParams(q); up.delete("stance"); up.delete("mate");
         const stood = await drawn(up).then(x => M.skeleton(x.face.studio), () => null);
         if (stood && sameBody(a.sk, a.pending.q, stood.q)) a.pending = null;

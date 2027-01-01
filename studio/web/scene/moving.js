@@ -27,9 +27,32 @@
     const far = it.slots.map(([u, v]) => Math.hypot(u - x, v - y));
     return far.reduce((best, d, k) => k !== was && (best < 0 || d < far[best]) ? k : best, -1);
   }
+  // (1947) while the timeline has a Sim: how far they're sitting at this moment (1 to 0 as they rise), and where they are, so the cushion goes with
+  // the pose, not with the seat they have when it stops. null for one it doesn't have
+  function sittingNow(a) {
+    if (!a.rec.keys?.length || !a.sk || !S.playing?.timeline && !S.anim) return null;
+    const got = S.playing?.timeline && poseAt(a, S.playing.at) || {sk: a.sk, place: a.rec.place}, W = M.world(got.sk), at = n => W[got.sk.at[n]]?.t, d = (p, q) => M.len(M.sub(p, q));
+    const [th, ca, ft] = ["thigh", "calf", "foot"].map(b => ["l_", "r_"].map(s => at(s + b)));
+    if (![...th, ...ca, ...ft].every(Boolean)) return null;
+    const leg = (d(th[0], ca[0]) + d(ca[0], ft[0]) + d(th[1], ca[1]) + d(ca[1], ft[1])) / 2;   // (as poseRest reads it: hips at about half a leg on a chair, 1.1 standing)
+    return {place: got.place, down: Math.max(0, Math.min(1, (0.85 - (th[0][2] + th[1][2]) / 2 / leg) / 0.15))};
+  }
+  // the seats of a piece that Sims on the timeline are on just now: {place: how far down}
+  function timedSeats(it) {
+    const q = it.rec.place, c = Math.cos(q.turn || 0), s = Math.sin(q.turn || 0), out = {};
+    for (const a of S.actors) {
+      const now = a.stage && !a.rec.hidden && sittingNow(a);
+      if (!now?.down || Math.abs((now.place.z || 0) - pieceUp(it)) > 0.3) continue;
+      const dx = now.place.x - q.x, dy = now.place.y - q.y, x = c * dx + s * dy, y = c * dy - s * dx;
+      const far = it.slots.map(([u, v]) => Math.hypot(u - x, v - y)), k = far.indexOf(Math.min(...far));
+      if (far[k] < 0.35) out[k] = Math.max(out[k] || 0, now.down);
+    }
+    return out;
+  }
   // {blend shape: weight} for a piece now; secs: the time its water is drawn at
   function shapesNow(it, n, secs) {
-    const out = {}, on = it.stage.dents || it.stage.ripples ? onPiece(n) : [];
+    const out = {}, timed = it.stage.dents ? timedSeats(it) : {}, on = it.stage.dents || it.stage.ripples ? onPiece(n) : [];
+    for (const k of Object.keys(timed)) if (it.stage.dents[k]) out[it.stage.dents[k]] = timed[k];
     if (!on.length) return out;
     if (it.stage.ripples) {
       const w = pieceMoves()?.water;
@@ -39,9 +62,10 @@
     for (const [a, i] of on) {
       const mine = it.stage.dents[a.rec.seat.slot];
       if (!mine) continue;
-      out[mine] = a.rec.stance === "u-bounce" ? bounceOf(i, +mine.split("_")[1]) : 1;
+      const now = sittingNow(a);
+      if (!now) out[mine] = a.rec.stance === "u-bounce" ? bounceOf(i, +mine.split("_")[1]) : 1;
       const over = /^u-(lounge|nap|remote)$/.test(a.rec.stance) ? it.stage.dents[lyingOver(a, it)] : "";
-      if (over) out[over] ??= 1;
+      if (over && now?.down !== 0) out[over] ??= now ? now.down : 1;
     }
     return out;
   }

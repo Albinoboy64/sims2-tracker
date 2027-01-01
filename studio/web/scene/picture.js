@@ -389,7 +389,7 @@
     cam().cas = null;
     const pts = [];
     for (const a of shown()) for (const b of ["head", "l_foot", "r_foot", "l_hand", "r_hand"]) { const w = worldOf(a, b); if (w) pts.push(sinkOf(a.rec) ? [w[0], w[1], Math.max(w[2], (a.rec.place.z || 0) - sinkOf(a.rec))] : w); }   // (1982: from the floor up for one in a sunken hot tub, or the camera went under it)
-    for (const it of shownItems()) if (it.slot !== undefined) pts.push(S.view.placed([0, 0, 0.4], it.slot));
+    for (const it of shownItems()) if (it.slot !== undefined) { const h = it.stage.holes?.[0]; pts.push(...(h ? [[h[4], h[5], 0], [h[6], h[7], 0]] : [[0, 0, 0.4]]).map(p => S.view.placed(p, it.slot))); }
     if (!pts.length || !S.view) return resetView();
     const lo = [0, 1, 2].map(k => Math.min(...pts.map(p => p[k]))), hi = [0, 1, 2].map(k => Math.max(...pts.map(p => p[k])));
     const span = Math.max(hi[0] - lo[0], hi[1] - lo[1], (hi[2] - lo[2]) * 1.1, 0.5);

@@ -102,7 +102,7 @@
       const ref = hitAt(e.offsetX, e.offsetY), i = ref[0] === "s" ? +ref.slice(1) : -1, a = i >= 0 && act(i), hip = a && worldOf(a, a.sk.at.pelvis !== undefined ? "pelvis" : "root_trans");
       if (hip) { lookAt(hip); redraw(); return; }
       const k = ref[0] === "i" ? +ref.slice(1) : -1;
-      if (k >= 0) { lookAt(S.view.placed([0, 0, 0.4], S.items[k].slot)); redraw(); return; }
+      if (k >= 0) { lookAt(S.view.placed(midOf(S.items[k]), S.items[k].slot)); redraw(); return; }
       // (8.37, item 45: a double-click on empty floor does nothing; the lot's Where moves the scene round it)
     };
   }

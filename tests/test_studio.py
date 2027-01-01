@@ -1742,6 +1742,19 @@ class SceneFiles(TempCase):
         os.utime(note, (time.time() - 25 * 3600,) * 2)
         self.assertNotIn(ids[0], later._pictures_named(folder))
         self.assertFalse(os.path.isfile(note))
+        # (1657) a file is read again only once it's changed, and one that's gone names nothing
+        scene = os.path.join(self.sc.root, "s1657.json")
+        with open(scene, "w", encoding="utf-8") as f:
+            json.dump({"backdrop": ids[0]}, f)
+        self.assertIn(ids[0], later._pictures_named(folder))
+        with mock.patch("builtins.open", side_effect=AssertionError("read again")):
+            self.assertIn(ids[0], later._pictures_named(folder))
+        with open(scene, "w", encoding="utf-8") as f:
+            json.dump({"backdrop": "none"}, f)
+        self.assertNotIn(ids[0], later._pictures_named(folder))
+        os.remove(scene)
+        later._pictures_named(folder)
+        self.assertNotIn(scene, later._named)
 
     def test_photo_sims_move_to_the_games_face_model(self):
         """(0.64) photo Sims saved before 0.64 are re-fitted onto the game's face model once, the file kept first; one

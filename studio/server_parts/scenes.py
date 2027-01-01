@@ -551,6 +551,7 @@ class Scenes:
     """Saved scenes in <data>/studio/scenes/<id>.json and the autosave in <data>/studio/autosave.json."""
 
     def __init__(self, data_dir):
+        self._named = {}   # (1657) {file: (what it was like, the picture IDs in it)}: only a changed file is read again
         self.root = os.path.join(data_dir, "studio")
         self.dir = os.path.join(self.root, "scenes")
 
@@ -775,17 +776,27 @@ class Scenes:
         """Every picture ID in anything Studio keeps (scenes, the autosave, deleted scenes, kept.json, photo Sims), or None when
         any of it can't be read, so nothing should be deleted this time."""
         self._let_go()   # (1762: those let go of over a day ago aren't named any more)
-        used = set()
+        return self._names_in(folder)
+
+    def _names_in(self, folder):
+        used, seen = set(), {}
         for dp, _, fn in os.walk(self.root):
             if os.path.normcase(dp).startswith(os.path.normcase(folder)):
                 continue
             for f in fn:
                 if f.endswith(".json"):
+                    path = os.path.join(dp, f)
                     try:   # (1811: a damaged letgo.json still names its pictures, and doesn't stop the tidying)
-                        with open(os.path.join(dp, f), encoding="utf-8", errors="replace" if f == "letgo.json" else "strict") as fh:
-                            used.update(re.findall(r"[0-9a-f]{16}", fh.read()))
+                        st = os.stat(path)
+                        like, had = (st.st_mtime_ns, st.st_size, st.st_ino), self._named.get(path)
+                        if not had or had[0] != like:
+                            with open(path, encoding="utf-8", errors="replace" if f == "letgo.json" else "strict") as fh:
+                                had = (like, frozenset(re.findall(r"[0-9a-f]{16}", fh.read())))
                     except (OSError, ValueError):
                         return None
+                    seen[path] = had
+                    used |= had[1]
+        self._named = seen
         return used
 
     def _let_go(self, pid="", ids=(), back="", kept_for=UNDO_FOR):
@@ -1116,6 +1127,8 @@ class Scenes:
         spec = _photo_spec(spec)
         if pid is not None and not (isinstance(pid, str) and re.fullmatch(r"[0-9a-f]{16}", pid)):
             raise Bad("that photo Sim can't be found")
+        if pid and self._photo_pictures(next((x for x in self._photo_file() if isinstance(x, dict) and x.get("id") == pid), None)) - self._photo_pictures(spec):
+            self._names_in(os.path.join(self.root, "pictures"))   # (1657: read before the lock's held: with 180 MB of scenes it took 1.6 s, and everything else waited)
         with _lock:
             have = self._photo_file(strict=True)
             same = lambda x: isinstance(x, dict) and pid is not None and x.get("id") == pid

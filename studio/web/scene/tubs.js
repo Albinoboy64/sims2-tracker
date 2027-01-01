@@ -3,6 +3,8 @@
   // says how far down a Sim in it goes ("sink", studio_server.sunken_tub; pieceUp adds it as they sit down). However they leave it, they
   // come up again by as much, or they'd stand with only their head above the floor. The floor left out under it is s3view.js's ("holes").
   const sinkOf = r => S.items[r.seat?.item]?.stage?.sink || 0;
+  // the middle of a piece, for the camera: a sunken tub's own spot is its corner (1946)
+  const midOf = it => { const h = it.stage?.holes?.[0]; return h ? [(h[4] + h[6]) / 2, (h[5] + h[7]) / 2, 0.1] : [0, 0, 0.4]; };
   // up out of the one they're in, as they stand up (nobody raised or lowered by hand since)
   function upFrom(r) {
     const it = S.items[r.seat?.item];
@@ -18,9 +20,19 @@
       const [bx, by] = all[(k + 1) % 4], w = [bx - ax, by - ay], len = Math.hypot(...w), near = Math.max(OUT, Math.min(len - OUT, ((x - ax) * w[0] + (y - ay) * w[1]) / len));
       return [near, near - 0.6, near + 0.6, near - 1.2, near + 1.2].filter(d => d >= OUT && d <= len - OUT).map(d => [ax + d / len * w[0], ay + d / len * w[1]]);
     }).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
-    const free = sides.filter(p => !solid([x, y], p)), [tx, ty] = free.find(p => !taken.some(b => boxesMeet(mine(p), b))) || free[0] || sides[0];
+    const free = sides.filter(p => !solid([x, y], p)), clear = free.find(p => !taken.some(b => boxesMeet(mine(p), b))), [tx, ty] = clear || free[0] || sides[0];
+    if (!clear) toast(`There's no clear place beside ${theThing(it.label)}, so ${who(S.scene.sims.indexOf(r))} ${free[0] ? "is standing where something else is" : "had to come out through a wall"}. Move them, or make some room.`, false, 9000, {one: "tubout"});
     Object.assign(r.place, {x: tx, y: ty, turn: Math.atan2(x - tx, ty - y)});
   }
+  // (1973) a saved scene's sunken tub that can't be fetched: whoever's in it is shown at the floor's height, or they'd be down in the ground with
+  // nothing round them. The height they had is what's saved (sceneDoc), so they're right again once the tub is there
+  function upFromMissing() {
+    for (const r of S.scene.sims) {
+      const it = S.items[r.seat?.item], z = r.place.z || 0, up = it?.rec.place.z || 0;
+      if (it?.err && !it.stage && SEAT_KEYS[it.key] === "tub" && z < up - 0.5) { putUp(r, up); r.place.deep = {was: z, now: r.place.z || 0}; }
+    }
+  }
+  const deepOf = r => r.place.deep && r.seat && (r.place.z || 0) === r.place.deep.now ? {z: r.place.deep.was} : {};
   // (1823) one whose pose in it couldn't be read, so they stand instead: seen to once the furniture's here, as a saved scene's comes after its Sims
   function upFromLost(a) {
     const {it, z} = a.lostSeat || {}, sink = it?.stage?.sink;

@@ -7,7 +7,15 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 9.11 to 9.12 (31 Dec 2026).
+Everything before these went out in 9.11 to 9.12 (31 Dec 2026).
+- New photo Sim: when the light makes their skin hard to tell, the Sim is shown in two tones and you can click the closer. The one chosen for them stays until you do.
+- In Scene, a sunken hot tub with no floor round it sits in the ground, not in the air, and a Sim who can't get out clear of something says so.
+- Scene and the Lot maker draw leaves and flowers without the thin dark outline they had close up.
+- On Scene's timeline, a cushion goes down and up with the pose, and a photo Sim keeps what you turned by hand when their partner's age changes.
+- A scene whose hot tub can't be found shows its Sims on the floor, and keeps where they were for when it's back.
+- Back up now says so at once, and the keyboard goes back to the button after. Undo in a message puts the keyboard back where it was too.
+- Searching a name with an apostrophe, such as O'M, finds only names that start that way.
+- Copying a movement no longer asks about sitting when someone holds their legs wide apart.
 
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 

@@ -1264,8 +1264,9 @@ scar or a birthmark can be added by choosing it and clicking it in the photo (or
 **Age lines** draws the game's own age lines (light, medium or strong) on adults
 and elders, at half the game's strength.
 Colours come from the best-lit of the photos. Skin tone and hair colour are judged
-from the whole face, so shine on dark skin or a dim room misleads them less. They're
-still wrong for some people: change them under **Colours** if so. The **Colours** tab shows the
+from the whole face, so shine on dark skin or a dim room misleads them less. When the
+skin itself looks much lighter than that (about 1 photo in 28), you're shown the Sim in both and can
+click the closer. They're still wrong for some people: change them under **Colours** if so. The **Colours** tab shows the
 photo's cheek, hair and eye beside the colours chosen for them, and says when
 none of the game's four hair colours is close. **Click something white or
 grey** in the photo (a wall, paper or a grey card) to even the light for the
@@ -1600,7 +1601,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 
 - **Skin tone from photos in coloured light:** Create a Sim reads the skin as
   the photo shows it, so a light face in warm indoor light can come out a tone
-  too dark, and a dark face lit hard against black a tone too light. With
+  too dark, and a dark face lit hard against black a tone too light. You're
+  asked which of two is closer only when they're two or more tones apart and the
+  skin looks the lighter; in a dim photo it usually isn't. With
   several photos the best-lit one is used, and the Colours tab shows the photo's
   cheek beside the tone chosen; choose the tone yourself if it looks wrong. A
   white or grey you click evens the hair and eyes, not the skin (it made skin

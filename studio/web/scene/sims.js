@@ -377,6 +377,8 @@
     if (p && a.sk && p.t?.length === a.sk.t.length) sideFix(a, p.t);
     asMade(a); moveAsMade(a);
     if (a.rec.keys?.some(k => oldSide(a, k.t))) a.rec.keys = a.rec.keys.map(k => ({...k, t: sideFix(a, k.t.map(x => x.slice()))}));
+    if (a.handed && a.sk && !p) handTurnsBack(a);   // (1765)
+    a.handed = null;
     if (!p || !a.sk || p.q.length !== a.sk.q.length || stoodUp(a, p)) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); if (a.sk) holdStill(a); return; }
     a.sk.q = p.q.map(x => x.slice()); a.sk.t = p.t.map(x => x.slice());
     if (p.shut) a.sk.shut = true; else delete a.sk.shut;
@@ -573,7 +575,7 @@
       for (const it of needItems) { busy(`Fetching the ${(it.label || "piece").toLowerCase()}`, 100 * k++ / total); await loadItem(it); }
       busy("");
     }
-    S.actors.forEach(upFromLost);
+    S.actors.forEach(upFromLost); upFromMissing();
     S.actors.forEach(a => { if (a.pending && a.sk) applyPending(a); });
     S.actors.forEach((a, i) => { if (a.rec.seat) seatPlace(i); });
     if (!S.open) return;

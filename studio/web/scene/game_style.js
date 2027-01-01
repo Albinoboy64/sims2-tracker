@@ -494,7 +494,9 @@
     // (28 Dec) sat: how much of it was read as sitting; bent: how much of it both thighs are well forward in, as a slouching or low sitter's
     // are, and a squatter's. The two look the same to the rule, so the preview says so and leaves it to the player (sitWords).
     const thigh = (p, h, k) => { const t = M.sub(p[k], p[h]); return Math.acos(Math.max(-1, Math.min(1, -t[2] / Math.max(1e-6, M.len(t))))); };
-    const bent = frames.filter(f => Math.min(thigh(f.pts, 23, 25), thigh(f.pts, 24, 26)) > 0.7).length / Math.max(1, frames.length);
+    // (a wide straddle isn't: both legs straight, and still standing on them)
+    const straight = (p, h, k, n) => { const a = M.sub(p[k], p[h]), b = M.sub(p[n], p[k]), la = M.len(a), lb = M.len(b); return M.dot(a, b) > 0.87 * la * lb && p[h][2] - p[n][2] > 0.45 * (la + lb); };
+    const bent = frames.filter(({pts: p}) => Math.min(thigh(p, 23, 25), thigh(p, 24, 26)) > 0.7 && !(straight(p, 23, 25, 27) && straight(p, 24, 26, 28))).length / Math.max(1, frames.length);
     const sat = CAPTURE.seat && !quick && CAPTURE.body && sits !== "stand" ? M.seatFix(frames.map(f => f.pts), M.SIT_RUN, pts.legs, pts.sure, sits === "sit") : [];
     if (pts.guessed && CAPTURE.body && !quick) M.steadyBack(frames.map(f => f.pts), pts.guessed);
     // (0.30) the way they face at the start: from the first frame they're clearly seen (hips their usual width apart),

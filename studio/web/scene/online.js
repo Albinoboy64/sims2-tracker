@@ -475,10 +475,11 @@
           + (ph.id ? "" : `<p class="hint">After saving, Put in the game is the next step here, in the same box.</p>`);;
         const TABS = [["face", "Face"], ["col", "Colours"], ["wear", "Hair and clothes"], ["more", "Extras"]];
         if (!TABS.some(t => t[0] === ph.tab)) ph.tab = "face";
-        set.innerHTML = `<div class="sc-seg sc-phtabs" role="tablist" aria-label="Settings">${TABS.map(([k, t]) => `<button type="button" class="chip-btn${k === ph.tab ? " on" : ""}" role="tab" id="scPhTab-${k}" data-ph-tab="${k}" aria-selected="${k === ph.tab}" aria-controls="scPhPane-${k}">${t}</button>`).join("")}</div>`
+        set.innerHTML = toneAskHtml(ph, sp) + `<div class="sc-seg sc-phtabs" role="tablist" aria-label="Settings">${TABS.map(([k, t]) => `<button type="button" class="chip-btn${k === ph.tab ? " on" : ""}" role="tab" id="scPhTab-${k}" data-ph-tab="${k}" aria-selected="${k === ph.tab}" aria-controls="scPhPane-${k}">${t}</button>`).join("")}</div>`
           + TABS.map(([k]) => `<div class="sc-phpane" role="tabpanel" id="scPhPane-${k}" aria-labelledby="scPhTab-${k}"${k === ph.tab ? "" : " hidden"}>${P[k] || `<p class="hint">Nothing here for this photo.</p>`}</div>`).join("")
           + P.end;
         drawColourCrops(set, ph);   // (Phase 4b: the photo's cheek, hair and eye beside the chosen colours)
+        paintToneAsk(set, ph);   // (9.13)
         paintLens(set, ph);   // (P8)
         paintSolid(set, ph);   // (P9)
         paintHand(set, ph);   // (16 Dec 2026: their face, for placing marks by hand)
@@ -1145,6 +1146,7 @@
                : prev ? "Made again, with your choices kept."
                : turned ? "Made. Check their hair and clothes, then Save."   // (8.37, item 24: the next step said)
                : "Made. If you have a photo from the side, add it now. Then check their hair and clothes, and Save.");
+          if (toneAskFor(ph, col)) prog.textContent += " Their skin is hard to tell in this light: choose the closer of the two shown.";
           settings(); show();
           if (PH.autoWear ?? (!PH.flat && PH.tries === undefined)) lookForWear();   // (D1, D2; not in the measuring runs, which press the buttons)
         } catch (e) {
@@ -1484,9 +1486,11 @@
           const custom = await customLoad(sp.sex, ph.age || "Adult"), col = await photoColours(ph.src, ph.L, custom, {ref: ph.ref, sex: sp.sex, age: ph.age});
           if (ph.spec !== sp) return;
           ph.codes = col.codes; ph.look = {...col.look, ...(ph.look?.hair ? {hair: ph.look.hair} : {})}; ph.hairGap = col.raw.hairGap; ph.leadSrc = ph.src; ph.leadL = ph.L; ph.leadName = "";
+          const was = {tone: sp.tone, skin: sp.skin};
           for (const k of ["skin", "eyeg", "hairg"]) delete sp[k];
           Object.assign(sp, {tone: col.tone, eye: col.eye, hair: col.hair}, col.custom);
-          settings(); show();
+          if (ph.chose?.has("tone")) { sp.tone = was.tone; if (was.skin) sp.skin = was.skin; else delete sp.skin; }   // (9.13: a skin tone chosen by hand stays)
+          toneAskFor(ph, col); settings(); show();
         } catch (er) { console.warn("photo colours:", er); toast(couldnt("read the colours again", errWhy(er) || "the photo couldn't be read"), true); }
       };
       // (Phase 4b, item 22) the photo the colours are read from: the best lit of those showing the face (see colourLead)
@@ -1497,6 +1501,12 @@
       };
       lensDrag(set, ph, () => { chosen("acc"); show(); });   // (P8: the shape of their glasses)
       solidDrag(set, ph, () => { chosen("beard"); show(); });   // (P9: and of their solid beard)
+      set.addEventListener("click", e => {   // (9.13: the closer of two skin tones)
+        const got = toneAskClick(e, ph);
+        if (!got) return;
+        chosen("tone"); prog.textContent = `Skin set to ${got}. You can change it under Colours.`;
+        settings(); show(); set.querySelector(ph.tab === "col" ? "#scPhTone" : `#scPhTab-${ph.tab}`)?.focus();
+      });
       set.addEventListener("click", e => {   // (Phase 4b: the white point)
         if (e.target.closest("#scPhRef")) { ph.refPick = true; settings(); return; }
         if (e.target.closest("#scPhRefNo")) { ph.refPick = false; settings(); return; }
@@ -1525,7 +1535,7 @@
         if (t.id === "scPhName") sp.name = t.value.trim().slice(0, 60) || "A photo Sim";
         const cuNow = customNow(sp.sex, ph.age || "Adult"), cid = t.value?.startsWith?.("c:") ? t.value.slice(2) : "";
         const setCmk = (k, v, also = []) => { const m = {...(sp.cmk || {})}; for (const x of [k, ...also]) delete m[x]; if (v) m[k] = v; if (Object.keys(m).length) sp.cmk = m; else delete sp.cmk; };
-        if (t.id === "scPhTone") { if (cid) { sp.skin = cid; sp.tone = cuNow?.skin?.find(x => x.id === cid)?.tone || sp.tone; } else { delete sp.skin; sp.tone = +t.value; } show(); }
+        if (t.id === "scPhTone") { if (cid) { sp.skin = cid; sp.tone = cuNow?.skin?.find(x => x.id === cid)?.tone || sp.tone; } else { delete sp.skin; sp.tone = +t.value; } if (ph.toneAsk) { ph.toneAsk = null; settings(); } show(); }
         if (t.id === "scPhEye") { if (cid) { sp.eyeg = cid; sp.eye = cuNow?.eye?.find(x => x.id === cid)?.eye || sp.eye; } else { delete sp.eyeg; sp.eye = t.value; } show(); }
         if (t.id === "scPhHair") {
           if (cid) { sp.hairg = cid; sp.hair = cuNow?.hair?.find(x => x.id === cid)?.hair || sp.hair; } else { delete sp.hairg; sp.hair = t.value; }   // (a custom colour: its hairstyles' nearest game colour for the style below)
@@ -1793,6 +1803,7 @@
           // (1693: unticked before the other photos were back in the window, their files went, and ticking it again couldn't bring
           // them back: held here first, and sent again then)
           // (1701: only where they're let go of below; where they stay with the Sim, each Save sent them all again, twice as many each time)
+          if (keep) await photosAgain(ph);
           const letAll = !keep && !(ph.unread.length && box.querySelector("#scPhKeepRow")?.hidden);
           if (letAll && ph.unread.length) { ph.let = [...(ph.let || []), ...ph.unread]; await Promise.all(ph.let.map(async k => { try { const r = k.held ? null : await fetch(`/api/studio/picture?id=${k.photo}`); if (r?.ok) k.held = await r.blob(); } catch {} })); }
           if (!keep) { sp.photo = ""; ph.kept = null; ph.keptId = ""; for (const m of ph.more || []) m.pic = ""; }   // (1580: the tracker lets go of the picture files too, so ticking it again sends them afresh)
@@ -1841,7 +1852,7 @@
           await photoSims(true);
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again; the box stays, for In the game)
             S.actors.forEach(a => { if (a.rec.photo === ph.id) { a.loaded = ""; a.stage = null; } });
-            mates.forEach(([a, m, age]) => { if (ageOf(m) !== age) { a.loaded = ""; a.stage = null; } });   // (1765: the other half of a couple pose fits their age)
+            mates.forEach(([a, m, age]) => { if (ageOf(m) !== age) { a.handed = handTurns(a); a.loaded = ""; a.stage = null; } });   // (1765: the other half of a couple pose fits their age)
             for (const kept of [stageCache, useCache]) for (const k of [...kept.keys()]) if (k.startsWith("photo|")) kept.delete(k);
             kidsOfPhoto(ph.id);
             toast("Saved");

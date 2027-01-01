@@ -275,7 +275,7 @@
     if (what === "centre") {
       const ref = S.sel[0]; if (!ref) return;
       if (ref[0] === "s") { const a = act(+ref.slice(1)), hip = a?.sk && worldOf(a, a.sk.at.pelvis !== undefined ? "pelvis" : "root_trans"); if (hip) lookAt(hip); }
-      else { const k = +ref.slice(1); if (S.items[k]?.slot !== undefined) lookAt(S.view.placed([0, 0, 0.4], S.items[k].slot)); }
+      else { const k = +ref.slice(1); if (S.items[k]?.slot !== undefined) lookAt(S.view.placed(midOf(S.items[k]), S.items[k].slot)); }
       return redraw();
     }
   }

@@ -426,6 +426,28 @@
       } finally { f3dTex = real; view?.close?.(); cv.remove(); }
     });
 
+    await check("9.13: a sunken hot tub with no floor round it shows nothing below the ground, and a leaf held twice only its near side", async () => {
+      const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer))), real = f3dTex;
+      const wall = (y, faces = [0, 1, 2, 0, 2, 3], [lo, hi] = [-1, 1]) => ({pos: b64(new Float32Array([-1, y, lo, 1, y, lo, 1, y, hi, -1, y, hi])), nor: b64(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0])), uv: b64(new Float32Array(8)), tri: b64(new Uint16Array(faces))});
+      const rows = async (stage, turn = 0) => {
+        const cv = document.body.appendChild(Object.assign(document.createElement("canvas"), {style: "position:fixed;left:0;top:0;width:80px;height:80px;opacity:0;pointer-events:none"}));
+        let ready = false; const view = S3View(cv, [stage], {size: [80, 80], onReady: () => { ready = true; }, frame: {cx: 0, cz: 0, s: 1.6}, backdrop: () => [[0, "#000"], [1, "#000"]], places: [{x: 0, y: 0, turn: 0}], shadows: () => false});
+        try {
+          await until(() => ready, "its picture"); view.draw(turn, -0.3, 1, 0, [0, 0]); const px = new Uint8Array(80 * 80 * 4); view.gl.readPixels(0, 0, 80, 80, view.gl.RGBA, view.gl.UNSIGNED_BYTE, px);
+          eq(view.gl.getError(), view.gl.NO_ERROR, "no 3D error");
+          let n = 0; for (let i = 0; i < px.length; i += 4) n += px[i] > 40; return n;
+        } finally { view.close(); cv.remove(); }
+      };
+      f3dTex = async () => ({w: 1, h: 1, rgba: new Uint8Array([255, 255, 255, 255])});
+      try {
+        const part = mesh => ({body: {parts: [{mesh, tex: "t"}]}}), both = [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2];
+        const [whole, sunk] = [await rows(part(wall(0.5))), await rows({...part(wall(0.5)), holes: [[0, 0, 0, 0, -1, -1, 1, 0.5]]})];
+        ok(whole > 400 && sunk > 0.3 * whole && sunk < 0.7 * whole, `only what's above the ground: ${sunk} of ${whole}`);
+        const [twice, once] = [await rows(part({...wall(0, both), cut: 0.5, front: 1})), await rows(part({...wall(0), cut: 0.5, front: 1}))];
+        ok(twice > 400, "a leaf held twice is seen: " + twice); ok(once > 400 && await rows(part({...wall(0), cut: 0.5, front: 1}), Math.PI) > 400, "one held once is seen from both sides");
+      } finally { f3dTex = real; }
+    });
+
     await check("Studio: Scene opens full window, with its top bar, and Escape steps back, then closes it on a second press", async () => {
       await Studio.scene({});
       await until(() => sceneOpen() && q("#scTop #scListMenu"), "Scene");
@@ -869,6 +891,13 @@
       // (1015: the real clips' figures. The dancer's legs measure 0.69 to 0.79 in the picture, the sitter's 0.38 to 0.55)
       ok(danced(0.123) === danced(0.123, false) && danced(0.132) === danced(0.132, false), "a dancer with bent knees isn't sat down");
       ok(danced(0.08) !== danced(0.08, false), "someone really sitting is");
+      {   // (9.13) legs held wide apart and straight aren't bent knees, as a low sitter's and a squatter's are
+        const wide = J.map(v => v.slice()), low = J.map(v => v.slice()); for (const [s, k, a] of [[J[23][0] > J[24][0] ? 1 : -1, 25, 27], [J[23][0] > J[24][0] ? -1 : 1, 26, 28]]) {
+          const h = J[k - 2]; wide[k] = [h[0] + s * 0.32, h[1] + 0.3, h[2]]; wide[a] = [h[0] + s * 0.63, h[1] + 0.58, h[2]]; low[k] = [h[0] + s * 0.32, h[1] + 0.3, h[2]]; low[a] = [h[0] + s * 0.2, h[1] + 0.6, h[2] + 0.3];
+        }
+        const bent = P => StudioScene.motionFrom({sk, start0: sk}, StudioScene.cleanTrack({metric: true, cuts: new Set(), f: Array.from({length: 40}, () => ({w: P.map(v => [...v, 1])}))}), true, false).report.bent;
+        ok(bent(wide) < 0.1 && bent(low) > 0.9, `a straddle ${bent(wide)}, knees bent ${bent(low)}`);
+      }
       // (28 Dec) the player's word in place of the guess: sitting all through, whatever the legs look like (straight, out of the picture), or standing
       // (its legs lie along each bone's own y, as the game's do: the knees' limits are measured from that)
       const legSk = S3.copySk(sk); for (const s of ["l_", "r_"]) { legSk.q[sk.at[s + "thigh"]] = [0, -Math.SQRT1_2, Math.SQRT1_2, 0]; legSk.t[sk.at[s + "calf"]] = [0, 0.45, 0]; legSk.t[sk.at[s + "foot"]] = [0, 0.43, 0]; }
@@ -1608,6 +1637,10 @@
       };
       const guess = async (drawn, skin, hair) => SS.wholeGuess(null, null, labs, feats(drawn, skin, hair)), sure = t => [1, 2, 3, 4].map(k => k === t ? 0.9 : 0.1), black = [0.8, 0.2, -0.2, -0.2];
       for (const t of [1, 2, 3, 4]) eq((await guess(-0.5, sure(t), black)).tone, t, "tone " + t);
+      // (9.13) asked about where the pixels are two or more tones lighter, never once a tone's been chosen by hand, nor over a custom skin
+      eq([[4, 1], [4, 2], [3, 1], [4, 3], [1, 4], [2, 2], [4, 0], [undefined, 1]].map(([w, p]) => SS.toneOther(w, p)), [1, 2, 1, 0, 0, 0, 0, 0], "which are asked about");
+      { const ask = (chose, spec) => { const ph = {spec: {tone: 4, ...spec}, chose: new Set(chose)}; return [SS.toneAskFor(ph, {tone: 4, other: 1}), ph.toneAsk?.tone || 0, ph.spec.tone]; };
+        eq([ask([], {}), ask(["tone"], {}), ask([], {skin: "x"}), ask([], {tone: 2})], [[true, 1, 4], [false, 0, 4], [false, 0, 4], [false, 0, 2]], "the whole face's stays until they choose"); }
       eq((await guess(-0.5, [0, 0.5, 0.05, 0.48], black)).tone, 3, "two tones that score nearly the same: the one between them");
       const hairs = [black, [0.2, 0.8, -0.2, -0.2], [0.1, 0.2, 0.9, -0.4], [0.1, 0.3, 0, 0.9]];
       eq((await Promise.all(hairs.map(h => guess(-0.5, sure(2), h)))).map(g => [g.dark, g.grey, g.light]), [["black", false, false], ["brown", false, false], ["brown", true, false], ["brown", false, true]], "black, brown, grey and light hair");
@@ -2199,11 +2232,13 @@
     await check("1761, 1765: a scene saved while photo Sims stood in their poses opens in them, and the other half of a couple pose follows a change of age", async () => {
       const made = [], realFetch = window.fetch, asked = {}, turn = {"o-sit": [0.7071, 0, 0, 0.7071], "c-kisscheek-a": [0, 0.6, 0, 0.8]}, up = [0, 0, 0, 1];
       for (const name of ["Edda", "Una"]) made.push((await api("/api/studio/photosim", {sim: {name, sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black", v: 2}})).id);
-      const rows = thigh => ["root_trans", "pelvis", "l_thigh", "l_calf", "head", "l_index0"].map((n, k) => [n, k - 1, k, ...(n === "l_thigh" ? thigh : up), 0, 0, k ? 0.1 : 0]);
+      const rows = thigh => ["root_trans", "pelvis", "l_thigh", "l_calf", "head", "l_index0"].concat(["l_foot", "r_thigh", "r_calf"]).map((n, k) => [n, k - 1, k, ...(n === "l_thigh" ? thigh : up), 0, 0, k ? 0.1 : 0]);
+      let tubGone = false;
       window.fetch = async (u, o, ...a) => {
         const s = String(u), give = v => new Response(JSON.stringify(v), {headers: {"Content-Type": "application/json"}});
         if (s.startsWith("/api/face3d/status")) return give({state: "ready", error: null, progress: null});
         if (/^\/api\/studio\/[a-z/]*use[^s]/.test(s)) return give({error: "it couldn't be read"});
+        if (tubGone && /\/object\/hottub/.test(s)) return give({error: "it isn't in this game"});
         if (/\/object\/hottub/.test(s)) return give({body: {parts: []}, use: "tub", slots: [[0, 0, 0, 0]], label: "Hot tub", sink: -0.911});
         if (!s.startsWith("/api/studio/photo/face.json")) return realFetch(u, o, ...a);
         const p = new URL(s, location.href).searchParams;
@@ -2222,6 +2257,8 @@
         eq(thigh(), turn["o-sit"], "with the head turned: sits too");
         await open(sim(0, "o-sit", undefined, bent(2, [0, 0, 0.6, 0.8])));
         eq(thigh(), [0, 0, 0.6, 0.8], "a leg moved by hand is kept");
+        delete asked[made[0]]; await open(sim(0, "o-sit", undefined, {q: rows(turn["o-sit"]).map(r => r.slice(3, 7)), t: stood.t}));
+        eq([thigh(), (asked[made[0]] || []).filter(([s]) => !s).length], [turn["o-sit"], 0], "(1813) legs as the pose has them: not drawn standing as well");
         // (2383) held out of a cuddle asleep, a pose keeps its shut eyes, in the scene saved too; another pose opens them
         await open(sim(0, "", undefined, {...stood, shut: true}));
         const lid = () => { const v = X.state.view, ex = v.express; let w; v.express = x => { w = x; }; try { X.kit.express(X.state.actors[0]); } finally { v.express = ex; } return w; };
@@ -2231,12 +2268,25 @@
         await open(sim(0, "c-kisscheek-a", 1, stood), sim(1, "c-kisscheek-b", 0, stood));
         eq(thigh(), turn["c-kisscheek-a"], "a couple pose too");
         const {...spec} = (await api("/api/studio/photosims")).sims.find(x => x.id === made[1]);
-        delete asked[made[0]];
+        delete asked[made[0]]; X.state.actors[0].sk.q[4] = [0, 0, 0.6, 0.8];   // (1765: a head turned by hand)
         X.photoDialog({...spec, age: "Elder"});
         await until(() => q("#scPhSave") && !q("#scPhSave").closest("[inert]"), "its Save");
         q("#scPhSave").click();
         await until(() => (asked[made[0]] || []).length, "the other half drawn again");
         eq(asked[made[0]][0], ["c-kisscheek-a", "Elder"], "for the new age");
+        await until(() => !X.state.actors[0].busy && !X.state.actors[0].handed && X.state.actors[0].sk, "and drawn"); eq([thigh(), X.state.actors[0].sk.q[4]], [turn["c-kisscheek-a"], [0, 0, 0.6, 0.8]], "their head still as turned by hand");
+        {   // (1973) the tub they were in can't be fetched: shown on the floor, saved as they were
+          tubGone = true; await X.openDoc({...X.sceneDoc(), items: [{key: "hottub", place: {x: 0, y: 0, turn: 0}}], sims: [{...sim(0, "", undefined, stood), seat: {item: 0, slot: 0}, place: {x: 0, y: 0, turn: 0, z: -0.911}}]});
+          await until(() => X.state.items[0]?.err && X.state.actors[0]?.sk && !X.state.actors[0].busy, "the tub that isn't there"); await until(() => !(X.state.scene.sims[0].place.z || 0), "up on the floor");
+          eq([X.sceneDoc().sims[0].place.z, "deep" in X.sceneDoc().sims[0].place], [-0.911, false], "saved down in it"); tubGone = false;
+        }
+        {   // (1652) kept photos another window let go: sent again if they're still here, else not named
+          const here = "a".repeat(16), gone = "b".repeat(16), f0 = window.fetch; window.fetch = async (u, ...x) => /\/api\/studio\/picture\?id=/.test(String(u)) ? new Response("", {status: String(u).endsWith(gone) ? 404 : 200}) : f0(u, ...x);
+          try {
+            const ph = {keptId: gone, kept: {}, src: {}, more: [{pic: here}, {pic: gone}], unread: [{photo: gone}, {photo: here}]}; await X.kit.photosAgain(ph);
+            eq([ph.keptId, ph.kept, ph.more.map(m => m.pic), ph.unread.map(u => u.photo)], ["", null, [here, ""], [here]], "gone ones let go of, the others as they were");
+          } finally { window.fetch = f0; }
+        }
         for (const [z, now] of [[-0.911, 0], [0.4, 0.4]]) {   // (1823: one sat in a sunken hot tub was left under the floor; one raised by hand is left there)
           const doc = {...X.sceneDoc(), items: [{key: "hottub", place: {x: 0, y: 0, turn: 0}}], sims: [{...sim(0, "u-relax"), seat: {item: 0, slot: 0}, place: {x: 0, y: 0, turn: 0, z}}]};
           await X.openDoc(doc); await until(() => X.state.items[0]?.stage && X.state.actors[0]?.sk && !X.state.actors[0].busy && !X.state.scene.sims[0].stance, "standing"); await sleep(50);
@@ -3660,6 +3710,10 @@
           // (2002) and not where somebody stands
           S.scene.sims.push({guid: "x", place: {x, y}, stance: ""}); sit(); X.kit.offSeat(0);
           ok(Math.hypot(rec.place.x - x, rec.place.y - y) >= 0.5, "clear of somebody standing there"); S.scene.sims.length = 1;
+          // (9.13) nowhere clear round it: they're told
+          qa("#toast .toast").forEach(t => t.remove()); sit(); X.kit.offSeat(0); ok(!/no clear place/.test(q("#toast").textContent), "nothing said with room");
+          for (let gx = -2; gx < 3; gx += 0.4) for (let gy = -2; gy < 3; gy += 0.4) S.scene.sims.push({guid: "x", place: {x: p.x + gx, y: p.y + gy}, stance: ""});
+          sit(); X.kit.offSeat(0); ok(/There's no clear place beside/.test(q("#toast").textContent), "said: " + q("#toast").textContent); S.scene.sims.length = 1; qa("#toast .toast").forEach(t => t.remove());
         }
         it.stage = {...it.stage, sink: undefined}; sit(); eq(z(), 0, "a raised tub: on the floor, as its soaks lift them");
         // another style of it, with them still in it: down into a sunken one and up into a raised one, a step of Undo each way
@@ -3698,6 +3752,15 @@
           rec.seat = null; paint(); eq(told, [], "nobody on it: left as it's drawn");
           rec.seat = {item: 0, slot: 1}; rec.stance = "o-sit"; paint(); eq(last(), {slot_1_indent: 1}, "down under them"); paint(); eq(told.length, 1, "and not put on again for every picture");
           rec.hidden = true; paint(); eq(last(), {}, "hidden: up again"); rec.hidden = false;
+          {   // (1947) on the timeline the cushion goes with the pose at that moment, not with the seat they have when it stops
+            const sk0 = a.sk, place = {...rec.place}, b = (n, p, x, z) => [n, p, p + 1, 0, 0, 0, 1, x, 0, z], legs = z => S3.skeleton([b("root_trans", -1, 0, 0), b("pelvis", 0, 0, z), ...["l", "r"].flatMap((s, n) => [b(s + "_thigh", 1, 0, 0), b(s + "_calf", 2 + 3 * n, z > 0.7 ? 0 : 0.45, z > 0.7 ? -0.45 : 0), b(s + "_foot", 3 + 3 * n, 0, -0.45)])]);
+            Object.assign(rec.place, {x: it.rec.place.x + 0.8, y: it.rec.place.y}); rec.keys = [{}]; S.anim = {};
+            try {
+              a.sk = legs(0.45); paint(); eq(last(), {slot_1_indent: 1}, "sitting then: down"); a.sk = legs(0.95); paint(); eq(last(), {}, "on their feet: up, though the seat is theirs");
+              rec.seat = null; a.sk = legs(0.45); paint(); eq(last(), {slot_1_indent: 1}, "sitting then, on their feet when it stops: down");
+              rec.place.x += 3; paint(); eq(last(), {}, "sitting somewhere else: up");
+            } finally { a.sk = sk0; delete rec.keys; S.anim = null; Object.assign(rec.place, place); rec.seat = {item: 0, slot: 1}; }
+          }
           {   // a Sim made from a photo, who has no record in the game
             const sim = a.sim, guid = rec.guid; rec.photo = "p1"; delete rec.guid; a.sim = null;
             try { paint(); eq(last(), {slot_1_indent: 1}, "a photo Sim: down under them too"); } finally { a.sim = sim; rec.guid = guid; delete rec.photo; }

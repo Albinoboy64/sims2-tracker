@@ -246,6 +246,14 @@ Create parts) fill the window.
 - **Smooth and fix turned a dancer the wrong way** (1588, 28 Dec 2026). `undoFlips` (smooth.js) took a half-turn off everyone after any jump, even one that never came back. All three bad runs measured (a lindy hop, a club clip twice) had exactly one jump; the lindy hop's joints were 0.229 torso lengths
   from a second body finder's before Smooth and fix and 0.337 after. A jump is now undone only with its return within a second, the nearest two first: on another run two jumps
   3.2 s apart were two real turns, and pairing them turned the stretch between, where the video shows his back, to face the front.
+- **The skin tone question** (1 Jan 2027, for 9.13; `scene/tone_ask.js`, 2357, 1298, 1578). The whole face gives the tone (`wholeGuess`, 1221); the colour of the skin's pixels is a second opinion. On the
+  1,983 labelled FairFace photos, each with a rule fitted without it, the pixels are two or more tones out on 17.2% and the whole face on 2.5%, so the pixels never overrule it. Asking whenever they're two or more apart
+  would be 16.7% of photos, with the pixels the closer in 10% of those. Only where the pixels are two or more tones LIGHTER it's 3.6%, and they're the closer in 20%; where darker (13.1%, dim photos) they are in 7%, so that isn't
+  asked. A man one tone out (1312) isn't caught. Never asked about a tone chosen by hand (`ph.chose`), which a clicked white or grey point no longer undoes either.
+- **Leaves and flowers from the front only** (1 Jan 2027, for 9.13). The game's material says which way a cut-out picture is drawn (`stdMatCullMode`), and nearly every leaf's asks for the front; leaves are held twice, back to back, so drawing
+  both sides showed a dark line round each. `cut_at` sends `front`, and the view leaves the back out where the mesh faces every way about equally (`bothWays` in s3view.js): a sheet held once keeps both sides.
+  Of the game's 1,836 such parts, 1,186 balance within a tenth. Half the faces are drawn, so it costs nothing.
+- **A sunken tub with no floor round it** (1946, 1 Jan 2027). `drawGround` (s3view.js) draws 12 m of ground round each tub into the depth only, open at the tub, where a scene has no room or lot; not when it's seen from below.
 - **Poses saved standing, and let-go photos again** (28 Dec 2026, for the release after 8.96; 1589, 1761 to 1765). A photo Sim saved before 8.96 on furniture or in a couple pose kept the standing pose: `loadPhoto` drops a saved pose whose body is still the standing one (`sameBody`; the head
   and fingers can differ), and keeps any other. A change of a photo Sim's age draws the other half of their couple pose again. `letgo.json` is now kept by Sim ({Sim: [when, picture, ...]}; 8.96's is still read), so Undo makes the pictures theirs again, and it's trimmed whenever pictures are tidied.
 - **Doorways, meals, let-go photos and Find** (28 Dec 2026, in 8.96; 1701 to 1704, 1741, 1743). `doorways` (do_with.js) makes a wall across each of the lot's openings from its door's triangles; `roomBy` keeps to it first, and goes through only where nowhere else is clear. Counted at
@@ -1593,6 +1601,14 @@ Create parts) fill the window.
   0 and all 39, one sitting against the light 22 and all 181. (The clips' own list calls Pexels 10639216 and 8097514 "from
   behind" too: looked at, both face the camera, from 4.5 s and up to 9.5 s, and both are read so now. The old rule had
   turned them wrongly.) Three odd frames, by way of a side view, once swapped which half was turned: odd ones don't count.
+- **1812 again (1 Jan 2027), a turn undone where the limbs' left and right swap in one frame: tried, not adopted.** Read with 9.12's code on 28 parts of clips (the hard clips of 28 Dec, and six copies of the lindy
+  hop and the club). The newer MediaPipe (8.99) has mended most of these by itself: of the eight parts read again that were back to front for over a second, seven now face the right way but for a few frames at a
+  time, and those really seen from behind still do. One is left: Pexels 8462509, frames 131 to 148, a second and a fifth.
+  - By the depth points: where they fit the frame before much better mirrored. It finds only slips of a few frames, which Smooth and fix undoes already, misses 8462509, and turns a man who is read rightly in the
+    lindy hop (frames 31 to 47).
+  - By the points in the picture, at each one-frame turn `undoFlips` has left over, turning what's between two that both fit better swapped. With the limit at 2 rad, as in `undoFlips`, it mends 8462509 and helps a
+    man seen from behind (11272939: 44 frames read as a back, from 27). At 1.6, 1.8 or 2.2 rad that same man is turned to face the camera (5 from 27) and up to ten seconds of the lindy hop are turned; at 2.4 it does
+    nothing. Which clips it helps hangs on a number, and a closer fit to the one clip it's sure to help would be a rule fitted on a Pexels clip. The code is as it was, so the Smooth and fix recheck wasn't run. Turn them round is there for it.
 - **0.59** (the merged plan's tracking step 2): **which way they face, and how far they lean.** The pose model sometimes
   believes someone faces the camera while their back is to it: its depth and its left and right are then both the
   wrong way round, and the Sim faced the camera with its knees bending backwards. Its own points can't tell, so
