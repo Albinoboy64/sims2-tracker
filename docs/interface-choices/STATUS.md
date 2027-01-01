@@ -10,4 +10,4 @@ checks brought up to these changes, a wording check, a shorter read-me). Nothing
 what was left out on purpose is under "Left from batch …" in `docs/PARKED.md`.
 
 How to tell this work is in a clone: `git log --oneline --grep "Interface changes, batch J"` finds the last batch,
-and `docs/PARKED.md` says "Done: all 52."
+and `docs/PARKED.md` says under "Interface changes" that all 52 are built.

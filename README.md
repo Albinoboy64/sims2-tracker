@@ -1524,8 +1524,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   From a photo of a room finds walls and floors by each one's average colour,
   so a patterned or picture wallpaper can come up for a plain colour; it needs
   the game's 3D files read first. From a room scan reads Apple RoomPlan scans
-  saved as JSON (other phones' scans aren't read), the ground floor only; it
-  was tried with 13 real scans, not yet with one of yours. Its walls are rounded to
+  saved as JSON (other phones' scans aren't read), up to three storeys over the
+  lowest; it was tried with 13 real scans, not yet with one of yours. Its walls are rounded to
   whole tiles at the room size chosen; a room left open by a doorway with no door gets no floor until
   you close it.
 

@@ -7,7 +7,7 @@ function helpKeysHtml() {
     + `${window.Studio?.openShared ? " · <b>Ctrl+O</b> open a shared Studio file" : ""} · <b>Ctrl+,</b> Settings. <b>Alt+↑</b> and <b>Alt+↓</b> move a part of Today, a household in Rotation or a column. <b>Esc</b> in a box puts back what it had.${keyMode() === "off" ? " (Single-key shortcuts are off in Settings → Look & comfort.)" : keyMode() === "alt" ? " Hold <b>Alt</b> with each one (Settings → Look & comfort)." : ""}`;
 }
 /* (Phase 7 item 8) Third-party work in the tracker, for Help's credits page: [what, made by, used for, licence], our
-   own HTML. Each was checked against its terms on 18 Dec 2026 (docs/PARKED.md, "Release readiness"); a test wants
+   own HTML. Each was checked against its terms on 18 Dec 2026 (docs/HISTORY.md, "Release readiness"); a test wants
    every vendored library named here. KEEP UP TO DATE when something is added, upgraded or fetched. */
 const CREDITS = [
   ["Python 3.15, with the parts that come with it (OpenSSL, SQLite, zlib and others)", "Python Software Foundation", "Running the tracker", "PSF Licence; the others' own terms, in <i>runtime\\LICENSE.txt</i>"],

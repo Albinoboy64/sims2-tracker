@@ -1,8 +1,8 @@
 # What's new since 7.86
 
-A short summary for players of everything that changed between 7.86 (12 Dec 2026) and the final release, for the
-release notes. Each version's own list is in What's new in the app. Keep this in step until the final release:
-add a line when a change matters to players, and take out anything that was switched off again.
+A short summary for players of everything that changed between 7.86 (12 Dec 2026) and 8.29 (20 Dec 2026), the release
+that finished the end-of-work plan. It's kept as it was then: what it says is switched off or waiting for a game test has
+been switched on since, and what came after 8.29 is in What's new in the app, version by version.
 
 ## Studio
 

@@ -83,10 +83,10 @@ Create parts) fill the window.
   - **The page** (`scene/do_with.js`): uses what's there, then the lot's, then adds a piece; a table is put under a meal where the chair has none. All in one step of Undo. On furniture's list has the same pieces to add,
     and Hold has **See them move**. A piece like that is for using, so it isn't offered under Sit down on and a Sim dropped on it doesn't sit.
   - Things stay as they are while the Sim moves: the drum kit's cymbals, the treadmill's belt and the bike's pedals don't. In the page only; nothing goes into the game.
-- **Quick sits and weak extra photos** (28 Dec 2026, waiting for a release; 650, 640, 658). A sit is copied as one from 0.8 s (`S3.SIT_RUN`, 12 frames), not 1.2: no new mistakes on the sitting set, where 9 frames
+- **Quick sits and weak extra photos** (28 Dec 2026; 650, 640, 658). A sit is copied as one from 0.8 s (`S3.SIT_RUN`, 12 frames), not 1.2: no new mistakes on the sitting set, where 9 frames
   read 279 more dancers as sitting. No real clip of a quick sit was found, so that's made-up bodies. Another face-on photo that is dim or smiling (`leftOut`) is left out of a photo Sim's face and says so on its
   card; it still counts for hair, clothes and colours.
-- **The closest hairstyle by its look** (637, 28 Dec 2026, waiting for a release; `scene/hair_match.js`, `HAIR_BY_LOOK`). The outline can't tell a bun from a crop or braids from
+- **The closest hairstyle by its look** (637, 28 Dec 2026; `scene/hair_match.js`, `HAIR_BY_LOOK`). The outline can't tell a bun from a crop or braids from
   long hair. Where Find online's picture model (SigLIP 2's picture half) is on the PC, the hair in the photo is compared with a drawing of every hairstyle on the plain head, in
   brown, face on and part turned; without it the outline decides as before, and the Hairstyle box offers the model. What the drawings share is taken off them, and Find online's
   usual photo off the photo. On 78 photos the right style (labelled by hand; adults only) came first for 33 and in the first five for 74, where the outline had 14 and 55; for buns,
@@ -111,27 +111,27 @@ Create parts) fill the window.
     family (`macc`), known by the game's model it kept. With the file gone, or at an age it isn't for, they wear the game's colour.
   - **In the game:** `worn.item`'s `made` puts the made material and family on a saved Sim; `cc_check` wants that material in a file in Sims 2 Tracker made.
     `MADE_ACC_IN_GAME` is on since its Legacy sitting (31 Dec 2026).
-- **Eyeshadow, eyeliner and blush in the photo's colour** (P4, 30 Dec 2026, waiting for a release; `scene/makeup_colour.js`). A button each under In the game, only for a kind the player has already picked: a
+- **Eyeshadow, eyeliner and blush in the photo's colour** (P4, 30 Dec 2026; `scene/makeup_colour.js`). A button each under In the game, only for a kind the player has already picked: a
   bare face reads as a colour too, so nothing is suggested. The lids, less the lashes, give the quarter furthest from the forehead's colour; the lash line its darkest quarter; the cheeks their reddest part,
   and nothing where they're no redder than the forehead (`MK_REDDER`: the window says it couldn't be read). The change from bare skin is made stronger by how see-through the kind is (`MK_SHOWS`). It starts
   Make for the game from the very item they wear, whose name in the game's list is its picture's less "onlynewmakeup" (lipstick's too: those started from Classic red before). Looked at on the 23 make-up
   portraits with a face found: blue, green, teal, red, orange and black lids came out as they look; one purple shadow on a turned face came out near black.
-- **The photo's earrings** (P5, 30 Dec 2026, waiting for a release; `scene/earring_match.js`, `web/earring_looks.json`, `tools/earring_looks.py`). Each ear in view is cut out upright, the whole of it and the lobe
+- **The photo's earrings** (P5, 30 Dec 2026; `scene/earring_match.js`, `web/earring_looks.json`, `tools/earring_looks.py`). Each ear in view is cut out upright, the whole of it and the lobe
   close up, and goes through the picture-matching model (when it's on the PC; nothing is said otherwise). A small reader on its numbers says if there's an earring, which kind and which metal. The surer
   ear decides. Studs and hoops go on with Glasses and jewellery; hanging ones are offered with a button. A stone's colour is the patch by the lobe that isn't skin and stands by itself (hair runs off the
   cut); a clear one where none is made out. The reader is the research chat's; make a new one if the model or the cuts change.
-- **Necklaces** (P7, 30 Dec 2026, waiting for a release; `tools/make_necklace_table.py`). A fourth menu in `accessories.json`: the eight looks Create-a-Sim lists, by age and sex. They have no mask, so
+- **Necklaces** (P7, 30 Dec 2026; `tools/make_necklace_table.py`). A fourth menu in `accessories.json`: the eight looks Create-a-Sim lists, by age and sex. They have no mask, so
   they're drawn as the game made them and move by their own bones (neck and chest). In the game a saved Sim carries no piece of one, only its key at the end of the jewellery's own place and its
   family in the face material's list (read from EP6's premade V001_User00000, the only one who wears one); `worn.necklaces` writes that and `worn.necklace_worn` allows only a necklace just read
   from the game, for the Sim's age and sex. `NECKLACE_IN_GAME` is on since its Legacy sitting (31 Dec 2026). The table's materials also have the game's alpha test now (a fifth number): chandelier, fan
   and shell earrings were drawn as solid plates.
-- **Glasses in the photo's shape** (P8, 30 Dec 2026, waiting for a release; `studio/lensshape.py`, `scene/lens_match.js`). The game's own pair with only its points moved: the lenses
+- **Glasses in the photo's shape** (P8, 30 Dec 2026; `studio/lensshape.py`, `scene/lens_match.js`). The game's own pair with only its points moved: the lenses
   take an outline of 16 distances, how far apart they are, how low and how thick the rim is, all in parts of the distance between the eyes' outer corners, so it fits every age. Those
   corners are at one place in the texture on every one of the game's heads. The rim keeps its place round the lens, the bridge and arms follow it, the ears' ends stay, the lenses' own curve is
   kept, and the pair comes up to 1 cm forward where it would cut into the face. The first outline is the closed line round both eyes that best keeps to thin lines and edges the two lenses share;
   the player sees it on the photo and moves it. Where the photo's reading found no glasses it starts from a plain outline (2346), with a button to look anyway. Kept with the photo Sim as `lens`, with how far
   to one side they sit in the photo (`side`); a saved Sim opened again has its photo looked at for glasses when the box is ticked, not before (2350). `LENS_IN_GAME` stays off: in play the game draws its own frame (Legacy sitting, 31 Dec 2026).
-- **The photo's facial hair** (P2, 30 Dec 2026, waiting for a release; `scene/beard_match.js`, `web/beard_looks.json`, `tools/beard_looks.py`, `server_parts/photo_beard.py`).
+- **The photo's facial hair** (P2, 30 Dec 2026; `scene/beard_match.js`, `web/beard_looks.json`, `tools/beard_looks.py`, `server_parts/photo_beard.py`).
   - **Read** at fixed places of the head's own face texture, found on the photo from its face points: seven parts a side, each one's lightness, colour and grain against the bare cheek. Rules set on
     labelled photos say if there's any, then some or full at the moustache, chin and jaw; the sides of the mouth, under the lip and the cheeks follow by colour. The hair's colour is the darker half
     of what's found (the paler where it's paler than the skin), moved to the light the Sim's skin is in. A face turned right away isn't read.
@@ -143,13 +143,13 @@ Create parts) fill the window.
     game's (mean cover 0.10 to 0.39 for its four; ours 0.10 at 0.22, 0.23 at 0.45, 0.44 at 0.6). Grey on an elder unless they were one in the photo, and then too when what's read
     is dark (2340, `beardGreyed`). The cheeks' hair stops at the jaw line where the jaw is bare (2338).
   - **In the game:** copies of the game's goatee in all five hair colours with this picture in each, under one family ID (`_fhair_into_game`, 2353: the game finds the one for new hair by it, grey at the birthday that makes an elder; with none it takes the beard off), one file for every age, the family's mark in each name so a set made again after a change of colour doesn't clash (2354); if it can't be made they wear the game's nearest, and the player is told. `FHAIR_IN_GAME` is on since its Legacy sitting (31 Dec 2026).
-- **A solid beard in the photo's outline** (P9, 30 Dec 2026, waiting for a release; `studio/beardshape.py`, `server_parts/photo_solid.py`, `scene/solid_match.js`). For one too thick or long to paint: the game's own
+- **A solid beard in the photo's outline** (P9, 30 Dec 2026; `studio/beardshape.py`, `server_parts/photo_solid.py`, `scene/solid_match.js`). For one too thick or long to paint: the game's own
   full beard (`amfacebeardfull`, men, adults and elders) with only its points moved, so it goes on moving with the mouth. Kept with the photo Sim as `solid`: how far below the eyes it ends, and how wide it is at
   the mouth, a third and two thirds of the way down and near the end, in parts of the distance between the eyes' outer corners. It stays by the lip and cheeks, never goes inside the jaw, and no point goes past
   what the saved Sim's checker takes (`MOST`). The outline is where the people finder's "face" ends below the mouth: it counts a beard as face. One that ends `SOLID_LONG` below the chin is worn unasked;
   one with no hair read by its colour at the chin or jaw is offered with a button instead (2344, `solidOffer`), and any other is the player's choice. The painted one is kept beside it (`fhair`, `beard`) for where the solid one can't be. In the game it's a piece like a pair of glasses (`worn.py`), as the game's own bearded Sims have
   theirs. `SOLID_IN_GAME` stays off: in play the game draws its own beard's shape (Legacy sitting, 31 Dec 2026).
-- **Clothes by shape, then in the photo's colours** (P1, 30 Dec 2026, waiting for a release; `scene/clothes_match.js`, `scene/clothes_colour.js`, `server_parts/clothes_looks.py`).
+- **Clothes by shape, then in the photo's colours** (P1, 30 Dec 2026; `scene/clothes_match.js`, `scene/clothes_colour.js`, `server_parts/clothes_looks.py`).
   - **By shape** (Match the shape, whatever its colour; off unless ticked, remembered): the picture model compares the photo's body, legs and whole figure, in grey on a plain square, with a drawing of each
     outfit worn (a top with a plain bottom, a bottom with a plain top). How much of each arm and leg is covered counts too (`SHAPE_COVER`). The colours of one shape are one choice, the nearest to the
     photo's shown. The game's own 552 adult shapes come worked out (`web/clothes_looks.json`, made by `tools/clothes_looks.py`; again if the model or the drawing changes); others are worked out as they're met, 40 a
@@ -166,7 +166,7 @@ Create parts) fill the window.
   in before for a style shown in caramel. A custom colour chosen for them comes first where the style is made in it; where it isn't, the page says the hair colour was left out, and
   their brows and beard are picked without it, since the game takes off ones made for another hair colour. A style Put in the game can't write yet (a kimono wig) comes after every one it can, but for
   a bald one, and says so under the list once chosen (`hairsInOrder`, 2272). Read back from the files written with a real set of custom colours in Downloads.
-- **The writing in a picture into Simlish** (28 Dec 2026, waiting for a release; `web/simlish.js`, opened by maker.js under Your own picture). PaddleOCR's PP-OCRv4 text finder
+- **The writing in a picture into Simlish** (28 Dec 2026; `web/simlish.js`, opened by maker.js under Your own picture). PaddleOCR's PP-OCRv4 text finder
   (4.7 MB, Apache 2.0, `vendor/onnx/ppocr_v4_det.onnx`, pinned by hash, run in `ortworker.js`) says where writing is; it can't read it. The letters' strokes are painted out from what's round
   them (coarse to fine, with the grain put back) and letters of our own alphabet go in, the same height, weight, colour and slope. Neither the game's lettering nor any font is used. It
   isn't a translation, and nothing leaves the page. A picture takes under a second. On ten pictures (`Simlish photo samples (28 Dec)`): screens, angled signs, notice boards and plain shop letters
@@ -175,7 +175,7 @@ Create parts) fill the window.
   0.3%, 2 to 12% before), a see-through picture is read on white or black, whichever its letters show on (`flat`), and one solid shape such as the sun isn't taken for writing, nor soft shading for faint writing (`lettersIn`, 2247).
   Heads are found first with the photo Sims' face and pose models (`heads`, a worker each), and what's on one is left out if it's soft, and starts as it is, to be clicked, unless it's a crisp row much longer than it's high, a title over someone (2246, 2256). Large soft pieces, and large ones touching a head that aren't crisp, start as they are too. The first try, soft edges alone, also dropped small real print (2245): 13 of 39 lines on a trail board. Checked on 165 portraits, not picked on them: 14 still have something changed, most of it real writing on clothes, 46 before. After 9.02: a soft row on someone, or a short word the finder is surest of, waits for a click where it was dropped (2277), and a crisp row of thin strokes is told as too faint to change, however faint (2278); 12 of the 165 changed, 54 with something held back. The real picture
   is kept with a draft and with a painting put in the game, so its own writing can still be put back (2208 to 2210, 2222). Only a picture put on something in Make for the game has it: not Scene's backdrops, a table's finishes or decor from a photo.
-- **The capture helper: twice as quick, several people, dark videos and a camera that turns** (28 Dec 2026, waiting for a release; `capture_helper/studio_body.py`, run by
+- **The capture helper: twice as quick, several people, dark videos and a camera that turns** (28 Dec 2026; `capture_helper/studio_body.py`, run by
   `studio_export.py`). GVHMR's own models put together another way: people found in batches, each person's pictures cut out once for both big models, those two in bf16 with
   PyTorch's own attention (never fp16: a graphics card error in 6 of 9 runs), and no preview films. 8 s of video: 37 s, where GVHMR's demo took 104 to 120 s. Someone in clear view is within
   2 to 14 mm of the demo's body; in a crowd the boxes round them differ a little and so does the body, neither one better. If it stops, it's run again in ordinary precision and says so,
@@ -245,7 +245,7 @@ Create parts) fill the window.
         fix does most of it already. Where the camera travels with someone, their Sim still travels too.
       - With the turn found it was no better (three made-up turns: one better, two worse), so those shots are left to the hold above.
       - The Smooth and fix recheck on 23 clips: facing within 0.7 degrees on average, the real turns kept, the lindy's misread the same, sitting the same in 98 to 100% of frames, none under the floor. 1 to 2 s more.
-- **Children's and teens' photos** (646, 28 Dec 2026, waiting for a release). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
+- **Children's and teens' photos** (646, 28 Dec 2026). Adults' photos are read against the average grown-up (0.67 B14), young ones weren't: 2 to 15 of a face's 52 sliders sat at their ends, with
   small eyes and heavy noses. Now `youngAverage` (online.js) puts the average grown-up on the teen's or child's own head, made a child for a child (`photo_young.json`, `tools/young_faces.py`, from the 3D Facial
   Norms), and the face is carried across to the Sims as an adult's is. On four children's and five teens' photos none now sits at its end. How like the person they are wasn't measured, only looked at. Young photo
   Sims already made keep their faces.
@@ -262,17 +262,17 @@ Create parts) fill the window.
 - **A sunken tub with no floor round it** (1946, 1 Jan 2027). `drawGround` (s3view.js) draws 12 m of ground round each tub into the depth only, open at the tub, where a scene has no room or lot; not when it's seen from below.
 - **Poses saved standing, and let-go photos again** (28 Dec 2026, for the release after 8.96; 1589, 1761 to 1765). A photo Sim saved before 8.96 on furniture or in a couple pose kept the standing pose: `loadPhoto` drops a saved pose whose body is still the standing one (`sameBody`; the head
   and fingers can differ), and keeps any other. A change of a photo Sim's age draws the other half of their couple pose again. `letgo.json` is now kept by Sim ({Sim: [when, picture, ...]}; 8.96's is still read), so Undo makes the pictures theirs again, and it's trimmed whenever pictures are tidied.
+- **Asleep in bed: their feet, and where they lie** (1 Jan 2027, for the release after 9.13; 2398, 2403). The game's sleeping clips are made for under the covers, and Scene's beds stay made, so feet were 9 to
+  13 cm inside the mattress for grown-ups and up to 22 for children, on their side and on their back. `scene/bed_feet.js` raises each leg from the hip until its foot rests on the bed (`feetUp`; the foot keeps its
+  turn), as the stance is put on and for each frame of Cuddle asleep, so held Sims are right too. All 37 of the game's beds have their top at 0.718 m (`BED_TOP`), and made ones keep the game's mattress. Nothing
+  above the hips moves, and the poses that were right (relaxing, TV, music) aren't touched. A scene saved before has its legs come up too, if they were left as they were (`lainBefore`). Cribs have their own clips.
+  Sims also lay out behind the headboard of the racing car and underwater beds, which have something standing behind them: `face3d.bed_row` goes by the game's own place on the bed there.
 - **Doorways, meals, let-go photos and Find** (28 Dec 2026, in 8.96; 1701 to 1704, 1741, 1743). `doorways` (do_with.js) makes a wall across each of the lot's openings from its door's triangles; `roomBy` keeps to it first, and goes through only where nowhere else is clear. Counted at
   every ground floor doorway of one lot (288 tries): left standing in one 47 to 4, out through one 23 to 13. A table (and a dining chair) minds the lot's own things too, all but what goes under it. A removed photo Sim's pictures are noted in `<data>/studio/letgo.json` for a day, so Undo has them after
   a restart; Clear pictures keeps only the last hour's. Photos that stay with a Sim whose first one is gone aren't sent again at each Save. Find looks at make-up's kind.
 - **A photo Sim's furniture and couple poses** (28 Dec 2026, in 8.96; 1586, 1587). `loadPhoto` left the "o-" (on furniture) and "c-" (couple) poses out of what it asked for, so they stood. It sends them now,
   and `mate`, the other one's age, so a teen, an adult and an elder line up (`mateOf`, `ageOf`); `/api/face3d` takes `mate` too, as a photo Sim isn't in the save. Checked against a town Sim's: the same to the degree on every seat.
 - **The twenty-third check's small faults** (28 Dec 2026, in 8.94).
-- **Asleep in bed: their feet, and where they lie** (1 Jan 2027, for the release after 9.13; 2398, 2403). The game's sleeping clips are made for under the covers, and Scene's beds stay made, so feet were 9 to
-  13 cm inside the mattress for grown-ups and up to 22 for children, on their side and on their back. `scene/bed_feet.js` raises each leg from the hip until its foot rests on the bed (`feetUp`; the foot keeps its
-  turn), as the stance is put on and for each frame of Cuddle asleep, so held Sims are right too. All 37 of the game's beds have their top at 0.718 m (`BED_TOP`), and made ones keep the game's mattress. Nothing
-  above the hips moves, and the poses that were right (relaxing, TV, music) aren't touched. A scene saved before has its legs come up too, if they were left as they were (`lainBefore`). Cribs have their own clips.
-  Sims also lay out behind the headboard of the racing car and underwater beds, which have something standing behind them: `face3d.bed_row` goes by the game's own place on the bed there.
   - **Do** (`doing.js`, `do_with.js`, `STATION_ADDS`): 1513, 1532 to 1534, 1538, 1573: one piece per use, the first the game has; only the copied movement comes off; the view turns when the piece hides them.
     Found while trying these: a lot's own seat on a raised floor sank whoever sat on it, as `lotPiece` keeps the height in the drawing (`pieceUp`, 1584); a second table was laid through the lot's
     (`lotTable`); a new piece went through the one they got up from (1583).
@@ -490,7 +490,7 @@ Create parts) fill the window.
   a piece to the saved Sim, as the game's own premade Sims have them: rebuilt from the game's item, 32 premades' pieces match (the order of a mesh node's
   notes aside). The points are moved by the rule Studio draws them with, which is exact against Sims the current game fitted (0.000 mm) and about 2 mm off the
   2004 ones. `cc_check` lets through only an item just read from the game, unchanged but for its name and its points. All 522 of the menus' items, at every
-  age they come in, pass. A Sim with none is the same byte for byte as 8.72's. Seen on the Legacy copy (docs/PARKED.md). Jewellery is listed for the everyday
+  age they come in, pass. A Sim with none is the same byte for byte as 8.72's. Seen on the Legacy copy (docs/HISTORY.md). Jewellery is listed for the everyday
   outfit only, so it isn't worn with the others.
 - **Pictures of tops, bottoms and full outfits** (819; 25 Dec 2026, for the release after 8.71), in Try on… and the photo window's clothes list
   (`wardrobePanel`). The game keeps none, so `server_parts/clothes_pics.py` draws each from its own mesh and texture on a plain grey figure
@@ -543,7 +543,7 @@ Create parts) fill the window.
   - Copying a dance: the time guess counts the second look by how many frames it will look at (`again`; 948). Timed on two clips: about one
     found frame's worth each, and a third of that past where they were last seen, as most of those are given up on.
 - **A photo Sim's chosen bottom and made hair colour in the game, and accents in made names** (O2, 657, 661 and the text part of 724; 25 Dec 2026,
-  for the release after 8.66). All three were seen on the Legacy copy first (docs/PARKED.md).
+  for the release after 8.66). All three were seen on the Legacy copy first (docs/HISTORY.md).
   - `BOTTOM_IN_GAME` and `MADE_HAIR_IN_GAME` are on. `_new_colour` lets only a new colour of a game style through, by the records kept with made items
     (`_made_chain`); a new shape of hair wasn't looked at there, so those Sims still wore the style it was made from.
   - **Since 28 Dec 2026** (that day's Legacy sitting) new shapes and hair from Downloads go in too: `_hair_switch` names the switch a style goes in by
