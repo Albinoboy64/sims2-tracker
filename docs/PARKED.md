@@ -19,6 +19,7 @@ Everything before these went out in 9.11 to 9.15 (2 Jan 2027).
 - Mended: a face slider for the ears that did nothing in the game isn't shown any more.
 - Mended: some Sims made from a photo wore a hat or earmuffs nobody had chosen. Put them in the game again to mend ones already there.
 - Mended: 3D faces showed every teenage girl with dark brown eyes, plain brows and no make-up.
+- Going back to 9.15 or older: Sims with a slider set wider aren't listed there, and scenes where one is used in Face can't be opened. Nothing is lost: both are back on 9.16. But saving a made Sim there drops their clothes for other occasions.
 
 ## Old glasses 3D faces doesn't draw (2 Jan 2027)
 
