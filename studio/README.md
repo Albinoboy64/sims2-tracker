@@ -25,6 +25,9 @@ Create parts) fill the window.
     of each of the game's 24 stored faces is from what those sliders make, packed (58 to 80 KB). It's drawn and written on top of the sliders at every age (`GameFaces._shape`'s `rest`,
     `savedsim.face_shapes`). Glasses and jewellery are known by their meshes, as the game keeps them without their names. 15 random Sims copied, written and read back: near faces
     within 0.19 mm, no checker problems.
+    (2433) A teen girl wears the women's face texture, so `face3d.character_info` files her own layers under teen by the material's age; a file with no face for the Sim's own age (BJ Ryan, Creon Nigmos) gives the
+    nearest it has. Full beards and handlebar moustaches, and glasses from before the packs, are shapes a copy can't wear, and are said (`unread_pieces`). (2434) The dead ancestors in the game's own family trees
+    (51 in Pleasantview) have no body: `GET /api/studio/copysim/none.json` names them (about half a second) for the list to leave out, and ⋯ > Copy this Sim says so, with no Try again.
   - **Outfits** (N3): `wears` in the record, `{kind: [top or full outfit, bottom]}`; `savedsim.make` writes each kind beside the everyday one, as the game lists its own Sims', and the checker wants a whole set for each.
   - A record with a shape, an outfit for an occasion or a slider past 1.5 makes a shared file version 3, which 9.14 and older say is from a newer tracker.
   - On in the game since their Legacy sitting of 2 Jan 2027 (`OUTFITS_IN_GAME`, `OWN_FACE_IN_GAME`; docs/HISTORY.md).

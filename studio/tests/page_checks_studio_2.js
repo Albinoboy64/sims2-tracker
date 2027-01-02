@@ -1140,18 +1140,22 @@
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       const S = StudioScene.state, real = window.api, sent = [], x = () => q("#scDialog [data-sc-dlg-close]"), turn = (el, v) => { el.value = v; el.dispatchEvent(new Event("change", {bubbles: true})); };
       const spec = {name: "Arthur Roseland", sex: "m", age: "Elder", fit: {Cara: 1}, tone: 1, eye: "green", brow: "bushy", hair: "black", style: "", outfit: "", v: 2, shape: "a".repeat(16), wears: {formal: ["w:1", ""]}};
+      const gone = simsByGuid().values().find(x => Studio.copySim(x) && x.first !== "Arthur");   // (2434: one the game never made a body for)
       const items = {full: [["w:1", "embodytux_black", "", 8, 32]], under: [["w:2", "embodyunderwear_white", "", 8, 64]]};
-      window.api = async (u, b) => u === "/api/studio/copysim" ? (sent.push(b), sent.length === 1 ? {error: "they weren't there"} : {spec: JSON.parse(JSON.stringify(spec)), lost: ["their skin", "their eyes"], own: true, plain: false})
-        : String(u).includes("face3d/status") ? {state: "ready"} : String(u).includes("/api/studio/wardrobe.json") ? {items: String(u).includes("kind=underwear") ? items.under : String(u).includes("kind=outfit") ? items.full : []} : real(u, b);
+      window.api = async (u, b) => u === "/api/studio/copysim" ? (sent.push(b), sent.length === 1 ? {error: "they weren't there"} : sent.length === 2 ? {error: "the game never made a body for them", final: true} : {spec: JSON.parse(JSON.stringify(spec)), lost: ["their skin", "their eyes"], own: true, plain: false})
+        : String(u).includes("copysim/none.json") ? {none: [gone.guid]} : String(u).includes("face3d/status") ? {state: "ready"} : String(u).includes("/api/studio/wardrobe.json") ? {items: String(u).includes("kind=underwear") ? items.under : String(u).includes("kind=outfit") ? items.full : []} : real(u, b);
       try {
         StudioScene.forMaker("copy"); await until(() => q("#scCopyList [data-sc-copy]"), "who to copy");
         turn(q("#scCopyFind"), "roseland"); q("#scCopyFind").oninput();
         const shown = qa("#scCopyList [data-sc-copy]").filter(b => !b.closest("li").hidden); ok(shown.length && shown.every(b => /roseland/i.test(b.textContent)), "found by name");
         ok(!qa("#scCopyList [data-sc-copy]").some(b => /Toddler|Baby/.test(b.textContent)), "children and older only");
+        ok(gone && !q(`#scCopyList [data-sc-copy="${gone.guid}"]`), "nobody without a body");
         shown.find(b => /Arthur/.test(b.textContent)).click();
         ok(/weren't there/.test((await until(() => q("#scCopyAgain"), "said")).closest("#scCopyWait").textContent), "why it couldn't"); q("#scCopyAgain").click();
+        ok(/never made a body for them\.$/.test((await until(() => !q("#scCopyAgain") && q("#scCopyWait [role=alert]"), "said")).textContent), "and no Try again where it can't help");
+        q("#scCopyOther").click(); (await until(() => q(`#scCopyList [data-sc-copy="${sim("Arthur").guid}"]`), "the list again")).click();
         await until(() => q("#scNwBox") && !q("#scNwBox").inert, "their window");
-        const ph = StudioScene.photoOpen; eq([sent[1].guid, ph.spec.name, ph.age, ph.spec.shape], [sim("Arthur").guid, "Arthur Roseland", "Elder", "a".repeat(16)]);
+        const ph = StudioScene.photoOpen; eq([sent[2].guid, ph.spec.name, ph.age, ph.spec.shape], [sim("Arthur").guid, "Arthur Roseland", "Elder", "a".repeat(16)]);
         ok(/Copied from Arthur Roseland\. Arthur stays as they are\..*couldn't be copied: their skin and their eyes/s.test(q(".sc-copysaid").textContent), "what couldn't be copied");
         ok(q("#scPhShapeSay"), "said that the face keeps its own shape");
         q('[data-nw-face="Cban"]').click(); ok(!ph.spec.shape && !q("#scPhShapeSay"), "another face: that shape goes"); q("#scNwBack").click(); eq(ph.spec.shape, "a".repeat(16), "and comes back with the last face");

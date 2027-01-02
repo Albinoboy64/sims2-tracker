@@ -12,27 +12,32 @@
       await face3dReady(here, s => waitText(box, `Reading the game's 3D files${s.progress?.pct == null ? "…" : `: ${s.progress.pct}%`}`));
       const got = await api("/api/studio/copysim", {hood, guid});
       if (!here()) return;   // (closed meanwhile)
-      if (got?.error || !got?.spec) throw new Error(got?.error || "the tracker didn't send them");
+      if (got?.error || !got?.spec) throw Object.assign(new Error(got?.error || "the tracker didn't send them"), {body: got});
       newSim(got.spec, {name: who || got.spec.name, lost: got.lost || [], own: !!got.own, plain: !!got.plain});
       S.backTo = back;
     } catch (er) {
       if (!here() || !er.message) return;
-      box.innerHTML = `<p class="hint sc-err" role="alert">${esc(couldnt(`copy ${who || "them"}`, er))}</p><div class="sc-tools"><button type="button" class="btn small" id="scCopyAgain">Try again</button><button type="button" class="btn small" id="scCopyOther">Choose another Sim</button></div>`;
-      box.querySelector("#scCopyAgain").onclick = () => copyFrom(hood, guid, who);
-      box.querySelector("#scCopyOther").onclick = () => copySimDialog(hood);
-      box.querySelector("#scCopyAgain").focus();
+      box.innerHTML = `<p class="hint sc-err" role="alert">${esc(couldnt(`copy ${who || "them"}`, er))}</p><div class="sc-tools">${er.body?.final ? "" : `<button type="button" class="btn small" id="scCopyAgain">Try again</button>`}<button type="button" class="btn small" id="scCopyOther">Choose another Sim</button></div>`;
+      const again = box.querySelector("#scCopyAgain"), other = box.querySelector("#scCopyOther");   // (2434: none where trying again can't help)
+      if (again) again.onclick = () => copyFrom(hood, guid, who);
+      other.onclick = () => copySimDialog(hood);
+      (again || other).focus();
     }
   }
   let copyTok = 0;
   async function copySimDialog(hood = S.scene.hood) {
     const tok = ++copyTok;
     let d = hoodNow(hood);
+    dialog("Copy a Sim", `<div id="scCopyWait">${loadingHtml(`Reading ${esc(hoodLabel(hood))}`)}</div>`, null);
+    const wait = $("#scCopyWait"), left = () => tok !== copyTok || !S.open || !wait?.isConnected;   // (closed or changed meanwhile)
     if (!d) {
-      dialog("Copy a Sim", loadingHtml(`Reading ${esc(hoodLabel(hood))}`), null);
-      try { d = await hoodData(hood); } catch (er) { if (tok !== copyTok || !S.open) return; toast(couldnt(`open ${hoodLabel(hood)}`, er), true); if (hood === S.scene.hood) return closeDialog(); return copySimDialog(); }
-      if (tok !== copyTok || !S.open) return;
+      try { d = await hoodData(hood); } catch (er) { if (left()) return; toast(couldnt(`open ${hoodLabel(hood)}`, er), true); if (hood === S.scene.hood) return closeDialog(); return copySimDialog(); }
+      if (left()) return;
     }
-    const all = d.sims.filter(copyAble).sort((a, b) => (b.playable - a.playable) || (!!a.dead - !!b.dead) || fullName(a).localeCompare(fullName(b)));
+    // (2434) the dead ancestors in the game's own family trees have no body to copy; if the tracker can't say who they are, they're listed and say so
+    const none = new Set((await api(`/api/studio/copysim/none.json?hood=${encodeURIComponent(hood)}`).catch(() => null))?.none);
+    if (left()) return;
+    const all = d.sims.filter(x => copyAble(x) && !none.has(x.guid)).sort((a, b) => (b.playable - a.playable) || (!!a.dead - !!b.dead) || fullName(a).localeCompare(fullName(b)));
     const row = x => `<li><button type="button" class="sc-addrow haspic" data-sc-copy="${x.guid}" data-find="${esc(fullName(x).toLowerCase())}">${facePic(d, hood, x)}<b>${esc(fullName(x))}</b><small>${esc(x.age)}${x.dead ? ", died" : ""}</small></button></li>`;
     const group = (title, list) => list.length ? `<div class="sc-addgrp"><h4>${title}</h4><ul class="sc-addlist">${list.map(row).join("")}</ul></div>` : "";
     dialog("Copy a Sim", `<p class="hint sc-copyhint">Their face, colours, hair and clothes go into a new Sim for you to change. The Sim you copy stays as they are.</p>`

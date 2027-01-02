@@ -274,6 +274,52 @@ def _int_of(v):
         return 0
 
 
+def unread_pieces(charfile, ages):
+    """(a beard or moustache, glasses or jewellery named the older way): what a Sim wears on their face at these ages (digits) that a copy can't.
+    The game makes its full beards and handlebar moustaches as shapes, often with nothing in the face's layers (Albany Capp, Joe Graham). About a
+    dozen of Maxis's own elders have glasses from before the packs (Cornelia and Gunther Goth), in a shape named "0x<id>_age<N>_<k>", which
+    stored_pieces doesn't read."""
+    import face3d
+    beard = older = False
+    for t, g, i, i2, off, size, comp in face3d._package_index(charfile):
+        if t == face3d.T_SHPE:
+            try:
+                d = face3d.read_res(charfile, off, size, comp)
+            except (OSError, ValueError, struct.error, IndexError):
+                continue
+            m = re.search(rb"(0x[0-9a-f]{6,8}_|!)age[%s]_[1-9]\d*_(?:shpe|gmnd)" % ages.encode(), d)
+            if m and re.search(rb"beard|mustache", d):
+                beard = True
+            elif m and m.group(1) != b"!":
+                older = True
+    return beard, older
+
+
+def has_body(charfile):
+    """(2434) Whether the game ever made a body for this Sim: the dead ancestors in its own family trees have only a name and a picture."""
+    import face3d
+    return any(e[0] == face3d.T_AGED for e in face3d._package_index(charfile))
+
+
+def cant_copy(h, hood_key):
+    """GET /api/studio/copysim/none.json?hood=: {"none": [guids]}, who the Copy a Sim window leaves out, as the game never made a body for them."""
+    import face3d
+    import server
+    hood = hood_key if isinstance(hood_key, str) and server.HOOD_KEY_RE.fullmatch(hood_key) and h.store.stamp(hood_key) is not None else None
+    folder = h.watcher.hood_path(hood) if hood else None
+    if not folder:
+        return {"none": []}
+    files, none = face3d.hood_characters(folder), []
+    for sim in (h.store.hood(hood) or {}).get("sims", []):
+        if sim.get("age") in COPY_AGES and not sim.get("species") and sim["guid"] in files:
+            try:
+                if not has_body(files[sim["guid"]]):
+                    none.append(sim["guid"])
+            except OSError:   # (the game has it open: it stays in the list)
+                continue
+    return {"none": none}
+
+
 def copied_look(planner, charfile, info, sim):
     """(a photo Sim's fields for a Sim's colours, make-up, glasses, hair and clothes, [what couldn't be copied, in words])."""
     import face3d
@@ -281,7 +327,11 @@ def copied_look(planner, charfile, info, sim):
     bits = face3d.AGE_BITS[stage] | (64 if stage == 3 else 0)
     lost, idx, aged = [], planner.install.idx, _aged(charfile, bits)
     faces = info["faces"]
-    layers = list((faces.get(7) if sim["age"] == "Young Adult" else None) or faces.get(stage) or (faces.get(7) if stage == 3 else None) or [])
+    young = sim["age"] == "Young Adult"
+    # (2433) a file with no face for their own age: the nearest it has (Maxis left BJ Ryan and Creon Nigmos, adults, only their elder ones)
+    near = sorted((a for a in faces if faces[a]), key=lambda a: abs((3.5 if a == 7 else a) - stage))
+    at = next((a for a in ((7, 3) if young else (3, 7) if stage == 3 else (stage,)) if faces.get(a)), near[0] if near else stage)
+    layers = list(faces.get(at) or [])
     genes = sim.get("genes") or {}
     first = lambda k: ((genes.get(k) or [""])[0] or "")
     custom = lambda: photo_custom_items(planner, sex, stage)
@@ -341,14 +391,17 @@ def copied_look(planner, charfile, info, sim):
             paint += 1
         else:
             odd += 1
-    if layers and not eyes:
+    if not layers:
+        lost += ["their eyes", "their brows", "their make-up"]
+    elif not eyes:
         lost.append("their eyes")
     if makeup:
         out["makeup"] = makeup
     if cmk:
         out["cmk"] = cmk
-    if hairs > bool(out.get("beard")):
-        lost.append("some of their facial hair")
+    shaped, older = unread_pieces(charfile, "".join(str(a) for a in sorted({stage, at})))
+    if hairs > bool(out.get("beard")) or shaped:
+        lost.append("some of their facial hair" if hairs else "their facial hair")
     if paint:
         lost.append("their painted face")
     if odd:
@@ -356,10 +409,11 @@ def copied_look(planner, charfile, info, sim):
     if any(k in out for k in ("skin", "eyeg", "hairg", "cmk")):
         out["fmt"] = PHOTO_FORMAT
     saved = face3d.stored_pieces(charfile)
-    acc, more = worn_looks(planner, (saved.get(7) if sim["age"] == "Young Adult" else None) or saved.get(stage) or [], stage, sex)
+    pieces_at = stage if at == 7 or saved.get(stage) else at   # (the ages the table has: a young adult's are an adult's)
+    acc, more = worn_looks(planner, (saved.get(7) if young else None) or saved.get(stage) or saved.get(at) or [], pieces_at, sex)
     if acc:
         out["acc"] = acc
-    if more:
+    if more or older:
         lost.append("some of their jewellery or glasses")
     # hair and clothes, by the parts they wear at this age
     own = next((v for a, v in sorted(info["outfits_by_age"].items()) if a & bits and v), {})
@@ -421,6 +475,8 @@ def copy_sim(h, sc, body):
     f = face3d.character_file(folder, sim["guid"])
     if not f:
         raise Bad("the game hasn't saved a 3D face for this Sim yet")
+    if not has_body(f):   # (2434: trying again can't help)
+        return {"error": "the game never made a body for them", "final": True}
     planner = h._get_planner()
     if not h._planner_ready(planner):
         raise Bad("the game's 3D files aren't read yet")

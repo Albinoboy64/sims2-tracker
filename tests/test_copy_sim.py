@@ -143,16 +143,17 @@ class CopiedLook(unittest.TestCase):
     OUTFITS = {"000000a0:00000001": ["casie_ambodytux_black", 0, 8, 2, 32, 8, 4], "000000a0:00000002": ["ambodytux_black", 0, 8, 2, 32, 8, 0], "000000a0:00000003": ["amtopshirt_red", 0, 8, 2, 7, 4, 0],
                "000000a0:00000004": ["ambottomjeans_blue", 0, 8, 2, 7, 16, 0], "000000a0:00000005": ["ambodytrunks_red", 0, 4, 2, 8, 8, 0], "000000a0:00000006": ["casie_ambodyodd_red", 0, 8, 2, 64, 8, 4]}
 
-    def look(self, layers, clothes, aged=None, sim=None, pieces=()):
+    def look(self, layers, clothes, aged=None, sim=None, pieces=(), faces=None, unread=(False, False)):
         hair = [{"key": "000000b0:00000001", "name": "amhairshort_black", "colour": "black", "sex": "m", "ages": 8, "fam": "f", "cc": False, "tone": ""},
                 {"key": "000000b0:00000002", "name": "amhairshort_brown", "colour": "brown", "sex": "m", "ages": 8, "fam": "f", "cc": False, "tone": ""}]
         p = types.SimpleNamespace(install=types.SimpleNamespace(idx={"outfits": self.OUTFITS, "gzps": {}, "overlays": {}, "cc_from": 1}), _hair_db=lambda: {"by_key": {}, "parts": []})
-        info = {"sex": "m", "faces": {3: layers}, "outfits_by_age": {8: clothes}}
+        info = {"sex": "m", "faces": {3: layers} if faces is None else faces, "outfits_by_age": {8: clothes}}
         with mock.patch.object(studio, "_aged", return_value=aged or {"skincolor": "00000001-0000-0000-0000-000000000000", "haircolor": "00000001-0000-0000-0000-000000000000"}), \
              mock.patch.object(studio, "photo_hair_db", return_value={"parts": hair, "by_key": {x["key"]: x for x in hair}}), \
              mock.patch.object(studio, "photo_custom_items", return_value={"skin": [], "hair": [], "eye": [], "makeup": {}}), \
              mock.patch.object(studio, "hat_hair", return_value=None), mock.patch.object(face3d, "stored_pieces", return_value={3: list(pieces)}), \
-             mock.patch.object(studio, "_is_cc", return_value=False), mock.patch.object(studio, "worn_looks", return_value=({}, 0)):
+             mock.patch.object(studio, "_is_cc", return_value=False), mock.patch.object(studio, "worn_looks", return_value=({}, 0)), \
+             mock.patch.object(studio, "unread_pieces", side_effect=lambda f, ages: setattr(self, "ages", ages) or unread):
             return studio.copied_look(p, "x", info, dict({"age": "Adult", "genes": {}}, **(sim or {})))
 
     def test_everything_of_the_games_own(self):
@@ -183,6 +184,68 @@ class CopiedLook(unittest.TestCase):
                                 "their everyday and swimwear clothes"])
         self.assertNotIn("wears", got)
         self.assertEqual((got["outfit"], got["style"], got["tone"]), ("", "", 2))
+
+
+    def test_a_file_without_a_face_for_their_age(self):
+        """(2433) BJ Ryan, an adult, has only his elder face's layers: the nearest there are is used, and with none at all it's said."""
+        elder = ["emface-s2", "uuface-eye-gray", "uuface-browtweased-grey"]
+        got, lost = self.look([], {}, faces={4: elder})
+        self.assertEqual((got["eye"], got["brow"], lost), ("gray", "tweased", []))
+        self.assertEqual(self.ages, "34", "and what's on that face is looked for at its age")
+        got, lost = self.look([], {}, faces={1: ["cuface-s2", "uuface-eye-green"], 4: elder}, sim={"age": "Adult"})
+        self.assertEqual(got["eye"], "gray", "the nearer age")
+        got, lost = self.look([], {}, faces={})
+        self.assertEqual((got["eye"], got["brow"], lost), ("dkbrown", "combed", ["their eyes", "their brows", "their make-up"]))
+
+    def test_shapes_on_the_face_a_copy_cant_wear_are_said(self):
+        bare = ["amface-s1", "uuface-eye-green", "uuface-browbushy-black"]
+        self.assertEqual(self.look(bare, {}, unread=(True, False))[1], ["their facial hair"])
+        self.assertEqual(self.look(bare + ["uuface-stubble1-black"], {}, unread=(True, False))[1], ["some of their facial hair"])
+        self.assertEqual(self.look(bare, {}, unread=(False, True))[1], ["some of their jewellery or glasses"])
+
+
+@unittest.skipUnless(studio, "the studio folder isn't here")
+class CharacterFiles(helpers.TempCase):
+    """Read from character files laid out as the game's are."""
+    @staticmethod
+    def face(name, *layers):
+        s7 = lambda b: bytes([len(b)]) + b   # (a text with its length first)
+        return (s7(b"cMaterialDefinition") + s7(name) + b"numTexturesToComposite" + s7(b"%d" % len(layers))
+                + b"".join(s7(b"baseTexture%d" % n) + s7(x.encode()) for n, x in enumerate(layers)))
+
+    def file(self, n, parts):
+        return helpers.package(os.path.join(self.tmp, "N001_User%05d.package" % n), [(t, 1, k, d, False) for k, (t, d) in enumerate(parts, 1)])
+
+    def info(self, n, age, sex, *faces):
+        return face3d.character_info(self.file(n, [(face3d.T_AGED, helpers.gzps(age=age, gender=sex, name="skin"))] + [(face3d.T_MATD, self.face(*f)) for f in faces]))["faces"]
+
+    def test_a_teen_girls_own_face(self):
+        """(2433) The game gives teen girls the women's face texture, so their eyes, brows and make-up were filed as a woman's and a copy lost them."""
+        girl = ["afface-s2", "uuface-eye-green", "uuface-lip-black", "uuface-browtweased-blond"]
+        woman, old = ["afface-s2", "uuface-eye-gray", "uuface-browbushy-blond"], ["efface-s2", "uuface-eye-gray", "uuface-browbushy-grey"]
+        for order in (0, 1):   # (whichever comes first in the file)
+            with self.subTest(order=order):
+                two = [(b"ss_customFace_0xe0d220f_2_1_cmpm", *girl), (b"ss_customFace_0xe0d2210_3_1_cmpm", *woman)][::-1 if order else 1]
+                got = self.info(1 + order, 4, 1, (b"ss_customFace_0xe0d2211_4_1_cmpm", *old), *two)
+                self.assertEqual((got[2], got[3], got[4]), (girl, woman, old))
+        self.assertEqual(self.info(3, 4, 1, (b"ss_0xd421b06_cmpm", *girl), (b"ss_0xad421b07_cmpm", *old))[2], girl, "materials that say no age (older saves)")
+        self.assertNotIn(2, self.info(4, 8, 1, (b"ss_customFace_0xe0d2210_3_1_cmpm", *woman)), "a woman has no teen face")
+        boy, man = ["tmface-s2", "uuface-eye-green"], ["amface-s2", "uuface-eye-gray"]
+        self.assertEqual(self.info(5, 4, 2, (b"ss_customFace_0xe0d220f_2_1_cmpm", *boy), (b"ss_customFace_0xe0d2210_3_1_cmpm", *man)), {2: boy, 3: man})
+
+    def test_who_has_a_body(self):
+        """(2434) the dead ancestors in the game's own family trees are only a name and a picture"""
+        self.assertFalse(studio.has_body(self.file(1, [(face3d.T_OBJD, b"\0" * 0x60)])))
+        self.assertTrue(studio.has_body(self.file(2, [(face3d.T_OBJD, b"\0" * 0x60), (face3d.T_AGED, helpers.gzps(age=8, gender=1, name="skin"))])))
+
+    def test_shapes_the_copy_cant_read(self):
+        s7 = lambda b: bytes([len(b)]) + b   # (a text with its length first)
+        shape = lambda name, *more: (face3d.T_SHPE, s7(b"cShape") + s7(name + b"_shpe") + b"".join(map(s7, more)))
+        for name, more, ages, want in ((b"##0x7f00ac88!0xcdaf77b2_age4_10", [b"frame", b"lens"], "4", (False, True)), (b"##0x7f00ac88!0xcdaf77b2_age4_00", [b"face"], "4", (False, False)),
+                                       (b"#0x7f00ac88!0xcdaf77b2_age4_10", [b"frame"], "3", (False, False)), (b"#0x6f0012ad!age4_10", [b"frame"], "4", (False, False)),
+                                       (b"#0x6f0012ad!age3_10", [b"mustache_l1"], "37", (True, False)), (b"0x2d2e5d72_age4_10", [b"beard"], "4", (True, False))):
+            with self.subTest(name=name, ages=ages):
+                self.assertEqual(studio.unread_pieces(self.file(1, [shape(name, *more)]), ages), want)
 
 
 @unittest.skipUnless(studio, "the studio folder isn't here")
@@ -244,8 +307,26 @@ class CopyRoute(unittest.TestCase):
                 self.copy({"age": age, "guid": "00000001"})
         with mock.patch.object(face3d, "character_file", return_value=None), self.assertRaisesRegex(studio.Bad, "hasn't saved a 3D face"):
             self.copy({"age": "Adult", "guid": "00000001"})
-        with mock.patch.object(face3d, "character_file", return_value="x.package"), self.assertRaisesRegex(studio.Bad, "aren't read yet"):
+        with mock.patch.object(face3d, "character_file", return_value="x.package"), mock.patch.object(studio, "has_body", return_value=True), self.assertRaisesRegex(studio.Bad, "aren't read yet"):
             self.copy({"age": "Adult", "guid": "00000001"})
+
+    def test_no_body_is_final(self):
+        """(2434) no Try again, as it can't help"""
+        with mock.patch.object(face3d, "character_file", return_value="x.package"), mock.patch.object(studio, "has_body", return_value=False):
+            self.assertEqual(self.copy({"age": "Elder", "guid": "00000001"}), {"error": "the game never made a body for them", "final": True})
+
+    def test_who_is_left_out_of_the_list(self):
+        sims = [{"guid": "00000001", "age": "Elder"}, {"guid": "00000002", "age": "Adult"}, {"guid": "00000003", "age": "Toddler"}, {"guid": "00000004", "age": "Adult", "species": "cat"},
+                {"guid": "00000005", "age": "Adult"}, {"guid": "00000006", "age": "Adult"}]
+        h = types.SimpleNamespace(store=types.SimpleNamespace(stamp=lambda k: 1, hood=lambda k: {"sims": sims}), watcher=types.SimpleNamespace(hood_path=lambda k: "x"))
+
+        def body(f):
+            if f == "5":
+                raise OSError("in use")
+            return f == "2"
+        with mock.patch.object(face3d, "hood_characters", return_value={"0000000%d" % n: str(n) for n in range(1, 6)}), mock.patch.object(studio, "has_body", side_effect=body):
+            self.assertEqual(studio.cant_copy(h, "1~N001"), {"none": ["00000001"]}, "one the game has open, or with no file, stays in the list and says why")
+            self.assertEqual(studio.cant_copy(h, "../x"), {"none": []})
 
 
 if __name__ == "__main__":

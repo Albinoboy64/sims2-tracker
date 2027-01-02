@@ -18,6 +18,13 @@ Everything before these went out in 9.11 to 9.15 (2 Jan 2027).
 - Mended: Sims made from a photo had far too strong a face in the game from a distance. Put them in the game again to mend ones already there.
 - Mended: a face slider for the ears that did nothing in the game isn't shown any more.
 - Mended: some Sims made from a photo wore a hat or earmuffs nobody had chosen. Put them in the game again to mend ones already there.
+- Mended: 3D faces showed every teenage girl with dark brown eyes, plain brows and no make-up.
+
+## Old glasses 3D faces doesn't draw (2 Jan 2027)
+
+About a dozen of Maxis's own dead elders (Cornelia, Victor and Gunther Goth, Simon Crumplebottom, Mary Melons, Contessa Capp) have glasses from before the packs: the shape is named
+`0x<id>_age4_10` and names one of the game's own materials, where newer ones are `!age4_10` with a material of the Sim's own. `face3d.stored_pieces` reads only the newer
+kind, so 3D faces shows them without. Copy a Sim says they couldn't be copied (`copy_sim.unread_pieces`).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 

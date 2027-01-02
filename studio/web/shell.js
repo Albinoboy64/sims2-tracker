@@ -265,7 +265,7 @@
       <p><b>Put the last face back</b> undoes a new face. For more than one kind of wear, choose it in <b>Clothes for</b> on the <b>Hair and clothes</b> tab. Their name, personality and aspiration are chosen in Create-a-Sim, as the Sim Bin has no place for them.</p>`},
     {id: "sim-copy", part: "photo", t: "How do I copy a Sim and change them?", b: `
       <p>On a Sim's page, press <b>⋯</b>, then <b>Copy this Sim</b>. Or press <b>Copy a Sim…</b> in <b>Sim maker</b>, and choose anyone from child to elder. The copy has their face, skin, eyes, hair, make-up, glasses, jewellery and all their clothes, for you to change. The Sim you copied stays as they are.</p>
-      <p>Anything that couldn't be copied is listed in the window. Some Sims' faces, such as the Goths', can't be made with sliders: the copy keeps that shape, and the sliders change it from there. Picking a new face to start from drops it.</p>`},
+      <p>Anything that couldn't be copied is listed in the window. Some Sims' faces, such as the Goths', can't be made with sliders: the copy keeps that shape, and the sliders change it from there. Picking a new face to start from drops it. Some dead relatives in the game's own family trees have only a name and a picture, so they can't be copied.</p>`},
     {id: "sim-wide", part: "photo", t: "How do I move the face sliders further?", b: `
       <p>Tick <b>Wider sliders</b> under the face sliders, or under Scene's own <b>Face</b> sliders. Each then goes as far as the face still looks right, up to twice as far. 100 here is about two thirds of the way along the same slider in Create-a-Sim.</p>
       <p>Unticking it never changes a face: a slider already past 100 stays where it is.</p>`},

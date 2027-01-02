@@ -1938,7 +1938,7 @@ class GameFaces:
 def character_info(charfile):
     """Sex, face textures per age and hair parts from a character file."""
     info = {"sex": None, "faces": {}, "hair": [], "outfits": {}, "outfits_by_age": {}}
-    ageds, refs = [], []
+    ageds, refs, teens = [], [], None
     for t, g, i, i2, off, size, comp in _package_index(charfile):
         if t == T_AGED:
             d = read_res(charfile, off, size, comp)
@@ -1963,7 +1963,12 @@ def character_info(charfile):
                         am = re.search(rb"_(\d)_\d+_cmpm", d[:300])
                         age = int(am.group(1)) if am and int(am.group(1)) in (0, 1, 2, 3, 4, 7) else None   # (7: young adult)
                     if age is not None and len(names) >= 2:
-                        info["faces"][age] = [skin] + [n for n in names if n != skin]
+                        layers = [skin] + [n for n in names if n != skin]
+                        if age == 3 and bare(skin)[:2] == "af" and re.search(rb"_2_\d+_cmpm", d[:300]):
+                            teens = layers   # (2433, below; a woman's own, wherever it is in the file, counts for 3)
+                            info["faces"].setdefault(3, layers)
+                        else:
+                            info["faces"][age] = layers
         elif t == T_3IDR:
             d = read_res(charfile, off, size, comp)
             if len(d) < 12:
@@ -1977,6 +1982,12 @@ def character_info(charfile):
                     refs.append("%08x:%08x" % (gg, ii) if tt == T_GZPS else None)
                 if tt == T_GZPS:
                     info["hair"].append("%08x:%08x" % (gg, ii))
+    # (2433) a teen girl wears the women's face texture, so the skin's name alone says 3 (a woman): hers is the one whose material says 2, or in
+    # older saves, whose materials say no age, the woman's (the same layers in every teen girl of the game's own neighbourhoods)
+    if 2 not in info["faces"] and info["sex"] != "m" and (teens or any((_int_or(a.get("age")) & 39) for a in ageds)):   # (39: teens and younger)
+        teens = teens or (info["faces"].get(3) if bare((info["faces"].get(3) or [""])[0])[:2] == "af" else None)
+        if teens:
+            info["faces"][2] = list(teens)
     # The Sim's outfits, per life stage (each stage's record has its own "age" bits): list k has key
     # lk<k> = category << 16 | part, and entries le<k>_<j> pointing into the character's first part list
     # (checked: everyday hair, face and body point at the Sim's own parts; an adult's elder record lists elder clothes).
