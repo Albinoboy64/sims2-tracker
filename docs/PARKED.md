@@ -8,18 +8,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 9.11 to 9.15 (2 Jan 2027).
-
-- Photo Sims is now Sim maker, with two more ways to start: New Sim…, with no photo, and Copy a Sim….
-- New Sim: choose their sex and age, start from the plain face, one of the game's faces or a random one, then change anything about them.
-- Copy a Sim (also under ⋯ on a Sim's page): a new Sim with their face, skin, eyes, hair, make-up, glasses, jewellery and clothes, for you to change. The Sim you copy stays as they are.
-- Clothes for: choose what a Sim you've made wears every day and for formal wear, pyjamas, underwear, swimwear, athletic wear and outerwear.
-- Wider sliders: tick it to move each face slider as far as it still looks right, up to twice as far. It's off to start with, and in Scene's Face too.
-- Mended: Sims made from a photo had far too strong a face in the game from a distance. Put them in the game again to mend ones already there.
-- Mended: a face slider for the ears that did nothing in the game isn't shown any more.
-- Mended: some Sims made from a photo wore a hat or earmuffs nobody had chosen. Put them in the game again to mend ones already there.
-- Mended: 3D faces showed every teenage girl with dark brown eyes, plain brows and no make-up.
-- Going back to 9.15 or older: Sims with a slider set wider aren't listed there, and scenes where one is used in Face can't be opened. Nothing is lost: both are back on 9.16. But saving a made Sim there drops their clothes for other occasions.
+Everything waiting here went out in 9.11 to 9.16 (2 Jan 2027).
 
 ## Old glasses 3D faces doesn't draw (2 Jan 2027)
 
