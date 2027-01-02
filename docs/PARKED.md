@@ -8,10 +8,7 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 9.11 to 9.14 (1 Jan 2027).
-
-- A photo Sim wearing some lipsticks and eyeshadows couldn't be put in the game, even when Studio had chosen the lipstick. They can now.
-- Photo Sims are offered only the make-up your game has. If one wears something it doesn't have, they go in without it and you're told.
+Everything waiting here went out in 9.11 to 9.15 (2 Jan 2027).
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
