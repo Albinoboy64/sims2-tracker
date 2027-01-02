@@ -26,6 +26,7 @@ import os
 import re
 import struct
 
+import ccscan
 import dbpf
 import face3d
 from ts2gen import lxnr
@@ -295,13 +296,20 @@ def _usable(pkg, ents, a):
 
 
 def overlay_families(install):
-    """{overlay name ("uuface_eye_dkblue"): family GUID} from the install's Skins packages, read once."""
+    """{face texture, with _ for - ("uuface_eye_dkblue"): family GUID} of the install's face overlays, read once. Each overlay in the Skins
+    packages is followed to its material and so to the texture it paints, when the install has that texture. (2428: thirteen pieces of
+    make-up have records named another way than their textures, so looking them up by name alone found nothing.) The records' own names
+    are in it too, for an overlay whose material can't be read."""
+    from studio import cc_check
+    from studio.makeup import game_refs
     got = _OVERLAYS.get(install)
     if got is not None:
         return got
-    out = {}
+    out, found, models = {}, [], []   # found: [(hidden from Create-a-Sim, its material's (group, instance), family)]
     for root, dirs, files in os.walk(install):
         dirs.sort()
+        if os.path.basename(root).lower() in ("3d", "sims3d"):
+            models += [os.path.join(root, f) for f in sorted(files) if f.lower().endswith(".package")]
         for f in sorted(files):
             if f.lower() != "skins.package":
                 continue
@@ -309,6 +317,7 @@ def overlay_families(install):
                 pkg = dbpf.Package(os.path.join(root, f))
             except (OSError, ValueError):
                 continue
+            lists = {e[1:3]: e for e in pkg.entries if e[0] == T_IDR}
             for e in pkg.entries:
                 if e[0] != T_OVERLAY:
                     continue
@@ -320,8 +329,32 @@ def overlay_families(install):
                 name, fam = str(p.get("name", "")).lower(), str(p.get("family", "")).lower()
                 if name and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", fam):
                     out.setdefault(name, fam)
-    _OVERLAYS[install] = out
-    return out
+                    try:
+                        ref = game_refs(pkg.data(lists[e[1:3]]))[int(p.get("materialkeyidx", 0))]
+                        if str(p.get("species", 1)) == "1" and ref[0] == T_TXMT:
+                            found.append((int(p.get("flags", 0)) & 1, ref[1:3], fam))
+                    except (KeyError, IndexError, ValueError, TypeError, struct.error):
+                        pass
+    wanted, paints, pictures = {m for _, m, _ in found}, {}, set()
+    for path in models:
+        try:
+            pkg = dbpf.Package(path)
+        except (OSError, ValueError):
+            continue
+        for e in pkg.entries:
+            if e[0] == cc_check.T["TXTR"]:
+                pictures.add(e[2])
+            elif e[0] == T_TXMT and e[1:3] in wanted:
+                try:
+                    paints[e[1:3]] = cc_check.read_rcol(pkg.data(e), T_TXMT)["block"]["props"].get("stdMatBaseTextureName", "").lower()
+                except (cc_check.Bad, OSError, ValueError, struct.error):
+                    continue
+    by_texture = {}
+    for _, m, fam in sorted(found, key=lambda x: x[0]):   # (one Create-a-Sim shows before a hidden one)
+        if paints.get(m) and ccscan.name_key(paints[m], cc_check.T["TXTR"])[1] in pictures:
+            by_texture.setdefault(paints[m].replace("-", "_"), fam)
+    _OVERLAYS[install] = {**out, **by_texture}
+    return _OVERLAYS[install]
 
 
 # ---------------------------------------------------------------- the face
@@ -388,7 +421,7 @@ def _far_offsets(planner, gf, w, age, s01):
             if not m:
                 continue
             x *= gf.scale(s, age, x)
-            done = set()   # (2428: a slider's far mesh has a point for each triangle's corner, so a texture place comes several times and counts once)
+            done = set()   # (2430: a slider's far mesh has a point for each triangle's corner, so a texture place comes several times and counts once)
             for q, (u, v) in zip(m.v, m.uv):
                 k = face3d._key(u, v)
                 i, js = al.get(k), at.get(k)

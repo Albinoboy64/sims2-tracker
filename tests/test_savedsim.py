@@ -102,7 +102,7 @@ class PickClothes(unittest.TestCase):
 
 class FarFaces(unittest.TestCase):
     def test_a_slider_counts_once_at_each_place(self):
-        """2428: a slider's far-detail mesh has a point for each triangle's corner, so its move went on five to ten times over and a photo Sim's face
+        """2430: a slider's far-detail mesh has a point for each triangle's corner, so its move went on five to ten times over and a photo Sim's face
         was far too strong from across the room."""
         mesh = lambda v, uv: types.SimpleNamespace(v=v, uv=uv)   # noqa: E731
         a, b = (0.1, 0.2), (0.3, 0.4)
@@ -494,6 +494,50 @@ class SavedSimTests(unittest.TestCase):
         wld._game_ti = {k for k in wld._game_ti if k >> 32 != cc.T["TXTR"]}
         self.refused(self.adult["raw"], "isn't one of the game's own", wld)
 
+    def test_every_piece_of_make_up_offered_goes_in(self):
+        """(2428) Thirteen couldn't: their records are named another way than their textures, and the checker didn't know the twelve that came with
+        Open for Business. Studio puts five of those on by itself. Every one in the list, and every eye, brow and beard, at an age that wears it."""
+        from unittest import mock
+        table = studio_server.photo_makeup()
+        self.assertTrue(all("adult" in item["ages"] for items in table.values() for item in items.values()))
+        face = []   # (the same face each time, worked out once: one of each kind on a Sim, 26 Sims)
+
+        def shapes(*a, real=ss.face_shapes):
+            face[:] = face or [real(*a)]
+            return face[0]
+        sims = []
+        with mock.patch.object(ss, "face_shapes", shapes):
+            for n in range(max(map(len, table.values()))):
+                wears = {kind: list(items)[n] for kind, items in table.items() if n < len(items)}
+                with self.subTest(wears=wears):
+                    sims.append((wears, _build("Adult", "f", 2, makeup=wears)["raw"]))
+        self.assertEqual(sum(len(wears) for wears, _ in sims), 53)
+        world = world_for([raw for _, raw in sims])
+        for wears, raw in sims:
+            with self.subTest(wears=wears):
+                self.assertLessEqual(set(wears.values()), set(self.layers(raw)))
+                rep = cc.check_saved_sim(raw, world)
+                self.assertTrue(rep.ok, rep.problems)
+        known = ss.overlay_families(LEGACY)
+        beards = ["%s-%s" % (b, c) for b in studio_server.PHOTO_BEARDS if b for c in ss.HAIR_TONES]
+        brows = ["uuface-brow%s-%s" % (b, c) for b in studio_server.PHOTO_BROWS for c in ss.HAIR_TONES]
+        self.assertEqual([x for x in beards + brows + ["uuface-eye-" + e for e in studio_server.PHOTO_EYES] if x.replace("-", "_") not in known], [])
+
+    @staticmethod
+    def layers(raw):
+        pkg = dbpf.Package("x", raw=raw)
+        m = cc.read_rcol(next(pkg.data(e) for e in pkg.entries if e[0] == ss.T_TXMT), ss.T_TXMT)["block"]["props"]
+        return [m["baseTexture%d" % k] for k in range(int(m["numTexturesToComposite"]))]
+
+    def test_make_up_the_checker_knows_by_name(self):
+        """(2428) The longer names are let through one by one, and only as the game's own texture."""
+        amber = "uufaceonlynewmakeup-lip-alwaysamber"
+        self.assertEqual([bool(cc.LAYER.fullmatch(x)) for x in (amber, amber + "2", "uufaceonlynewmakeup-lip-other", "uufaceonlynewmakeup", "xx" + amber)],
+                         [True, False, False, False, False])
+        got = build(makeup={"lipstick": amber})
+        wld = world_for([got["raw"]])
+        wld._game_ti -= {cc.T["TXTR"] << 32 | ccscan.name_key(amber, cc.T["TXTR"])[1]}
+        self.refused(got["raw"], "“%s”, which isn't one of the game's own" % amber, wld)
 
     def test_face_details_layer_made_by_the_tracker(self):
         """(Short sitting, 16 Dec) A photo Sim wearing face details (Make for the game's make-up, "##0x<group>!s2t_...")

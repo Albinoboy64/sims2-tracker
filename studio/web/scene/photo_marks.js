@@ -821,7 +821,7 @@
     const tone = L > 68 ? "1" : L > 60 ? "2" : L > 47 ? "3" : "4", ag = age.toLowerCase();
     const far = q => Math.sqrt(0.25 * (d[0] - q[0]) ** 2 + (d[1] - q[1]) ** 2 + (d[2] - q[2]) ** 2);
     let best = null, bd = Infinity;
-    for (const it of T.items) if (it.seen?.[tone] && it.ages.includes(ag)) { const f = far(it.seen[tone]); if (f < bd) { bd = f; best = it; } }
+    for (const it of T.items) if (it.seen?.[tone] && it.ages.includes(ag) && gameHas(custom, it.tex)) { const f = far(it.seen[tone]); if (f < bd) { bd = f; best = it; } }
     let pick = best?.tex || null;
     const M = (PH.customSuggest ?? PHOTO_CUSTOM_SUGGEST) && lookModel(custom).lip?.[tone];
     if (M) for (const it of custom.makeup?.lipstick || []) { const f = far(lookLip(M, it)); if (f < bd) { bd = f; pick = {cmk: it.id, kind: "lipstick", name: it.name}; } }
@@ -1319,7 +1319,8 @@
         ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may not be made for that age, or may have left Downloads.",
           own_style: "Their hairstyle is one of the game's that the tracker can't put on a Sim in the game yet, so they wear another.",
           bottom: "The bottom you chose is gone, or isn't made for that age or kind of clothes, so they wear another.", blush: "Their blush was left off, as their face details take its place in the game.",
-          body: "They have the game's usual body, not a fit or fat one.", fhair: "Their facial hair couldn't be made from the photo, so they have the nearest of the game's."})[k] || ""),
+          body: "They have the game's usual body, not a fit or fat one.", fhair: "Their facial hair couldn't be made from the photo, so they have the nearest of the game's.",
+          ...Object.fromEntries(MAKEUP_KINDS.map(([mk, t]) => ["mk_" + mk, `Your game doesn't have the ${t.toLowerCase()} they wear here, so it was left off.`]))})[k] || ""),
         got.needs ? `They use ${got.needs} ${got.needs === 1 ? "item" : "items"} from Downloads, which the game needs to show them.` : ""].filter(Boolean);
       const said = more => `<p class="hint">Saved. Next, start the game and follow steps 3 to 5 above to find them in the Sim Bin.${more}</p>`;
       if (got.same) g.msg = `<p class="hint">They're already in the game just like this${got.age ? `, as ${/^[AE]/.test(got.age) ? "an" : "a"} ${esc(got.age.toLowerCase())}` : ""}, so nothing was added.</p>`;

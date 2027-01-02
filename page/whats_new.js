@@ -2,6 +2,9 @@
    After an update, everything since the version you last used is shown, however many you skipped.
    Not part of the page: the page fetches it (/whats_new.js) when What's new opens (newsLoad in tours.js). */
 const WHATS_NEW = [
+  ["9.15", ["A photo Sim wearing some lipsticks and eyeshadows couldn't be put in the game, even when Studio had chosen the lipstick. They can now.",
+            "Photo Sims are offered only the make-up your game has. If one wears something it doesn't have, they go in without it and you're told."],
+    []],
   ["9.14", ["Scene: a Sim asleep in bed has their feet on the bed, not inside the mattress, on their side or their back and in Cuddle asleep.",
             "Scene and lots: the racing car and underwater beds aren't drawn twice, and Sims lie on them, not behind them.",
             "Hair with layers of its own, some from Downloads and some with beads, bands or clips, is drawn whole in 3D. Some of it showed bare patches before.",

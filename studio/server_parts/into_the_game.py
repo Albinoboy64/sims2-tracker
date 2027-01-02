@@ -748,6 +748,11 @@ def photo_sim_into_game(h, sc, body):
     if spec.get("skin") is None and asked.get("skin"):
         spec = dict(spec, skin=asked["skin"])   # (_made_tone reads it; photo_names below doesn't)
     drawn = lambda sp, at: _photo_names({k: v for k, v in sp.items() if k != "skin"}, at, *((planner, _worn_tones(dict(sp, skin=asked.get("skin")), at)) if custom else (None,)))   # noqa: E731
+    # (2428) the game's make-up this game hasn't got (some came with a pack, or with a Sim a friend shared): left off, and said
+    known, on = savedsim.overlay_families(install), set(drawn(spec, stage)) if spec.get("makeup") else ()
+    no_makeup = [kind for kind, t in (spec.get("makeup") or {}).items() if t in on and t.replace("-", "_") not in known]
+    if no_makeup:
+        spec, asked = (dict(sp, makeup={k: t for k, t in sp["makeup"].items() if k not in no_makeup}) for sp in (spec, asked))
     names, extra, made_now = (drawn, dict(custom), []) if custom else (_photo_names, {}, [])
 
     def failed(msg):
@@ -868,6 +873,7 @@ def photo_sim_into_game(h, sc, body):
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
                              *(("acc_" + menu, menu in bare) for menu in ACC_MENUS + (SOLID_MENU,)),   # (914, 1021: each by name)
                              ("shape", asked.get("shape") and not rest), ("wears", asked.get("wears") and not OUTFITS_IN_GAME),   # (N2, N3)
+                             *(("mk_" + kind, True) for kind in no_makeup),
                              ("fhair", no_fhair), ("body", whole.get("body"))) if gone]
     # (details: the files of their face details and facial hair, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": "off" if worn_for else got["kept_clothes"],

@@ -1934,7 +1934,9 @@ FACE_CORNERS = {**{a | s << 8: 2211 for a in range(5) for s in (0, 1)}, **{5 | s
 EMPTY_LIST = 0x43464B4B    # every premade has an empty part list with this number
 MAX_FACE_OFFSET = 0.1      # metres a face point may move from the plain head (the game's own stay well inside)
 TONE = re.compile(r"0000000([1-5])-0000-0000-0000-000000000000")
-LAYER = re.compile(r"[a-z]{2}face-s[1-4]|uuface-[a-z0-9\-]{1,60}")
+# (2428: the twelve lipsticks and eyeshadows that came with Open for Business have a longer name: only those, by name)
+LAYER = re.compile(r"[a-z]{2}face-s[1-4]|uuface-[a-z0-9\-]{1,60}|uufaceonlynewmakeup-(?:lip-(?:alwaysamber|drenchedp|greenice|heathermoon|orangeice)"
+                   r"|eyeshadow-(?:pinkfade|silverfade|nburgundy|ngreen|npink|npurple|nsilver))")
 # (short sitting, 16 Dec) the face details layer the tracker made for a photo Sim (Make for the game's make-up,
 # "##0x<group>!s2t_..."): allowed after the skin layer only when its texture is in a file in the tracker's own
 # made folder in Downloads (dbpf_write.FOLDER), never any other custom content

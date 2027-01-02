@@ -2,13 +2,13 @@
 
 Ideas that aren't being built now, and why. Known problems a player might meet are in the README's
 **Known issues** section instead. What was tried in the game, and the finished plans, are in [HISTORY.md](HISTORY.md); what's switched off is in
-[OUTSTANDING.md](OUTSTANDING.md). Last gone through from top to bottom: 1 January 2027, after 9.13. When something here is built, take it off this list in the same commit; when an
+[OUTSTANDING.md](OUTSTANDING.md). Last gone through from top to bottom: 1 January 2027, after 9.14. When something here is built, take it off this list in the same commit; when an
 idea is turned down, move it to "Not doing" with the reason, so it isn't suggested again.
 
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything before these went out in 9.11 to 9.14 (1 Jan 2027).
+Everything before these went out in 9.11 to 9.15 (2 Jan 2027).
 
 - Photo Sims is now Sim maker, with two more ways to start: New Sim…, with no photo, and Copy a Sim….
 - New Sim: choose their sex and age, start from the plain face, one of the game's faces or a random one, then change anything about them.
@@ -43,6 +43,7 @@ copy, below). Still to do:
 
 Each of these is on, and what was seen is in [HISTORY.md](HISTORY.md). They need watching once, in any sitting.
 
+- **Make-up from Open for Business on a photo Sim** (2428, 2 Jan 2027): five lipsticks and seven eyeshadows, and the base game's silver glitter eyeshadow, couldn't go in until then. They do now, as the checker wants them; none has been seen on a Sim in the game yet.
 - **Hair from a photo:** tried on one graphics card (an RTX 4070) and on the processor; how little memory a card can have isn't known. Photos it has never seen are still to be tried. On some
   short cuts the hair crosses the very top edge of the ear, and a Sim whose ears are at the far end of the ears-out slider may still show them through close hair.
 - **Hairstyles made to a photo:** a real birthday (Create-a-Sim's age change is right), and one made from a turned photo.

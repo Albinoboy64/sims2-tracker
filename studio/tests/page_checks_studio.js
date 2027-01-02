@@ -1666,6 +1666,12 @@
       // (1316) red lips are given a lipstick, but not on skin the photo shows as pure white
       const redAt = L => SS.suggestLipstick({skin: [L, 0, 0], lips: red.seen["2"].map((v, i) => v + lips.bare.line[i][0] + lips.bare.line[i][1] * L)}, "f", "Adult");
       eq([!!redAt(Ls), !!redAt(88), redAt(92), redAt(100)], [true, true, null, null], "no lipstick from a photo that's far too bright");
+      // (2428) never one from a pack this player's game hasn't got: the next nearest, or none
+      const pink = lips.items.find(x => x.tex === "uufaceonlynewmakeup-lip-drenchedp");
+      const lipsAs = (it, makeup) => SS.suggestLipstick({skin: [Ls, 0, 0], lips: it.seen["2"].map((v, i) => v + lips.bare.line[i][0] + lips.bare.line[i][1] * Ls)}, "f", "Adult", makeup && {game: {makeup}});
+      const without = lips.items.map(x => x.tex).filter(t => !t.includes("onlynewmakeup"));
+      eq([lipsAs(pink), lipsAs(pink, [pink.tex]), lipsAs(pink, [])], [pink.tex, pink.tex, pink.tex], "the nearest, when the game has it or nothing's known");
+      eq(lipsAs(pink, without), "uuface-lip-dkpink", "the nearest the game has");
       eq([SS.beardColour({hairAt: {upper: [0.2, 0.1, 0], chin: [0.4, 0.3, 0.2], jaw: null}}, "uuface-goatee"), SS.beardColour({hairAt: {}}, "uuface-stubble1")], ["#4d331a", null], "facial hair's colour where that kind grows");
       // (2349) a black beard on dark skin stays black in the Sim's light, and grey on an elder; (2351) none seen is said, once
       {

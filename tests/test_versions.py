@@ -392,7 +392,7 @@ class CutShortThenChangedTests(VersionBase):
 
     def run_change(self, vm, title, fn, *args):
         vm.start(title, fn, *args)
-        wait_for(lambda: not vm.job.get("running"), title)
+        wait_for(lambda: not vm.job.get("running") and not vm._lock.locked(), title)   # (2429: the job says it's done just before it lets go of the lock)
         return vm.job
 
     def restore_cut_short(self):

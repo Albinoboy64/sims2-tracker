@@ -545,6 +545,15 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
         self.assertEqual(got["off"], ["blush", "acc_glasses"])
         got, _ = self.put(more={"body": "fat"})
         self.assertEqual(got["off"], ["body"], "(914) what only Studio draws")
+        # (2428) make-up from a pack this game hasn't got: they go in without it, and it's named; the rest stays on
+        amber, red = "uufaceonlynewmakeup-lip-alwaysamber", "uuface-lip-classicred"
+        worn = {"lipstick": amber, "eyeliner": "uuface-eyeliner"}
+        for has, lip, off, on in ((("uuface_eyeliner",), amber, ["mk_lipstick"], {"eyeliner": "uuface-eyeliner"}), (("uuface_eyeliner", amber.replace("-", "_")), amber, None, worn),
+                                  (("uuface_lip_classicred",), red, ["mk_eyeliner"], {"lipstick": red})):
+            seen = {}
+            with mock.patch("studio.savedsim.overlay_families", lambda install, has=has: dict.fromkeys(has, "g")):
+                got, _ = self.put(more={"makeup": dict(worn, lipstick=lip)}, seen=seen, painted=(lip, worn["eyeliner"]))
+            self.assertEqual((got.get("off"), seen["spec"]["makeup"]), (off, on))
         for bottom, off in (("2C17B74A:00000001", None), ("2c17b74a:00000002", ["bottom"])):
             got, _ = self.put(more={"outfit": "2c17b74a:00000009", "bottom": bottom}, bottom="2c17b74a:00000001")
             self.assertEqual(got.get("off"), off, "(943) a chosen bottom swapped for another")
@@ -736,7 +745,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 self.put(more={key: "1c050000:00000002"}, seen=seen)
             self.assertEqual(seen["ready"], ["DL", "DL"], "made clothes too: once before anything is looked up, once after the details")
 
-    def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None, hair=None, hairs=None, bottom=None, wear="", outfits=None):
+    def put(self, found_after_ready=True, more=None, refuse=False, new="Sims 2 Tracker Face details Bea.package", crash=False, seen=None, hair=None, hairs=None, bottom=None, wear="", outfits=None, painted=()):
         from studio import dbpf_write, savedsim
         from studio import studio_server as ss
         seen = {} if seen is None else seen
@@ -799,7 +808,7 @@ class FaceDetailsIntoTheGame(unittest.TestCase):
                 mock.patch.object(ss, "_ingame_place", lambda h, sc, hood: ("game", "install", Made())), \
                 mock.patch.object(ss, "_game_running", lambda: False), mock.patch.object(ss, "_details_into_game", details), \
                 mock.patch.object(ss, "_saved_sim_world", lambda *a: mock.Mock()), \
-                mock.patch.object(ss, "_photo_names", lambda sp, stage, planner=None: ["skin", "eyes", "brows"]), \
+                mock.patch.object(ss, "_photo_names", lambda sp, stage, planner=None: ["skin", "eyes", *painted, "brows"]), \
                 mock.patch.object(ss, "photo_makeup", lambda: {}), mock.patch.object(savedsim, "make", make):
             got = ss.photo_sim_into_game(H(), SC(), {"id": self.SPEC["id"], "hood": "x"})
         return got, seen

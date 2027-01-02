@@ -27,7 +27,7 @@ Create parts) fill the window.
     within 0.19 mm, no checker problems.
   - **Outfits** (N3): `wears` in the record, `{kind: [top or full outfit, bottom]}`; `savedsim.make` writes each kind beside the everyday one, as the game lists its own Sims', and the checker wants a whole set for each.
   - A record with a shape, an outfit for an occasion or a slider past 1.5 makes a shared file version 3, which 9.14 and older say is from a newer tracker.
-  - **2428:** `savedsim._far_offsets` added each slider once for every triangle corner in its far-detail mesh, five to ten times too much, so every photo Sim's face was exaggerated from a distance in the game.
+  - **2430:** `savedsim._far_offsets` added each slider once for every triangle corner in its far-detail mesh, five to ten times too much, so every photo Sim's face was exaggerated from a distance in the game.
 - **Hair from a photo** (29 Dec 2026; `hair_helper/`, `hairkit.py`, `madehair.py`, `server_parts/photo_hair.py`, `web/makerhair.js`): into the game
   while `PHOTO_HAIR_IN_GAME` is on (since 30 Dec 2026, after five Legacy sittings). Its files are the GitHub pre-release models-3. Four steps:
   1. The page finds the face (MediaPipe) and the hair (the selfie model, on a square 10.4 eye-widths across), guesses the kind of hair by SigLIP 2 against phrases
@@ -2821,6 +2821,10 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - Its in-game gates (g1-g6 in `STAGE_LEDGER.md`) passed on 10 Dec. `studio/savedsim.py` makes one from a
     premade of the same age, sex and skin tone; `cc_check.check_saved_sim` checks it; `MadeFolder.save(...,
     place="savedsims")` writes it, recorded with the photo Sim's id, and Undo moves it out.
+  - The game's make-up, eyes, brows and facial hair are worn by family: `savedsim.overlay_families` follows each overlay record in the Skins
+    packages to its material and so to its texture (2428, 2 Jan 2027: by name alone, thirteen of the 53 pieces of make-up weren't found, as
+    their records are named another way). Twelve of them came with Open for Business: `cc_check.LAYER` lists those one by one, the menus and the
+    lipstick suggestion offer only what the player's game has, and any other is left off at Put in the game and named.
   - Glasses and jewellery (656) are six records more a piece, from `studio/worn.py`: `World.add_worn` is told which of the game's items the Sim wears just before
     the save, and `worn.check` refuses any other, or one changed in anything but its name and its points (none more than 10 cm from the game's own).
   - The checker's index of the game leaves out the game's own UserData and NeighborhoodTemplate folders: their

@@ -462,7 +462,7 @@
              + (ph.codes.ref ? " (hair and eyes evened by the white or grey you clicked)" : ph.codes.evened ? " (light evened by the whites of the eyes)" : "")
              + (ph.leadName ? `. Read from ${esc(ph.leadName)}, the best-lit photo` : "") + `.</p>` + colourCheckHtml(ph, sp, cu) : "")
           + (MAKEUP ? `<div class="sc-mvrow">` + MAKEUP_KINDS.map(([k, t]) => field(t, `<select id="scPhMk-${k}"><option value="">None</option>`
-             + (MAKEUP[k]?.items || []).map(i => `<option value="${esc(i.tex)}"${!cmk[k] && sp.makeup?.[k] === i.tex ? " selected" : ""}>${esc(i.name)}</option>`).join("") + copt(cu?.makeup?.[k], cmk[k]) + `</select>`)).join("") + `</div>` : "");
+             + (MAKEUP[k]?.items || []).filter(i => gameHas(cu, i.tex) || sp.makeup?.[k] === i.tex).map(i => `<option value="${esc(i.tex)}"${!cmk[k] && sp.makeup?.[k] === i.tex ? " selected" : ""}>${esc(i.name)}${gameHas(cu, i.tex) ? "" : " (not in your game)"}</option>`).join("") + copt(cu?.makeup?.[k], cmk[k]) + `</select>`)).join("") + `</div>` : "");
         P.more += (ACC ? accHtml(sp) : "")
           + ageLinesHtml(ph, sp) + marksHtml(ph, sp);
         P.face += (photoFitAge(ph) === "Adult" && (ph.distinctFit || ph.id && (ph.sims || fromPhoto(ph))) ? `<label class="sc-check" title="Their stand-out features made stronger. Less like the photo."><input type="checkbox" id="scPhSims"${ph.sims ? " checked" : ""}> Bolder features, like a game Sim</label>` : "");
