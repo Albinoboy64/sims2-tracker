@@ -164,6 +164,18 @@ class CopiedLook(unittest.TestCase):
         self.assertEqual(got["wears"], {"formal": ["000000a0:00000002", ""], "underwear": ["000000a0:00000006", ""]}, "the one Create-a-Sim lists, where it lists one; else the Sim's own")
         self.assertEqual(studio._photo_spec(dict(SPEC, **got))["wears"], got["wears"])
 
+    def test_every_piece_of_the_games_make_up(self):
+        """(2428) Thirteen are named another way in the game's records, twelve of them with a longer name of Open for Business's own: a copy wears them too."""
+        table, n = studio.photo_makeup(), 0
+        for kind, items in table.items():
+            for tex in items:
+                with self.subTest(piece=tex):
+                    got, lost = self.look(["amface-s1", "uuface-eye-green", tex, "uuface-browbushy-black"], {})
+                    self.assertEqual((got.get("makeup"), lost), ({kind: tex}, []))
+                    self.assertEqual(studio._photo_spec(dict(SPEC, **got))["makeup"], {kind: tex})
+                    n += 1
+        self.assertEqual(n, 53)
+
     def test_what_couldnt_be_copied_is_said(self):
         got, lost = self.look(["amface-alien", "uuface-stubble1-black", "uuface-beard-black", "amface-statue", "uuoddlayer"],
                               {1: {1: "000000b0:00000009", 8: "000000a0:00000009"}, 8: {8: "000000a0:00000005"}, 512: {1: "000000b0:00000001"}}, aged={"skincolor": "aaaaaaaa-0000-0000-0000-000000000001", "haircolor": "x"})

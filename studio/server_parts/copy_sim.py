@@ -317,12 +317,12 @@ def copied_look(planner, charfile, info, sim):
             out["eye"] = x[11:] if eyes else out["eye"]
         elif m := re.fullmatch(r"uuface-brow([a-z]+)-([a-z]+)", x):
             out["brow"] = m.group(1) if m.group(1) in PHOTO_BROWS else out["brow"]
+        elif kind := next((k for k, v in table.items() if x in v), ""):   # (before facial hair: black lipstick is named the same way)
+            makeup[kind] = x
         elif m := re.fullmatch(r"(uuface-[a-z]+\d?)-(black|brown|blond|red|grey)", x):
             if m.group(1) in PHOTO_BEARDS and sex == "m" and not out.get("beard", "").startswith("uuface-beard"):
                 out["beard"] = m.group(1)   # (one kind: a full beard before stubble)
             hairs += 1
-        elif kind := next((k for k, v in table.items() if x in v), ""):
-            makeup[kind] = x
         elif m := re.fullmatch(r"uuface-aging(\d)", x):   # (the game's three at about 0.37, 0.71 and 1; Studio's are held to half)
             out["agel"] = {"1": 2, "2": 3, "3": 3}.get(m.group(1), 2)
         elif x.startswith("##"):
