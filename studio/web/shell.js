@@ -876,7 +876,7 @@
     const card = document.createElement("div");
     card.className = "baby-card";
     // (Phase 5, P20) a photo Sim parent can be shared from here
-    const who = x => x.photo ? `<div class="parent"><div><b>${esc(x.name)}</b> <span class="tag">Made Sim</span> <button class="btn small subtle" type="button" data-baby-share="${esc(x.id.slice(1))}" title="One file to send to a friend with the tracker" aria-label="Share ${esc(x.name)}">Share…</button><small>Genes from their photo's colours</small></div></div>`
+    const who = x => x.photo ? `<div class="parent"><div><b>${esc(x.name)}</b> <span class="tag">Made Sim</span> <button class="btn small subtle" type="button" data-baby-share="${esc(x.id.slice(1))}" title="One file to send to a friend with the tracker" aria-label="Share ${esc(x.name)}">Share…</button><small>Genes from their colours here</small></div></div>`
       : `<div class="parent">${faceHtml(x.sim)}<div><button class="simlink" data-open-sim="${x.id}">${esc(x.name)}</button> ${whereTag(x.sim)}<small>${esc(genesText(x.sim) || "Genes not known")}</small></div></div>`;
     const young = [P, Q].find(x => x && !x.photo && !PARENT_AGES.test(x.sim.age || ""));
     if (!P || !Q || P.id === Q.id) card.innerHTML = `<p class="hint">Choose two different Sims.</p>`;
