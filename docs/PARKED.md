@@ -28,7 +28,7 @@ and not mended: the launcher only changes when it has to.
 A chosen bottom, a made hair colour and accents in made items' names are on since the release after 8.66 (owner, 25 Dec; tested on the Legacy
 copy, below). Still to do:
 
-- **An outfit for each occasion** (N3, 2 Jan 2027) and **a copied Sim's own face shape** (N2): built, and off for the game (`OUTFITS_IN_GAME`, `SHAPES_IN_GAME`) until their Legacy sitting.
+- **An outfit for each occasion** (N3, 2 Jan 2027) and **a copied Sim's own face shape** (N2): built, and off for the game (`OUTFITS_IN_GAME`, `OWN_FACE_IN_GAME`) until their Legacy sitting.
 - **Copying a Sim, left out:** an alien's, vampire's or witch's skin and eyes (a saved Sim has never been tried with one of those tones), two kinds of facial hair together, and toddlers.
 - **Hairstyles the game lists only as its own Sims' copies** (24 of them, named `casie_...`, such as the long plain one): a copied Sim keeps theirs, but Studio's lists don't offer them to anyone else.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.

@@ -441,7 +441,7 @@ def photo_sims_in_game(h, sc, hood_key, style="", sex=""):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "necklace": NECKLACE_IN_GAME, "lens": LENS_IN_GAME, "solid": SOLID_IN_GAME, "fhair": FHAIR_IN_GAME, "shapes": SHAPES_IN_GAME, "outfits": OUTFITS_IN_GAME,
+    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "necklace": NECKLACE_IN_GAME, "lens": LENS_IN_GAME, "solid": SOLID_IN_GAME, "fhair": FHAIR_IN_GAME, "shapes": OWN_FACE_IN_GAME, "outfits": OUTFITS_IN_GAME,
             **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {}),
                 **({"hair_own": mine} if kind and (mine := _hair_ages(h, made, style, own=True)) else {}),
                 **({"hair_grey": True} if kind and _hair_grey(h, made, style, sex) else {})} if style else {})}
@@ -493,7 +493,7 @@ WEAR_IN_GAME = True   # (1096, 1134: a photo Sim's clothes that aren't for every
 
 
 OUTFITS_IN_GAME = False   # (N3, 2 Jan 2027: an outfit for each occasion, "wears", underwear too. Off until its sitting on the Legacy copy: they go in without, and the page says so)
-SHAPES_IN_GAME = False    # (N2, 2 Jan 2027: a copied Sim's own face shape, beyond what the sliders make. Off until its sitting: the nearest the sliders make, and the page says so)
+OWN_FACE_IN_GAME = False    # (N2, 2 Jan 2027: a copied Sim's own face shape, beyond what the sliders make. Off until its sitting: the nearest the sliders make, and the page says so)
 
 
 def clothes_in_game(planner, outfit, sex, bottom=None):
@@ -737,7 +737,7 @@ def photo_sim_into_game(h, sc, body):
         spec = dict(spec, bottom=low)
     if spec.get("wears") and not OUTFITS_IN_GAME:   # (N3)
         spec = {k: v for k, v in spec.items() if k != "wears"}
-    rest = own_shape(spec["shape"]) if spec.get("shape") and SHAPES_IN_GAME else None   # (N2)
+    rest = own_shape(spec["shape"]) if spec.get("shape") and OWN_FACE_IN_GAME else None   # (N2)
     hair_by = _hair_switch(planner, made, spec.get("style"))
     part, spec = _made_hair(planner, spec, stage) if globals().get(hair_by) is True else (None, spec)   # (934: their hair colour is the hair's own, before their brows and beard are named)
     if part and hair_by == "MADE_HAIR_IN_GAME" and spec.get("hairg") != asked.get("hairg"):
@@ -851,7 +851,7 @@ def photo_sim_into_game(h, sc, body):
         while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
             stem, n = "%s %d" % (got["file"], n), n + 1
         same = None if made_now or body.get("again") else _there_already(made, sid, got["raw"])
-        uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + (("OUTFITS_IN_GAME",) if got.get("wears") else ()) + (("SHAPES_IN_GAME",) if rest else ()) + (("MADE_ACC_IN_GAME",) if any(x.get("made") for x in got.get("worn") or ()) else ()) \
+        uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + (("OUTFITS_IN_GAME",) if got.get("wears") else ()) + (("OWN_FACE_IN_GAME",) if rest else ()) + (("MADE_ACC_IN_GAME",) if any(x.get("made") for x in got.get("worn") or ()) else ()) \
             + (("LENS_IN_GAME",) if LENS_IN_GAME and asked.get("lens") and any(not x.get("jewellery") and not x.get("necklace") and "beard" not in dict(x.get("parts") or ()) for x in got.get("worn") or ()) else ()) \
             + (("SOLID_IN_GAME",) if any("beard" in dict(x.get("parts") or ()) for x in got.get("worn") or ()) else ()) \
             + (("NECKLACE_IN_GAME",) if any(x.get("necklace") for x in got.get("worn") or ()) else ()) + ((hair_by,) if part and hair_by != "MADE_HAIR_IN_GAME" else ())

@@ -201,6 +201,22 @@ class Wears(unittest.TestCase):
 
 
 @unittest.skipUnless(studio, "the studio folder isn't here")
+class Switches(unittest.TestCase):
+    def test_no_name_is_used_by_two_parts(self):
+        """The server's parts run in one namespace, so a second use of a name quietly takes the first one's place (the switch for a copied Sim's own
+        face was once called what made shapes' is, and so was on)."""
+        import ast
+        seen, twice = {}, []
+        for part in ("studio_server",) + tuple("server_parts/" + p for p in studio.SERVER_PARTS):
+            with open(os.path.join(os.path.dirname(studio.__file__), *part.split("/")) + ".py", encoding="utf-8") as f:
+                body = ast.parse(f.read()).body
+            names = {n.name for n in body if hasattr(n, "name")} | {t.id for n in body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+            twice += ["%s: %s and %s" % (n, seen[n], part) for n in names if n in seen]
+            seen.update((n, part) for n in names if n not in seen)
+        self.assertEqual(twice, [])
+
+
+@unittest.skipUnless(studio, "the studio folder isn't here")
 class CopyRoute(unittest.TestCase):
     """POST /api/studio/copysim's own refusals, before anything of theirs is read."""
     def copy(self, sim, **body):
