@@ -1,6 +1,6 @@
 # What's switched off or not built
 
-As of 1 January 2027, after 9.13, which everyone has. Numbers missing from the list are done, or taken out. Checked against the switches in the code as well as the notes. The full
+As of 1 January 2027, after 9.14, which everyone has. Numbers missing from the list are done, or taken out. Checked against the switches in the code as well as the notes. The full
 background to each item is in [PARKED.md](PARKED.md) and the Known issues in the [README](../README.md); what was tried in the game is in [HISTORY.md](HISTORY.md).
 
 Items are numbered so you can say "do 14". **Needs** says what's in the way: *you* (a decision or something only you

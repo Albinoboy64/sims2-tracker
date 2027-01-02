@@ -2806,6 +2806,10 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   - Its in-game gates (g1-g6 in `STAGE_LEDGER.md`) passed on 10 Dec. `studio/savedsim.py` makes one from a
     premade of the same age, sex and skin tone; `cc_check.check_saved_sim` checks it; `MadeFolder.save(...,
     place="savedsims")` writes it, recorded with the photo Sim's id, and Undo moves it out.
+  - The game's make-up, eyes, brows and facial hair are worn by family: `savedsim.overlay_families` follows each overlay record in the Skins
+    packages to its material and so to its texture (2428, 2 Jan 2027: by name alone, thirteen of the 53 pieces of make-up weren't found, as
+    their records are named another way). Twelve of them came with Open for Business: `cc_check.LAYER` lists those one by one, the menus and the
+    lipstick suggestion offer only what the player's game has, and any other is left off at Put in the game and named.
   - Glasses and jewellery (656) are six records more a piece, from `studio/worn.py`: `World.add_worn` is told which of the game's items the Sim wears just before
     the save, and `worn.check` refuses any other, or one changed in anything but its name and its points (none more than 10 cm from the game's own).
   - The checker's index of the game leaves out the game's own UserData and NeighborhoodTemplate folders: their

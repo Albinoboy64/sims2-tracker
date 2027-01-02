@@ -95,6 +95,8 @@
   // (0.70, B7) the game's make-up a photo Sim can wear (makeup.json, tools/make_makeup_table.py), loaded once
   const MAKEUP_KINDS = [["lipstick", "Lipstick"], ["eyeshadow", "Eyeshadow"], ["eyeliner", "Eyeliner"], ["blush", "Blush"]];
   let MAKEUP = null, MAKEUP_P = null, BEARD_SEEN = null;
+  // (2428) whether this player's game has a piece of make-up: some came with a pack (photo_custom_items' "makeup"; none of it listed: not known)
+  const gameHas = (cu, tex) => !cu?.game?.makeup?.length || cu.game.makeup.includes(tex);
   // (0.70c, B8) the game's glasses and jewellery (studio/accessories.json: per menu, each look and the game's items
   // for it at each life stage and sex, "3f"); off until the player ticks Glasses and jewellery
   let ACC = null, ACC_P = null;

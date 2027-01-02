@@ -218,6 +218,12 @@ def hair_colours(planner, age, sex, key, downloads=None):
     return told([me] + [x for x in items if x is not me and x[2] == me[2] and stem(x[1]) == stem(me[1])])
 
 
+def has_picture(planner, name):
+    """(2428) Whether this player's game has the texture: twelve pieces of make-up came with Open for Business."""
+    tex = planner.install.idx.get("tex") or {}
+    return name + "_txtr" in tex or name in tex
+
+
 def _tex_mean(planner, name, alpha_min=8, inner=None, colourful=0.0):
     """(Phase 2) A texture's mean colour (sRGB 0-255) over texels at least alpha_min opaque, and their mean alpha (0-1),
     read small (64 wide); inner: (x0, y0, x1, y1) as parts of the width and height, to read only there (a face's
@@ -384,6 +390,7 @@ def photo_custom_items(planner, sex="f", age=3):
     # (Phase 4b) the game's lipsticks and facial hair read the same way as custom ones, so the page can learn how a
     # texture's colour shows on the face from the game's items and judge Downloads and Studio-made ones by it
     game["lipstick"] = {t: m for t in sorted(photo_makeup().get("lipstick", {})) if (m := _tex_mean(planner, t))}
+    game["makeup"] = [t for kind in photo_makeup().values() for t in kind if has_picture(planner, t)]   # (2428: the page offers and suggests only these)
     if sex == "m" and age in (3, 4):
         game["beard"] = {"%s-%s" % (b, c): a for b in PHOTO_BEARDS if b for c in ("black", "brown", "blond", "red", "grey")
                          if (a := _tex_areas(planner, "%s-%s" % (b, c)))}
