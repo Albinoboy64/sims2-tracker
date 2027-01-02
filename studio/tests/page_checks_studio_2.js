@@ -1166,6 +1166,15 @@
         await until(() => q("#scCopyList [data-sc-copy]"), "the list again");
       } finally { window.api = real; if (!q("#scDialog").hidden) { x()?.click(); q("#scPhLeaveGo")?.click(); } await closeScene(); }
     });
+    await check("N2: Copy this Sim on a Sim's page, for children and older", async () => {
+      const real = Studio.scene, went = [], a = sim("Arthur");
+      try {
+        Studio.scene = o => went.push(o);
+        openPanel({kind: "sim", guid: a.guid}); (await until(() => q("#dActions [data-sim-copy]"), "Copy this Sim")).click();
+        eq(went, [{maker: {copy: {hood: current, guid: a.guid, name: "Arthur Roseland"}}}]);
+        eq([Studio.copySim({age: "Toddler"}), Studio.copySim({age: "Child"}), Studio.copySim({age: "Adult", species: "dog"})], [false, true, false]);
+      } finally { Studio.scene = real; closePanel(); }
+    });
     await check("N1: a saved Sim with no photo opens with the faces to start from, and nothing that needs a photo", async () => {
       const kept = {name: "Nobody", sex: "f", fit: {}, tone: 2, eye: "green", brow: "combed", hair: "black", style: "", outfit: "", v: 2}, ids = [];
       try {

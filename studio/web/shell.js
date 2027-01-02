@@ -602,7 +602,7 @@
   // (N2) Copy this Sim, on a Sim's page: whether they can be (children and older, pets not), and the window with their copy in it
   Studio.copySim = x => !x.gone && !x.species && ["Child", "Teen", "Young Adult", "Adult", "Elder"].includes(x.age);
   document.addEventListener("click", e => {
-    const b = e.target.closest?.("[data-sim-copy]"), x = b && byGuid.get(b.dataset.simCopy);
+    const b = e.target.closest?.("[data-sim-copy]"), x = b && simsByGuid().get(b.dataset.simCopy);
     if (x) Studio.scene({maker: {copy: {hood: current, guid: x.guid, name: fullName(x)}}});
   });
   document.addEventListener("click", async e => {
