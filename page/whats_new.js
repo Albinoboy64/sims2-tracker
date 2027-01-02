@@ -1656,6 +1656,7 @@ const WHATS_NEW = [
 /* The main changes, in a line each, newest first: shown above the full list to someone who skipped BIG_JUMP versions or
    more (1313). [the version it was finished in, the line]. Add one when a change is worth telling someone who's been away. */
 const WHATS_BIG = [
+  ["9.16", "Photo Sims is now Sim maker: make a Sim with no photo, or copy one you have, and choose their clothes for each occasion."],
   ["8.98", "A calmer look. Buttons you use less are under ⋯ on each page, and Scene's top buttons are in four groups."],
   ["8.92", "In Scene, right-click a Sim for Do: read the newspaper, eat a meal, paint, play the piano and more, with the game's own animation."],
   ["8.91", "Some things have moved: Find a partner is in Relationships, Game stability in the Downloads check, and Copy details at the top of Help. In Scene, Look is now Camera and Looks is now Clothes."],
