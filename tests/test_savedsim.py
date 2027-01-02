@@ -233,6 +233,26 @@ class PickHairTests(unittest.TestCase):
         p.install.idx["gzps"] = {"k:amhairmessy_brown": [0] * 8 + ["ef85c7ec-1111-2222-3333-444444444444"], "k:amhairshort_brown": [0] * 8 + ["00000002-0000-0000-0000-000000000000"]}
         self.assertEqual([ss.pick_hair(p, x, None, "m", 3, "brown") for x in ("k:amhairmessy_brown", "")], ["k:amhairshort_brown"] * 2)
 
+    def test_never_the_hair_under_a_hat(self):
+        """(2432) The game keeps a hairstyle again, name and all, under a hat's family, for when the hat is off: with that one Mortimer Goth wore the
+        camouflage beret every day, and Alexander a propeller cap."""
+        p = self.planner()
+        parts = [{"key": "k:%s%d" % (c, n), "group": "amhairshort", "fam": "f%d" % n, "sex": "m", "colour": c, "ages": a, "clone": False, "name": "amhairshort_" + c}
+                 for c, a, kinds in (("brown", 8, (888, 895, 895)), ("grey", 16, (888, 888, 895))) for n in range(len(kinds))]
+        db = {"parts": parts, "by_key": {q["key"]: q for q in parts}}
+        p._hair_db, p.hair_plan = lambda: db, lambda *a: {3: ["amhairshort_brown"], 4: ["amhairshort_grey"]}
+        p.install.idx["gzps"] = {"k:%s%d" % (c, n): ["", 1, "", 0, [], 0, cats] for c, kinds in (("brown", (888, 895, 895)), ("grey", (888, 888, 895))) for n, cats in enumerate(kinds)}
+        pick = lambda style, stage: ss.pick_hair(p, style, None, "m", stage, "brown")
+        self.assertEqual([pick("k:brown%d" % n, 3) for n in range(3)], ["k:brown1", "k:brown1", "k:brown2"])   # (the very one chosen where it's for every day)
+        self.assertEqual([pick("k:brown%d" % n, 4) for n in (1, 2)] + [pick("", 4)], ["k:grey2"] * 3)
+        self.assertIn(pick("", 3), ("k:brown1", "k:brown2"))
+        # a set with earmuffs in it, for winter, is taken only for a Sim who has it
+        p.install.idx["gzps"]["k:earmuffs"] = ["afhairearmuffs", 1, "f1", 0, [], 2, 4096]
+        for v in p.install.idx["gzps"].values():
+            v[2] = v[2] or "f0"
+        self.assertEqual(ss.hat_families(p.install.idx["gzps"]), {"f1"})
+        self.assertEqual([pick("", 3), pick("k:brown0", 3), pick("k:brown1", 3)], ["k:brown2", "k:brown2", "k:brown1"])   # (a Sim who has the earmuffs keeps them)
+
     def test_no_style_gets_what_studio_draws(self):
         self.assertEqual(ss.pick_hair(self.planner(), "", "k:amhairhatcowboydome_brown", "m", 3, "brown"), "k:amhairmessy_brown")
         self.assertEqual(ss.pick_hair(self.planner(), "", "k:amhairshort_brown", "m", 3, "black"), "k:amhairshort_black")   # (the plan's first that comes in black)

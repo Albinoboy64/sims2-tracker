@@ -612,19 +612,34 @@ def pick_hair(planner, style, premade_key, sex, stage, colour, seed=1):
     import random
     db = planner._hair_db()
     want, bit = ("grey" if stage == 4 else colour), face3d.AGE_BITS[stage]
+    gz = planner.install.idx.get("gzps") or {}
+    hats = hat_families(gz)
+
+    def order(q):
+        """(2432) Everyday's own first, and never a hat's set where the style has one without. The game keeps the same hair again under a hat's family, for
+        when the hat is off: with that one Mortimer Goth wore a camouflage beret every day, and a low bun's Sim had earmuffs in winter."""
+        v = gz.get(q["key"]) or ()
+        return (len(v) > 6 and bool(v[6]) and not v[6] & 7, q.get("fam") in hats, q["clone"], q["name"])
     fits = [p for p in db["parts"] if p["ages"] & bit and p["sex"] in (sex, "u") and p["colour"] == want
             and len(part_tone(planner, p["key"]).strip("0-")) < 2]   # (2250: never one in a custom hair colour, which the game takes off: an elder's grey was a blue one's)
     p = db["by_key"].get(style or "")
     if p:
-        same = sorted((q for q in fits if q["group"] == p["group"]), key=lambda q: (q["clone"], q["name"]))
+        same = sorted((q for q in fits if q["group"] == p["group"]), key=lambda q: (order(q)[0], q.get("fam") != p.get("fam")) + order(q))
         if same:
             return same[0]["key"]
+    fits.sort(key=order, reverse=True)   # (the best of a name last, so it's the one kept)
     names = {q["name"]: q["key"] for q in fits}
     for nm in planner.hair_plan(sex, colour, None, random.Random(seed)).get(stage, []):
         if nm in names:
             return names[nm]
-    fits.sort(key=lambda q: (q["clone"], q["name"]))
+    fits.sort(key=order)
     return fits[0]["key"] if fits else None
+
+
+def hat_families(gz):
+    """(2432) The families (ids) of the index's hair parts with a hat, mask or earmuffs among them (flag 2): a Sim wearing any of their parts has the lot,
+    the hat coming on with the kinds of clothes it's for."""
+    return {v[2] for v in gz.values() if len(v) > 5 and isinstance(v[5], int) and v[5] & 2 and v[2]}
 
 
 def part_tone(planner, key):

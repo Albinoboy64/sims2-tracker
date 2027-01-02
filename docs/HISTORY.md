@@ -5,6 +5,19 @@ finished plans held. Moved here from [PARKED.md](PARKED.md) on 1 January 2027, w
 "Off", "not yet" and "next sitting" here are as they stood on the day: what's still open is in PARKED.md, and what's switched off in
 [OUTSTANDING.md](OUTSTANDING.md).
 
+## New Sim, Copy a Sim, outfits and wider sliders, on since the Legacy sitting of 2 Jan 2027
+
+Seventeen Sims: one from nothing, copies of Bella, Mortimer and Alexander Goth and of a slider-made Sim, the last and Mortimer each with a slider moved as well, faces at 1.5 and 2 times, and
+eight in the make-up 2428 mended.
+
+- **Create-a-Sim:** faces, hair, jewellery and every kind of outfit right; on a copy of Bella a slider, then one of the game's faces, then Undo, as on the game's own Sims; she was right as a teenager,
+  elder and child too. The faces the game keeps are point for point what was sent.
+- **In play:** two families moved in. Mortimer and his copy look the same side by side. Ages changed up and down; the face stays theirs. The copy of Bella had a baby with the Sim whose face is at twice the
+  reach: he had his birthday at the cake and was followed up to adult, with an ordinary face that takes after them.
+- **Saved, the game quit and started again:** both families as they were, the mended lipstick and eyeshadow too (two of the eight were moved in; the other six were seen in Create-a-Sim only).
+- **Found and mended (2432):** a Sim could be given the hair the game keeps for under a hat or earmuffs, and then the game puts the hat on them. Older than this work: photo Sims had it too.
+- **Not tried:** a copied or wide face in Body Shop, and a copy from a save with Downloads hair or clothes.
+
 ## Hair from a photo, tried on the Legacy copy (29 Dec 2026)
 
 - On since 30 Dec 2026 (`PHOTO_HAIR_IN_GAME`, the owner's yes); its download is the GitHub pre-release models-3 (`studio/hair_kit.json`). What the sittings found, and what's left:

@@ -15,7 +15,6 @@ could be started now).
 | 2 | **Finding skin marks in a photo** | Found 16% of real marks, with a lot of false ones. Adding marks by hand works | A better finder; none found yet |
 | 7 | **A shop's perks and reward points** from the save | Never compared with the game's own panel, and no save on this PC has a business with any | A save with a business that has earned perks |
 | 59 | **Glasses in the photo's shape, in the game** | Tried on 31 December: the game draws its own frame. Studio shows the photo's shape, and the window says so | Nothing: you chose to leave it off for good |
-| 62 | **A copied Sim's own face shape, and an outfit for each occasion, in the game** | Built on 2 January and not yet tried. Until then the copy goes in with the nearest the sliders make, and the game picks their other clothes; the window says so | A game test |
 | 60 | **A solid beard in the photo's shape, in the game** | The same: the game draws its own beard. They go in with it painted on | Nothing: you chose to leave it off for good |
 
 ## 2. Not built: Lot maker

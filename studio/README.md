@@ -27,6 +27,9 @@ Create parts) fill the window.
     within 0.19 mm, no checker problems.
   - **Outfits** (N3): `wears` in the record, `{kind: [top or full outfit, bottom]}`; `savedsim.make` writes each kind beside the everyday one, as the game lists its own Sims', and the checker wants a whole set for each.
   - A record with a shape, an outfit for an occasion or a slider past 1.5 makes a shared file version 3, which 9.14 and older say is from a newer tracker.
+  - On in the game since their Legacy sitting of 2 Jan 2027 (`OUTFITS_IN_GAME`, `OWN_FACE_IN_GAME`; docs/HISTORY.md).
+  - **2432:** the game lists a hairstyle again, by the same name, in the family of each hat or pair of earmuffs it goes under, and a Sim given a part of such a family is given the hat too. `savedsim.hat_families` finds
+    them (a part with flag 2), and `pick_hair` takes everyday parts first, then the style's own family, then those without a hat. On 1,864 copied saves' Sims with the game's hair: 174 got a hat's hair before, none since.
   - **2430:** `savedsim._far_offsets` added each slider once for every triangle corner in its far-detail mesh, five to ten times too much, so every photo Sim's face was exaggerated from a distance in the game.
 - **Hair from a photo** (29 Dec 2026; `hair_helper/`, `hairkit.py`, `madehair.py`, `server_parts/photo_hair.py`, `web/makerhair.js`): into the game
   while `PHOTO_HAIR_IN_GAME` is on (since 30 Dec 2026, after five Legacy sittings). Its files are the GitHub pre-release models-3. Four steps:

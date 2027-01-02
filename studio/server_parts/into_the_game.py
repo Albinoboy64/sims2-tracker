@@ -492,8 +492,8 @@ WEAR_IN_GAME = True   # (1096, 1134: a photo Sim's clothes that aren't for every
 # as they did in 8.79, where the game swapped the clothes itself, and Put it back leaves out Sims made with them: 1143)
 
 
-OUTFITS_IN_GAME = False   # (N3, 2 Jan 2027: an outfit for each occasion, "wears", underwear too. Off until its sitting on the Legacy copy: they go in without, and the page says so)
-OWN_FACE_IN_GAME = False    # (N2, 2 Jan 2027: a copied Sim's own face shape, beyond what the sliders make. Off until its sitting: the nearest the sliders make, and the page says so)
+OUTFITS_IN_GAME = True    # (N3, 2 Jan 2027: an outfit for each occasion, "wears", underwear too. Seen on the Legacy copy that day. Off: they go in without, and the page says so)
+OWN_FACE_IN_GAME = True    # (N2, 2 Jan 2027: a copied Sim's own face shape, beyond what the sliders make. Seen on the Legacy copy that day. Off: the nearest the sliders make, and the page says so)
 
 
 def clothes_in_game(planner, outfit, sex, bottom=None):

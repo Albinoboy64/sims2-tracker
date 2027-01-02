@@ -370,7 +370,7 @@ def copied_look(planner, charfile, info, sim):
     if part:
         style = lambda q: (known.get(q["key"]) or {}).get("group") or q["fam"]   # (the game's own are grouped across ages; one from Downloads by its family)
         same = sorted((q for q in db["parts"] if style(q) == style(part) and q["colour"] == out["hair"] and q["sex"] in (sex, "u")),
-                      key=lambda q: (not q["ages"] & bits, q["key"]))
+                      key=lambda q: (q["fam"] != part["fam"], not q["ages"] & bits, q["key"]))
         pick = part if part["colour"] in PHOTO_HAIR or out.get("hairg") or not same else same[0]   # (an elder's grey: the style in the colour it was)
         out.update(style=pick["key"], sname=part["name"].removeprefix("casie_")[:120])
     elif hat:

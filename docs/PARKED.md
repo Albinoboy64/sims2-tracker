@@ -17,6 +17,7 @@ Everything before these went out in 9.11 to 9.15 (2 Jan 2027).
 - Wider sliders: tick it to move each face slider as far as it still looks right, up to twice as far. It's off to start with, and in Scene's Face too.
 - Mended: Sims made from a photo had far too strong a face in the game from a distance. Put them in the game again to mend ones already there.
 - Mended: a face slider for the ears that did nothing in the game isn't shown any more.
+- Mended: some Sims made from a photo wore a hat or earmuffs nobody had chosen. Put them in the game again to mend ones already there.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
@@ -28,8 +29,8 @@ and not mended: the launcher only changes when it has to.
 A chosen bottom, a made hair colour and accents in made items' names are on since the release after 8.66 (owner, 25 Dec; tested on the Legacy
 copy, below). Still to do:
 
-- **An outfit for each occasion** (N3, 2 Jan 2027) and **a copied Sim's own face shape** (N2): built, and off for the game (`OUTFITS_IN_GAME`, `OWN_FACE_IN_GAME`) until their Legacy sitting.
-- **Copying a Sim, left out:** an alien's, vampire's or witch's skin and eyes (a saved Sim has never been tried with one of those tones), two kinds of facial hair together, and toddlers.
+- **Copying a Sim, left out:** an alien's, vampire's or witch's skin and eyes (a saved Sim has never been tried with one of those tones), two kinds of facial hair together, toddlers, and the hair colour
+  an elder had before they went grey (a copy made younger with a cheat comes out blond; nobody gets younger in ordinary play).
 - **Hairstyles the game lists only as its own Sims' copies** (24 of them, named `casie_...`, such as the long plain one): a copied Sim keeps theirs, but Studio's lists don't offer them to anyone else.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
 - **Their jewellery with other outfits** (656): it goes in with their everyday outfit and one chosen for another kind of wear only (1096). Glasses and jewellery are on since the release after 8.72.

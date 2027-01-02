@@ -167,7 +167,9 @@ def wardrobe(planner, age, sex, kind, downloads=None):
             out.append([k, v[0], _cc_file(planner, v[1], downloads), v[5], v[4] or 0])
     else:
         bit = face3d.AGE_BITS.get(age, 8)
-        for p in photo_hair_db(planner)["parts"]:   # (Phase 2: by the parts' fields; the Baby planner keeps _hair_db)
+        from studio import savedsim
+        hats = savedsim.hat_families(idx["gzps"])
+        for p in sorted(photo_hair_db(planner)["parts"], key=lambda p: p["fam"] in hats):   # (Phase 2: by the parts' fields; the Baby planner keeps _hair_db. 2432: of a name's sets, the one without a hat)
             if p["sex"] in (sex, "u") and p["ages"] & bit:
                 out.append([p["key"], p["name"], _cc_file(planner, idx["gzps"][p["key"]][1], downloads)])
     once, tones = {}, {p["key"]: p["tone"] for p in photo_hair_db(planner)["parts"] if p["cc"]} if kind == "hair" else {}   # (2203: a file's colours can share a name)
