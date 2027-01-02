@@ -796,7 +796,7 @@
     const qName = k => QUALITY.find(x => x[0] === k)[1] + (k === "auto" ? ` (${QUALITY.find(x => x[0] === Q.auto)[1]} now)` : ""), title = esc(sceneTitle());
     t.innerHTML = `<h2 class="sr" id="scTitle">${title}</h2>`
       + `<div class="sc-grp sc-wide" role="group" aria-label="The scene">` + menu("scFileMenu", `<span class="sc-title">${title}</span>${S.dirty && S.id ? ` <small>changed</small>` : ""}`, "Save this scene, or open another", file()) + `</div>`
-      + `<div class="sc-grp" role="group" aria-label="Who's in it">` + btn("scAddTop", "Add…", "Add a Sim, household, photo Sim, pet or furniture", ` data-sc-add="any"`)   // (8.37, item 25: a button of its own)
+      + `<div class="sc-grp" role="group" aria-label="Who's in it">` + btn("scAddTop", "Add…", "Add a Sim, household, pet or furniture", ` data-sc-add="any"`)   // (8.37, item 25: a button of its own)
       + menu("scListMenu", `In the scene (${n})`, "The Sims and furniture in this scene", sceneList()) + `</div>`
       + `<div class="sc-grp" role="group" aria-label="Tools and view"><div class="sc-seg" role="group" aria-label="Tool">` + TOOLS.map(([k, nm, tip]) => `<button type="button" class="chip-btn${S.tool === k ? " on" : ""}" id="scTool-${k}" data-sc-tool="${k}" aria-pressed="${S.tool === k}" title="${esc(tip)}">${nm}</button>`).join("") + `</div>`
       + menu("scViewMenu", "View", "Look from the front, side or above, or fit everyone in", views, "sc-wide") + `<i class="sc-grpline" aria-hidden="true"></i>`
@@ -832,7 +832,7 @@
     const items = S.scene.items.map((r, k) => row("i" + k, r.label || r.key, S.items[k]?.err ? "Couldn't be drawn" : "", r.hidden, r.locked, (r.label || "piece").toLowerCase())).join("");
     return `<div class="sc-list-pop" id="scLeft"><div class="sc-mi-head">Sims</div>` + (sims ? `<ul class="sc-items">${sims}</ul>` : `<p class="hint sc-none">None yet</p>`)
       + `<div class="sc-mi-head">Furniture</div>` + (items ? `<ul class="sc-items">${items}</ul>` : `<p class="hint sc-none">None yet</p>`)
-      + `<div class="sc-mi-sep"></div><button type="button" class="sc-mi sc-add" id="scAddAny" data-sc-add="any"><b>Add…</b><small>A Sim, a household, a photo Sim, a pet or furniture</small></button>`
+      + `<div class="sc-mi-sep"></div><button type="button" class="sc-mi sc-add" id="scAddAny" data-sc-add="any"><b>Add…</b><small>A Sim, a household, a pet or furniture</small></button>`
       + `<p class="hint sc-none">Ctrl+click selects several.</p></div>`;
   }
   // (0.23) a fold inside a tab (kept open or shut as the player left it), and the selected Sim's tabs
@@ -1276,7 +1276,7 @@
           + `<button type="button" class="btn small" id="scKidMore" title="Keep this child and add another beside them"${dis ? " disabled" : ""}>Keep, and add another</button>`
           + `<button type="button" class="btn small" id="scAges" title="This child at every age, side by side"${dis ? " disabled" : ""}>Through the ages</button></div>`
           + `<p class="hint">One of their possible children, as Babies rolled them; the game rolls its own at the birth.</p>` : "")
-        + (a.sim?.photo ? fold("photo", "Photo Sim", `<div class="sc-tools"><button type="button" class="btn small" id="scPhEdit"${dis ? " disabled" : ""}>Change their face and colours…</button></div>`
+        + (a.sim?.photo ? fold("photo", "Made Sim", `<div class="sc-tools"><button type="button" class="btn small" id="scPhEdit"${dis ? " disabled" : ""}>Change their face and colours…</button></div>`
             + `<p class="hint">Made from a photo; in the game only once you put them there.</p>`, true) : "")
         + (a.stage && !isPet(a) && !isKid(a) ? (a.sim?.dead ? field("Drawn as", `<select id="scGhost"${dis ? " disabled" : ""}><option value="">As they were in life</option>`
             + GHOSTS.map(([k, t]) => `<option value="${k}"${k === r.ghost ? " selected" : ""}>A ghost: ${esc(t)}</option>`).join("") + `</select>`)

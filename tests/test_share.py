@@ -289,7 +289,7 @@ class SharingTests(unittest.TestCase):
         prev, added = self.open_into(got["path"], sc, data)
         self.assertEqual(prev["kind"], "scene")
         self.assertTrue(any("Arthur Roseland" in x for x in prev["missing"]))
-        self.assertIn("1 photo Sim", added["added"])
+        self.assertIn("1 made Sim", added["added"])
         self.assertIn("1 scene", added["added"])
         listed = sc.list()
         self.assertEqual(listed[0]["hood"], "2~N002")
@@ -299,6 +299,48 @@ class SharingTests(unittest.TestCase):
         _, again = self.open_into(got["path"], sc, data)
         self.assertEqual(again["added"], [])
         self.assertEqual(len(sc.list()), 1)
+
+    def test_a_copied_sims_own_face_and_outfits(self):
+        """N2, N3: the face kept beyond the sliders goes with them as a file of its own, 9.14 and older are told to update, and a friend's copy reads the same."""
+        import zlib
+        from ts2gen import lxnr
+        raw = lxnr.build(5, [3], {3: [(0.01, 0.0, 0.0), (0.1, 0.2, 0.0), (0.0, 0.002, 0.0), (0.3, 0.4, 0.0)]})
+        sid = studio_server.save_shape(self.sc, raw)
+        wears = {"formal": ["0000000a:0000000b", ""], "athletic": ["1c050000:ff000001", "1c050000:ff000002"]}
+        pid = self.sc.save_photo_sim(dict(SIM, name="Mortimer", v=2, shape=sid, wears=wears))["id"]
+        plan, got = self.make("photo", [pid])
+        self.assertEqual([(x["what"], x["name"]) for x in plan.needs], [("custom outfit", "1c050000:ff000001"), ("custom bottom", "1c050000:ff000002")])
+        with share.open_shared(got["path"]) as s:
+            self.assertEqual((s.manifest["version"], s.names("shapes/")), (3, ["shapes/%s.face" % sid]))
+        data, sc = self.friend()
+        prev, _ = self.open_into(got["path"], sc, data)
+        self.assertEqual([x for x in prev["missing"] if "face" in x], [])
+        theirs = sc.photo_sims()["sims"][0]
+        self.assertEqual((theirs["shape"], theirs["wears"]), (sid, wears))
+        with open(os.path.join(sc.root, "shapes", sid + ".face"), "rb") as f:
+            self.assertEqual(zlib.decompress(f.read()), raw)
+        row = json.dumps([dict(SIM, id="1" * 16, v=2, shape=sid)]).encode()
+        with share.open_shared(self.write("bad.s2tshare", zip_of([("photosims.json", row), ("shapes/%s.face" % sid, zlib.compress(raw[:-8]))], kind="photo"))) as s, \
+                self.assertRaisesRegex(share.ShareError, "damaged"):
+            sharing.check_contents(s)
+        with share.open_shared(self.write("none.s2tshare", zip_of([("photosims.json", row)], kind="photo"))) as s:   # (left out by hand: the sliders' nearest, and it's said)
+            sharing.check_contents(s)
+            self.assertTrue([x for x in sharing.preview(s)["missing"] if "own face shape" in x])
+        # its file gone here: said before sending, and they go with the sliders' nearest
+        os.remove(os.path.join(self.sc.root, "shapes", sid + ".face"))
+        os.remove(os.path.join(sc.root, "shapes", sid + ".face"))
+        studio_server._SHAPES_READ.clear()
+        plan, got = self.make("photo", [pid], include=())
+        self.assertTrue([x for x in plan.left_out if "own face shape" in x])
+        with share.open_shared(got["path"]) as s:
+            self.assertEqual(s.names("shapes/"), [])
+            self.assertNotIn("shape", s.json("photosims.json")[0])
+
+    def write(self, name, raw):
+        p = os.path.join(self.tmp, name)
+        with open(p, "wb") as f:
+            f.write(raw)
+        return p
 
     def test_taken_ids_get_new_ones(self):
         _, got = self.make("scene", [self.sid])

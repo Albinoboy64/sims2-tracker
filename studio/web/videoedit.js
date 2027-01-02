@@ -1282,7 +1282,7 @@
     dlg("Open a video", (vids.length ? `<ul class="sc-list ve-vlist">${vids.map(v => `<li class="sc-row"><div><b>${esc2(v.name || "Untitled video")}</b><small>${v.clips === 1 ? "1 clip" : `${v.clips} clips`} · ${tm(v.dur)} · ${when(v.at)}${v.file ? " · made" : ""}</small></div>`
       + (v.id === V.id ? `<span class="hint">Open now</span>` : `<button type="button" class="btn small" data-ve-open="${v.id}">Open</button>`)
       + `<button type="button" class="btn small" data-ve-share="${v.id}" title="One file to send to a friend with the tracker">Share</button></li>`).join("")}</ul>` : `<p class="hint">No videos yet.</p>`)
-      + `<div id="veGone"></div><div class="sc-dlg-end"><button type="button" class="btn" id="veOpenShared" title="A video, scene or photo Sim a friend shared">Open a shared file…</button></div>`, box => {
+      + `<div id="veGone"></div><div class="sc-dlg-end"><button type="button" class="btn" id="veOpenShared" title="A video, scene or made Sim a friend shared">Open a shared file…</button></div>`, box => {
       window.Studio?.removedVideos?.(box.querySelector("#veGone"), gone);
       box.onclick = async e => {
         const sh = e.target.closest("[data-ve-share]");   // (phase 4.3)

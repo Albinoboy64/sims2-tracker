@@ -1901,8 +1901,8 @@ SAVED_STAGES = {2: 1, 4: 2, 8: 3, 16: 4}                   # AGED age flag -> fa
 SAVED_PARTS = {0x10001: "hair", 0x10002: "face", 0x10004: "top", 0x10008: "body", 0x10010: "bottom",
                0x800001: "naked", 0x800002: "naked", 0x800004: "naked", 0x800008: "naked", 0x800010: "naked"}
 # (1096) clothes that aren't for every day are under their own kind of wear (the key's high half: swimwear, pyjamas, formal, athletic, outerwear), as the
-# game lists its own Sims': one such kind at most, with hair, face and jewellery the everyday ones, by the same places in the list of parts
-SAVED_WEAR = (8, 16, 32, 512, 4096)
+# game lists its own Sims': a whole set for each such kind (one at most before N3), with hair, face and jewellery the everyday ones, by the same places in the list of parts
+SAVED_WEAR = (8, 16, 32, 64, 512, 4096)   # (64, underwear: N3, 2 Jan 2027)
 AGED_FIELDS = {"activecat", "age", "creatorid", "eyecolor", "fitness", "gender", "haircolor", "listcnt", "skeletonkeyidx",
                "skincolor", "species", "stretch", "validparts"}
 SKIN_FIELDS = {"age": 0, "category": 0, "creator": "00000000-0000-0000-0000-000000000000",
@@ -2055,11 +2055,11 @@ def _check_saved_sim(raw, world, rep):
     aged = only(SAVED["AGED"], 1, "description (AGED)")
     said = read_cpf(aged, "Sim's description") if aged[:4] == b"\xe0\x50\xe7\xcb" else {}
     n = said.get("listcnt")
-    kinds = {int(x) >> 16 for k in range(min(n, 20) if type(n) is int else 0) if isinstance(x := said.get(f"lk{k}"), str) and re.fullmatch(r"[1-9]\d{0,9}", x)}
-    special = next(iter(kinds & set(SAVED_WEAR)), 0) if len(kinds & set(SAVED_WEAR)) == 1 else 0   # (more than one: none is let past below)
-    if type(n) is not int or not 3 <= n <= (17 if special else 12):
+    kinds = {int(x) >> 16 for k in range(min(n, 12 + 5 * len(SAVED_WEAR)) if type(n) is int else 0) if isinstance(x := said.get(f"lk{k}"), str) and re.fullmatch(r"[1-9]\d{0,9}", x)}
+    special = kinds & set(SAVED_WEAR)   # (N3: one whole set of clothes for each)
+    if type(n) is not int or not 3 <= n <= 12 + 5 * len(special):
         raise Bad("The Sim's description doesn't say what they wear.")
-    both = {str(x | kind << 16): x | 0x10000 for kind in (1, special) if kind for x in (2, worn.K_JEWEL & 0xFFFF)}   # (face and jewellery, everyday and special)
+    both = {str(x | kind << 16): x | 0x10000 for kind in (1, *special) for x in (2, worn.K_JEWEL & 0xFFFF)}   # (face and jewellery, everyday and special)
     # (656) one part a place, but the face, which has one more for each piece they wear, and jewellery's own place
     many = {k: 1 + pieces if both[said.get(f"lk{k}")] == 0x10002 else jewel for k in range(n)
             if jewel and said.get(f"lk{k}") in both and said.get(f"ls{k}") != "1"}
@@ -2090,24 +2090,24 @@ def _check_saved_sim(raw, world, rep):
             data[t] = [x for x in data[t] if x[0] != (i, i2)]
     if sorted(t for t, v in data.items() for _ in v) != SAVED_KINDS:
         raise Bad("The Sim's glasses or jewellery don't have the pieces the game's own have.")
-    wear, where_at, again, dressed = [], {}, set(), []
+    wear, where_at, again, dressed = [], {}, {k: set() for k in special}, {k: [] for k in special}
     for k in range(n):
         lk, ls, first = a[f"lk{k}"], a[f"ls{k}"], 3 + len(wear)
         le = [a[f"le{k}_{j}"] for j in range(many.get(k, 1))]
         if not isinstance(lk, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", lk):
             raise Bad("The Sim's description lists what they wear in a way the game's own don't.")
-        if special and int(lk) >> 16 == special:
+        if (kind := int(lk) >> 16) in special:
             part = int(lk) & 0xFFFF
             if part in (1, 2, worn.K_JEWEL & 0xFFFF):   # (their everyday hair, face and jewellery once more)
                 same = 0x10000 | part
-                if part in again or same not in where_at or [type(x) for x in le] != [int] * len(le) or ls != str(len(le)) \
+                if part in again[kind] or same not in where_at or [type(x) for x in le] != [int] * len(le) or ls != str(len(le)) \
                         or le != list(range(where_at[same], where_at[same] + wear.count(same))):
                     raise Bad("The Sim's description doesn't give them the same hair, face and jewellery in all they wear.")
-                again.add(part)
+                again[kind].add(part)
                 continue
-            if part not in (4, 8, 16) or part in dressed or le != [first] or type(le[0]) is not int or ls != "1":
+            if part not in (4, 8, 16) or part in dressed[kind] or le != [first] or type(le[0]) is not int or ls != "1":
                 raise Bad("The Sim's description lists what they wear in a way the game's own don't.")
-            dressed.append(part)
+            dressed[kind].append(part)
             wear.append(int(lk))
             continue
         if any(type(x) is not int for x in le) or le != list(range(first, first + len(le))) \
@@ -2117,7 +2117,7 @@ def _check_saved_sim(raw, world, rep):
         wear += [int(lk)] * len(le)
     if wear.count(0x10002) != 1 + pieces:
         raise Bad("The Sim's description doesn't list their glasses and jewellery beside their face.")
-    if special and (sorted(dressed) not in ([8], [4, 16]) or again != {1, 2} | ({worn.K_JEWEL & 0xFFFF} if worn.K_JEWEL in where_at else set())):
+    if any(sorted(dressed[k]) not in ([8], [4, 16]) or again[k] != {1, 2} | ({worn.K_JEWEL & 0xFFFF} if worn.K_JEWEL in where_at else set()) for k in special):
         raise Bad("The Sim's description doesn't give them one whole set of clothes of another kind.")
     kinds = [SAVED_PARTS[x] for x in where_at if x != worn.K_JEWEL]
     if kinds.count("hair") != 1 or kinds.count("face") != 1 or \

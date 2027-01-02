@@ -554,6 +554,10 @@ class Scenes:
         self._named = {}   # (1657) {file: (what it was like, the picture IDs in it)}: only a changed file is read again
         self.root = os.path.join(data_dir, "studio")
         self.dir = os.path.join(self.root, "scenes")
+        if self.root in SHAPE_ROOTS:   # (N2: where a copied Sim's own face shape is looked for)
+            SHAPE_ROOTS.remove(self.root)
+        SHAPE_ROOTS.append(self.root)
+        del SHAPE_ROOTS[:-8]
 
     def _path(self, sid):
         if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid):
@@ -1047,7 +1051,7 @@ class Scenes:
     def _photo_file(self, strict=False):
         """photosims.json's entries as stored (a list), for saving: entries that can't be listed now are kept as they are.
         strict (0.74): a file that's there but can't be read is refused rather than written over."""
-        return self._list_file(os.path.join(self.root, "photosims.json"), "My photo Sims", strict)
+        return self._list_file(os.path.join(self.root, "photosims.json"), "My made Sims", strict)
 
     def migrate_photo_sims(self, planner):
         """(0.64) Photo Sims saved before 0.64 re-fitted onto the game's own face model (migrate_photo_fit), each once,
@@ -1120,20 +1124,20 @@ class Scenes:
     def photo_sim(self, pid):
         x = next((x for x in self.photo_sims()["sims"] if x["id"] == pid), None) if isinstance(pid, str) else None
         if not x:
-            raise Bad("that photo Sim isn't there any more")
+            raise Bad("that Sim isn't there any more")
         return x
 
     def save_photo_sim(self, spec, pid=None):
         spec = _photo_spec(spec)
         if pid is not None and not (isinstance(pid, str) and re.fullmatch(r"[0-9a-f]{16}", pid)):
-            raise Bad("that photo Sim can't be found")
+            raise Bad("that Sim can't be found")
         if pid and self._photo_pictures(next((x for x in self._photo_file() if isinstance(x, dict) and x.get("id") == pid), None)) - self._photo_pictures(spec):
             self._names_in(os.path.join(self.root, "pictures"))   # (1657: read before the lock's held: with 180 MB of scenes it took 1.6 s, and everything else waited)
         with _lock:
             have = self._photo_file(strict=True)
             same = lambda x: isinstance(x, dict) and pid is not None and x.get("id") == pid
             if not any(same(x) for x in have) and len(have) >= self.MAX_PHOTO_SIMS:
-                raise Bad("there are 200 photo Sims already; remove some first")
+                raise Bad("there are 200 made Sims already; remove some first")
             was = next((x for x in have if same(x)), None)
             if was and was.get("tried") == PHOTO_SPEC and spec.get("v") != PHOTO_SPEC:
                 spec = dict(spec, tried=PHOTO_SPEC)   # (0.72c: one that couldn't be moved to the game's model isn't tried again on every save)
@@ -1149,8 +1153,8 @@ class Scenes:
 
     @staticmethod
     def _photo_pictures(x):
-        """The pictures a photo Sim's record names."""
-        return {p for p in [(x or {}).get("photo"), *(m.get("photo") for m in (x or {}).get("photos") or [] if isinstance(m, dict))]
+        """The pictures a photo Sim's record names, and a copied Sim's face shape (N2), which Undo needs as much."""
+        return {p for p in [(x or {}).get("photo"), (x or {}).get("shape"), *(m.get("photo") for m in (x or {}).get("photos") or [] if isinstance(m, dict))]
                 if isinstance(p, str) and re.fullmatch(r"[0-9a-f]{16}", p)}
 
     def delete_photo_sim(self, pid):
@@ -1158,7 +1162,7 @@ class Scenes:
             have = self.photo_sims()["sims"]
             was = next((x for x in have if x["id"] == pid), None)
             if not was:
-                raise Bad("that photo Sim isn't there any more")
+                raise Bad("that Sim isn't there any more")
             safefile.write_json(os.path.join(self.root, "photosims.json"), [x for x in self._photo_file(strict=True) if not (isinstance(x, dict) and x.get("id") == pid)])
             self._let_go(pid, self._photo_pictures(was))
         return {"was": was}
@@ -1250,7 +1254,7 @@ class Scenes:
             return n
         total = size(self.root) if os.path.isdir(self.root) else 0
         parts = [[k, label, size(os.path.join(self.root, k))] for k, label in self.USAGE_PARTS]
-        parts.append(["other", "Poses, photo Sims and lists", max(0, total - sum(p[2] for p in parts))])
+        parts.append(["other", "Poses, made Sims and lists", max(0, total - sum(p[2] for p in parts))])
         return {"total": total, "parts": parts}
 
     def removed_videos(self):

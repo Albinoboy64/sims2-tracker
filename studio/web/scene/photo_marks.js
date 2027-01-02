@@ -483,6 +483,7 @@
     }
   }
   function photoCheckHtml(ph) {
+    if (!fromPhoto(ph) && !ph.check && !ph.checkUndo) return "";   // (N1: nothing to match a Sim made without a photo to)
     const rows = (ph.check || []).map((c, i) => `<label class="sc-check"><input type="checkbox" id="scPhCheck-${i}" checked> ${esc(c.what)}: ${esc(c.before)} → ${esc(c.after)}</label>`).join("");
     return `<div class="sc-tools"><button type="button" class="btn small" id="scPhCheck" title="Looks again at hairstyles, clothes, colours and make-up available now"${ph.finding ? " disabled" : ""}>Check for closer matches</button>`
       + (ph.checkUndo ? `<button type="button" class="btn small" id="scPhCheckBack">Put back</button>` : "") + `</div>`
@@ -1017,7 +1018,7 @@
   }
   async function addPhoto(id) {
     const ps = (await photoSims()).find(x => x.id === id) || (await photoSims(true)).find(x => x.id === id);   // (B: one made since the list was read, e.g. from Babies)
-    if (!ps) { toast("Couldn't add that photo Sim: it isn't there any more.", true); return false; }   // (Part 7 review: true only when they were added)
+    if (!ps) { toast("Couldn't add that Sim: it isn't there any more.", true); return false; }   // (Part 7 review: true only when they were added)
     if (S.scene.sims.length >= 64) { toast("Couldn't add them: a scene holds up to 64 Sims. Remove one and try again.", true); return false; }
     if (!await change(["sims"], async () => {
       const rec = {guid: id, name: ps.name, stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, photo: id};   // (0.74: drawn at their own age, the photo's: loadPhoto)
@@ -1084,7 +1085,7 @@
       applyPending(a);
     } catch (e) {
       const w = why(e);
-      a.err = `Couldn't put ${r.name || "this photo Sim"} in the scene: ${stopped(w)}${/isn.t there any more/.test(w) ? " They were removed from your photo Sims." : " Try again."}`;
+      a.err = `Couldn't put ${r.name || "this Sim"} in the scene: ${stopped(w)}${/isn.t there any more/.test(w) ? " They were removed from the Sims you've made." : " Try again."}`;
     }
     a.busy = false;
   }
@@ -1096,7 +1097,7 @@
     ph.game = {...(ph.game || {}), hairOf: style};
     try { got = await api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(S.scene.hood || "")}${style ? "&style=" + encodeURIComponent(style) + "&sex=" + ph.spec.sex : ""}`); }
     catch (er) { got = {error: couldnt("check what's in the game", er)}; }
-    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairOwn: got.hair_own || null, hairGrey: !!got.hair_grey, madeAcc: !!got.made_acc, necklace: !!got.necklace, fhair: !!got.fhair, lens: !!got.lens, solid: !!got.solid};
+    ph.game = {...(ph.game || {}), recs: (got.sims || []).filter(r => r.tag === ph.id), err: got.error || "", hair: got.hair || "", hairAges: got.hair_ages || null, hairOwn: got.hair_own || null, hairGrey: !!got.hair_grey, madeAcc: !!got.made_acc, necklace: !!got.necklace, fhair: !!got.fhair, lens: !!got.lens, solid: !!got.solid, shapes: !!got.shapes, outfits: !!got.outfits};
   }
   // what Save sends
   const photoSent = ph => {
@@ -1104,12 +1105,13 @@
     return {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, beard: sp.beard || "", style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", ...(sp.outfit && sp.bottom ? {bottom: sp.bottom, bname: sp.bname || ""} : {}), photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength, v: sp.v === 2 ? 2 : 1, ...(ph.age !== "Adult" ? {age: ph.age} : {}),
             ...(Object.keys(sp.makeup || {}).length ? {makeup: sp.makeup} : {}),   // (0.70: make-up kept too)
             ...(ph.accOn && Object.keys(sp.acc || {}).length ? {acc: sp.acc} : {}), ...(ph.sims && photoFitAge(ph) === "Adult" ? {sims: true} : {}), ...(sp.body && photoFitAge(ph) !== "Child" ? {body: sp.body} : {}), ...(sp.agel ? {agel: sp.agel} : {}),
-            ...photoCustomOf(sp), ...photoCodesOf(ph, sp), ...photoLookOf(ph, sp), ...(sp.marks?.length ? {marks: sp.marks} : {}), ...(sp.fhair ? {fhair: sp.fhair} : {}), ...(sp.solid ? {solid: sp.solid} : {}), ...(ph.accOn && sp.acc?.glasses && sp.lens ? {lens: sp.lens} : {}), ...(sp.photos?.length ? {photos: sp.photos} : {})};
+            ...photoCustomOf(sp), ...photoCodesOf(ph, sp), ...photoLookOf(ph, sp), ...(sp.marks?.length ? {marks: sp.marks} : {}), ...(sp.fhair ? {fhair: sp.fhair} : {}), ...(sp.solid ? {solid: sp.solid} : {}), ...(ph.accOn && sp.acc?.glasses && sp.lens ? {lens: sp.lens} : {}), ...(sp.photos?.length ? {photos: sp.photos} : {}),
+            ...(sp.shape && sp.v === 2 ? {shape: sp.shape} : {}), ...(Object.keys(sp.wears || {}).length ? {wears: sp.wears} : {})};   // (N2, N3)
   };
   // (8.38) unsaved: what Save would send isn't what was last saved (or opened). It used to be compared with the tracker's
   // own copy, which is tidied as it's saved, so a Sim just saved could still count as changed; and a change of body, skin
   // or marks didn't count at all. Not the photos and what was read from them: those change by themselves.
-  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "bottom", "body", "agel", "makeup", "acc", "macc", "skin", "eyeg", "hairg", "cmk", "marks", "fhair", "lens", "solid"];
+  const PHOTO_KEEP_KEYS = ["name", "sex", "age", "fit", "tone", "eye", "brow", "hair", "beard", "style", "outfit", "bottom", "body", "agel", "makeup", "acc", "macc", "skin", "eyeg", "hairg", "cmk", "marks", "fhair", "lens", "solid", "shape", "wears"];
   const photoKey = ph => {
     const tidy = v => Array.isArray(v) ? v.map(tidy) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, tidy(v[k])]).filter(([, x]) => x != null && x !== "" && x !== 0)) : v;
     const sent = photoSent(ph);
@@ -1153,6 +1155,7 @@
     const steps = [
       ph.spec?.style ? "Check their hairstyle and clothes above, and Save any change."
         : ph.L ? `Choose a hairstyle above, or press ${ph.styles ? "Look again" : "Find the closest to the photo"}, then Save. Without one they get the hairstyle Studio shows them in.`
+        : !fromPhoto(ph) ? "No hairstyle is chosen, so they get the hairstyle Studio shows them in. To choose another, pick one under Hair and clothes, then Save."
         : "No hairstyle is chosen, so they get the hairstyle Studio shows them in. To choose one, press Add their photo again… at the top. The closest is put on, with others in the list above. Then Save.",
       "Close The Sims 2, then press Put in the game below.",
       `In the game, open Create-a-Family and add a Sim. Make them ${/^[AE]/.test(age) ? "an" : "a"} ${ageWord} ${who}: the Sim Bin only lists Sims of the age and sex you've chosen.`,
@@ -1180,6 +1183,7 @@
       + (ph.accOn && ph.spec?.acc?.glasses && ph.spec.lens && !g.lens ? `<p class="hint">The game can't keep glasses in the photo's shape, so theirs go in with its own.</p>` : "")   // (P8: LENS_IN_GAME)
       + (ph.accOn && ph.spec?.acc?.necklace && !g.necklace ? `<p class="hint">Necklaces haven't had their test in the game yet, so theirs is left off.</p>` : "")   // (P7: NECKLACE_IN_GAME)
       + (ph.accOn ? accGameSay(g.necklace ? ph.spec : {...ph.spec, acc: {...ph.spec?.acc, necklace: ""}}, age, wornFor(ph) && !keptOff(ph, age) && wearWord(wornFor(ph))).map(t => `<p class="hint">${esc(t)}</p>`).join("") : "")   // (668, 656, 1003, 1005)
+      + copyGameSay(ph, g, age)   // (N2, N3)
       + (g.err ? `<p class="hint sc-err" role="alert">${esc(g.err)}</p>` : "")
       + (g.recs?.length ? `<p class="hint">In the game as ${g.recs.map(r => `“${esc(r.file.replace(/\.package$/i, ""))}”${r.state === "saved" ? "" : " (not saved properly: Undo takes it out)"}`).join(", ")}.`
         + ` To take them out again, use Tracker's changes in the tracker.</p>` : "")
@@ -1311,7 +1315,7 @@
         got.kept_clothes ? keptOffSay(got.kept_clothes, wornFor(ph), got.age || g.age || "Adult") : "",
         got.wear ? `They wear the clothes you chose as ${wearWord(got.wear)}, and the game's choice every day.` : "",
         got.left?.length ? `Their ${got.left.length > 1 ? got.left.slice(0, -1).join(", ") + " and " + got.left.at(-1) : got.left[0]} couldn't go in, so they wear the nearest there is. It may be made for another age, hair colour or skin tone, or their hairstyle may not come in it.` : "",
-        accOffSay(got.off),
+        accOffSay(got.off), ...copyDone(got),
         ...(got.off || []).map(k => ({made_style: "They wear the hairstyle yours was made from, in the nearest of the game's colours.", style: "Their hairstyle couldn't go in, so they wear another. It may not be made for that age, or may have left Downloads.",
           own_style: "Their hairstyle is one of the game's that the tracker can't put on a Sim in the game yet, so they wear another.",
           bottom: "The bottom you chose is gone, or isn't made for that age or kind of clothes, so they wear another.", blush: "Their blush was left off, as their face details take its place in the game.",

@@ -29,7 +29,7 @@
     {key: "outdoors", title: "Roofs, fences and ground", text: "Roof coverings, fences and ground paints in new colours or from a picture.", status: "ready", as: "walls"},
     {key: "tables", title: "Furniture from sizes", text: "Tables, desks, chairs, sofas, bookcases, wardrobes, drawers and beds to your own sizes, used by Sims like the game's.", status: "ready"},
     {key: "decor", title: "Decor from a photo", text: "A vase, jug or ornament shaped from your photo, used by Sims like the game's sculptures.", status: "ready"},
-    {key: "hairstyles", title: "Hairstyles", text: "A photo Sim's hairstyle, reshaped to their photo, as a new style for their age.", status: "ready"},
+    {key: "hairstyles", title: "Hairstyles", text: "A made Sim's hairstyle, reshaped to their photo, as a new style for their age.", status: "ready"},
     {key: "photohair", title: "Hair from a photo", text: "A new hairstyle made from the hair in a photo, in its own colour, for every age.", status: "ready"},
     {key: "shapes", title: "New shapes", text: "Clothes, hair, glasses and jewellery made looser, longer or larger, or reshaped in Blender.", status: "ready"}];
   const STATUS = {ready: ["ready", "Ready"], test: ["test", "Needs a game test"], later: ["no", "Later"]};
@@ -1029,21 +1029,21 @@
       if (got.tone) { M.tone = got.tone; M.filed = {ver: M.ver, tone: got.tone}; }   // (1257: the file's own, until something is changed; a redraw goes by the colour alone)
       if (M.onMade && M.item?.key === M.onMadeKey) { try { M.onMade(got); } catch (e) { console.warn("made:", e); } }   // (13 Dec 2026: the photo Sim it was started for wears it; Phase 4b: by the item's key, as the start colour is let go once used)
       M.msg = say(`Saved as “${got.file.replace(/\.package$/i, "")}”. Next time the game starts, ${where().replace(/^In /, "in ")}${got.needs ? ` It uses ${got.needs === 1 ? "an item" : got.needs + " items"} from Downloads, which must stay there.` : ""}${plainLine(got)} Undo is under You've made.`)
-        + oldOne() + replacedLine(got.replaced_by) + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a photo Sim's window, where it's listed">Use on a photo Sim…</button></p>` : "");
+        + oldOne() + replacedLine(got.replaced_by) + (LOOKS.has(M.kind) && !M.onMade ? `<p><button type="button" class="btn small" id="mkOnPhoto" title="Open a made Sim's window, where it's listed">Use on a made Sim…</button></p>` : "");
     }
     if (M.open) draw();
   }
   // (Phase 5, P19) after a look is made: pick a photo Sim, whose window (in Scene) lists it with their own choices
   async function onPhotoSim() {
     let sims = [];
-    try { sims = (await api("/api/studio/photosims")).sims || []; } catch (e) { return toast(couldnt("list your photo Sims", e), true); }
-    if (!sims.length) return toast("You haven't made a photo Sim yet. Photo Sims, in the side bar, starts one.", false, 8000);
+    try { sims = (await api("/api/studio/photosims")).sims || []; } catch (e) { return toast(couldnt("list the Sims you've made", e), true); }
+    if (!sims.length) return toast("You haven't made a Sim yet. Sim maker, in the side bar, starts one.", false, 8000);
     let pick = sims[0].id;
-    const html = `<label class="ask-field"><span>Photo Sim</span><select id="mkPhotoPick">${sims.map(x => `<option value="${esc(x.id)}">${esc(x.name || "A photo Sim")}</option>`).join("")}</select></label>`
+    const html = `<label class="ask-field"><span>Made Sim</span><select id="mkPhotoPick">${sims.map(x => `<option value="${esc(x.id)}">${esc(x.name || "A photo Sim")}</option>`).join("")}</select></label>`
       + `<p class="hint">Their window opens in Scene. What you made is listed with the game's own choices.</p>`;
     const on = e => { if (e.target.id === "mkPhotoPick") pick = e.target.value; };
     document.addEventListener("change", on);
-    const yes = await window.ask({title: "Use on a photo Sim", html, ok: "Open their window"});
+    const yes = await window.ask({title: "Use on a made Sim", html, ok: "Open their window"});
     document.removeEventListener("change", on);
     if (yes) window.Studio?.scene({maker: {photo: pick}});
   }

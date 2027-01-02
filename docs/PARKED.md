@@ -8,7 +8,15 @@ idea is turned down, move it to "Not doing" with the reason, so it isn't suggest
 ## What's new, ready for the next release
 
 Lines for `WHATS_NEW` in `page/whats_new.js` at the next release (the owner decides when). Take each off when it's used.
-Everything waiting here went out in 9.11 to 9.14 (1 Jan 2027).
+Everything before these went out in 9.11 to 9.14 (1 Jan 2027).
+
+- Photo Sims is now Sim maker, with two more ways to start: New Sim…, with no photo, and Copy a Sim….
+- New Sim: choose their sex and age, start from the plain face, one of the game's faces or a random one, then change anything about them.
+- Copy a Sim (also under ⋯ on a Sim's page): a new Sim with their face, skin, eyes, hair, make-up, glasses, jewellery and clothes, for you to change. The Sim you copy stays as they are.
+- Clothes for: choose what a Sim you've made wears every day and for formal wear, pyjamas, underwear, swimwear, athletic wear and outerwear.
+- Wider sliders: tick it to move each face slider as far as it still looks right, up to twice as far. It's off to start with, and in Scene's Face too.
+- Mended: Sims made from a photo had far too strong a face in the game from a distance. Put them in the game again to mend ones already there.
+- Mended: a face slider for the ears that did nothing in the game isn't shown any more.
 
 ## A tracker refused inside the game's folder (1437, 28 Dec 2026)
 
@@ -20,8 +28,9 @@ and not mended: the launcher only changes when it has to.
 A chosen bottom, a made hair colour and accents in made items' names are on since the release after 8.66 (owner, 25 Dec; tested on the Legacy
 copy, below). Still to do:
 
-- **One outfit a photo Sim** (1096): what's chosen goes in under its own kind of wear, and the game picks the rest. Choosing one for each kind isn't built. Only full outfits of the
-  other kinds were tried on the Legacy copy (26 Dec 2026), as the game has no tops for them; a top and bottom from Downloads go in the same way, untried there.
+- **An outfit for each occasion** (N3, 2 Jan 2027) and **a copied Sim's own face shape** (N2): built, and off for the game (`OUTFITS_IN_GAME`, `SHAPES_IN_GAME`) until their Legacy sitting.
+- **Copying a Sim, left out:** an alien's, vampire's or witch's skin and eyes (a saved Sim has never been tried with one of those tones), two kinds of facial hair together, and toddlers.
+- **Hairstyles the game lists only as its own Sims' copies** (24 of them, named `casie_...`, such as the long plain one): a copied Sim keeps theirs, but Studio's lists don't offer them to anyone else.
 - **Pictures of hairstyles** in the same lists: tops, bottoms and full outfits have them (819), hair doesn't yet.
 - **Their jewellery with other outfits** (656): it goes in with their everyday outfit and one chosen for another kind of wear only (1096). Glasses and jewellery are on since the release after 8.72.
 - **Caesar bald and the others the game names oddly** (1006): Studio draws them on a photo Sim, but Put in the game doesn't write them, so they wear

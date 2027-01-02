@@ -923,7 +923,7 @@
         const pages = Math.max(1, Math.ceil(lines.length / PAGE)), pg = Math.max(0, Math.min(pages - 1, page));
         const secs = Math.max(1, Math.min(60, +store.get("scVoSecs", 6) || 6));
         const mood = moodKey === "any" ? "any mood" : (moods.find(m => m[0] === moodKey)?.[1] || "").toLowerCase();
-        body.innerHTML = hintMore(act(i)?.sim?.photo ? "Photo Sims have no voice of their own yet: choose one here." : "The game's own voice for this Sim, by mood.",
+        body.innerHTML = hintMore(act(i)?.sim?.photo ? "Sims you've made have no voice of their own yet: choose one here." : "The game's own voice for this Sim, by mood.",
             "Adults have one of two voices, set when they're born or made. Teens, elders and children have one each; University students use the teen voice, and ghosts have their own. Each line plays one of the game's clips for it at random, as the game does.")
           + `<div class="sc-two">` + field("Voice", `<select id="scVoSpk">${VOICES.map(([c, t]) => `<option value="${c}"${c === code ? " selected" : ""}>${esc(t)}${c === own ? " (theirs)" : ""}</option>`).join("")}</select>`)
           + field("Mood", `<select id="scVoMood"><option value="any">Any mood</option>${moods.map(([k, t, n]) => `<option value="${k}"${k === moodKey ? " selected" : ""}>${esc(t)}: ${n}</option>`).join("")}</select>`) + `</div>`
@@ -1072,8 +1072,8 @@
   }
   // The kinds listed: a top and a bottom are chosen apart (O1), as in the game, or a full outfit instead of both.
   const WARD_KINDS = [["top", "Tops", 4], ["bottom", "Bottoms", 16], ["full", "Full outfits", 8], ["hair", "Hair", 0]];
-  async function wardItems(age, sex, kind, hood = S.scene.hood) {   // ([key, name, file, part, categories]..., read once)
-    const ask = kind === "hair" || kind === "bottom" ? kind : "outfit", lk = `${hood}|${age}|${sex}|${ask}`;
+  async function wardItems(age, sex, kind, hood = S.scene.hood, under = false) {   // ([key, name, file, part, categories]..., read once; under: underwear, a list of its own)
+    const ask = under ? "underwear" : kind === "hair" || kind === "bottom" ? kind : "outfit", lk = `${hood}|${age}|${sex}|${ask}`;
     let items = WARD.lists.get(lk);
     if (!items) {
       const got = wearLabels(await api(`/api/studio/wardrobe.json?hood=${encodeURIComponent(hood)}&age=${encodeURIComponent(age)}&sex=${sex}&kind=${ask}`));
@@ -1081,7 +1081,7 @@
       items = got.items || []; WARD.lists.set(lk, items);
     }
     const part = WARD_KINDS.find(k => k[0] === kind)?.[2];
-    return ask === "outfit" && part ? items.filter(x => x[3] === part) : items;
+    return (ask === "outfit" || under) && part ? items.filter(x => x[3] === part) : items;
   }
   const wardWait = tries => Math.min(60, 3 * 1.6 ** tries);   // (1010: seconds till a picture that couldn't be drawn yet is asked for again)
   function wardPics(list) {   // (819: each picture asked for once its row scrolls into view, four at a time)
@@ -1149,13 +1149,15 @@
   const wearListed = (x, wear) => wear === "everyday" ? !x[4] || !!(x[4] & 7) : x[3] === 16 ? !!(x[4] & WEAR_BITS.find(([k]) => k === wear)[1]) : wearKind(x[4]) === wear;
   // The lists themselves, for Try on and the photo window. o: {age, sex, kinds, byWear (one kind of wear at a time: this one first),
   // wear(): what's put on them, body(): what they're drawn in, put(wear): puts it on, own: the text of the button that
-  // takes it all off}
+  // takes it all off, fixed (N3): one of OCCASIONS only, with everything that's made for it, whatever else that's for}
   function wardrobePanel(host, o) {
     const kinds = WARD_KINDS.filter(k => o.kinds.includes(k[0]));
-    let kind = store.get("scWardKind", ""), only = false, find = "", drawn = 0, wear = o.byWear || "", chose = false;   // (chose: Tops, Bottoms or Full outfits was pressed since the wear was chosen)
+    const under = o.fixed === "underwear", bit = o.fixed ? OCCASIONS.find(k => k[0] === o.fixed)[2] : 0, list_ = k => wardItems(o.age, o.sex, k, S.scene.hood, under);
+    const forIt = x => bit ? !!(x[4] & bit) : wearListed(x, wear);
+    let kind = store.get("scWardKind", ""), only = false, find = "", drawn = 0, wear = o.fixed || o.byWear || "", chose = false;   // (chose: Tops, Bottoms or Full outfits was pressed since the wear was chosen)
     if (!kinds.some(k => k[0] === kind)) kind = kinds[0][0];
     host.innerHTML = `<div class="sc-seg" role="group" aria-label="What to try on">${kinds.map(([k, t]) => `<button type="button" class="chip-btn" data-ward-kind="${k}">${t}</button>`).join("")}</div>`
-      + `<div class="sc-mvrow">${wear ? field("Worn for", `<select id="scWardWear" title="Where the game puts them on a Sim">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${k === wear ? " selected" : ""}>${t}</option>`).join("")}</select>`) : ""}${field("Find", `<input type="search" id="scWardFind" maxlength="60" placeholder="Part of a name">`)}</div>`
+      + `<div class="sc-mvrow">${wear && !o.fixed ? field("Worn for", `<select id="scWardWear" title="Where the game puts them on a Sim">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${k === wear ? " selected" : ""}>${t}</option>`).join("")}</select>`) : ""}${field("Find", `<input type="search" id="scWardFind" maxlength="60" placeholder="Part of a name">`)}</div>`
       + `<label class="sc-check"><input type="checkbox" id="scWardCC"> Only custom content</label>`
       + `<div id="scWardList" class="sc-sndlist">${loadingHtml()}</div>`
       + `<p class="hint" id="scWardSay" role="status"></p>`
@@ -1168,15 +1170,15 @@
       host.querySelector("#scWardOwn").disabled = !!host.dataset.wearing || !o.wears();
       let items, cc, tops, full = [];
       try {
-        items = await wardItems(o.age, o.sex, kind); tops = kind === "bottom" || wear ? await wardItems(o.age, o.sex, "top") : []; cc = await ccFindings();
-        if (wear) full = await wardItems(o.age, o.sex, "full");
+        items = await list_(kind); tops = kind === "bottom" || wear ? await list_("top") : []; cc = await ccFindings();
+        if (wear) full = await list_("full");
       }
       catch (e) { if (n === drawn) list.innerHTML = `<p class="err">${esc(couldnt("list them", e))}</p>`; return; }
       if (n !== drawn || !host.isConnected) return;   // (another list was asked for meanwhile)
       if (wear) {   // (only the kinds of wear there's something for: the game's sportswear is all for every day too, and most of the rest full outfits)
-        for (const op of host.querySelector("#scWardWear").options) op.hidden = op.disabled = op.value !== "everyday" && op.value !== wear && ![...tops, ...full].some(x => wearListed(x, op.value));
-        tops = tops.filter(x => wearListed(x, wear)); full = full.filter(x => wearListed(x, wear));
-        items = kind === "bottom" && !tops.length ? [] : items.filter(x => wearListed(x, wear));
+        for (const op of host.querySelector("#scWardWear")?.options || []) op.hidden = op.disabled = op.value !== "everyday" && op.value !== wear && ![...tops, ...full].some(x => wearListed(x, op.value));
+        tops = tops.filter(forIt); full = full.filter(forIt);
+        items = kind === "bottom" && !tops.length ? [] : items.filter(forIt);
         if (!items.length && full.length && !chose) { kind = "full"; return draw(); }
       }
       const f = find.toLowerCase(), w = o.wear(), body = o.body() || {};
@@ -1197,7 +1199,7 @@
       list.innerHTML = (picks ? row("", "", "Picked to go with the top", "", !cur) : "")
         + (shown.length ? shown.slice(0, 300).map(([key, nm, file]) => row(key, nm, wearName(nm), file, key === cur)).join("")
            + (shown.length > 300 ? `<p class="hint">The first 300 shown; type part of a name to find others.</p>` : "")
-          : `<p class="hint">${f && items.length ? "Nothing matches." : wear && wear !== "everyday" ? `No ${only ? "custom " : ""}${name} for ${wearWord(wear)} at this age and sex.${kind !== "full" && full.length ? " Look in Full outfits." : ""}` : only ? "No custom content for this age and sex." : `There are no ${name} for this age and sex.`}</p>`);
+          : `<p class="hint">${f && items.length ? "Nothing matches." : wear && wear !== "everyday" ? `No ${only ? "custom " : ""}${name} for ${bit ? occWord(wear) : wearWord(wear)} at this age and sex.${kind !== "full" && full.length ? " Look in Full outfits." : ""}` : only ? "No custom content for this age and sex." : `There are no ${name} for this age and sex.`}</p>`);
       wardPics(list);
     };
     const putOn = async (fn, b, text) => {   // (8.35: one at a time, said on the button until it's on)
@@ -1214,14 +1216,14 @@
       const w = e.target.closest("[data-ward-wear]");
       if (w) return putOn(async () => {
         const key = w.dataset.wardWear, k0 = kind;
-        const [tops, bottoms] = k0 === "top" || k0 === "bottom" ? await Promise.all([wardItems(o.age, o.sex, "top"), wardItems(o.age, o.sex, "bottom")]) : [[], []];
-        const item = key ? (await wardItems(o.age, o.sex, k0)).find(x => x[0] === key) : null;
-        const was = o.wear(), body = o.body(), on = k0 === "bottom" && wear && item && wearKind(body?.cats) !== wear ? null : body;   // (1096: a bottom for another kind of wear gets a top for it too)
-        const got = wornWith(was, k0, item, on, wear ? tops.filter(x => wearListed(x, wear)) : tops, bottoms);
+        const [tops, bottoms] = k0 === "top" || k0 === "bottom" ? await Promise.all([list_("top"), list_("bottom")]) : [[], []];
+        const item = key ? (await list_(k0)).find(x => x[0] === key) : null;
+        const was = o.wear(), body = o.body(), forNow = bit ? !!(body?.cats & bit) : wearKind(body?.cats) === wear, on = k0 === "bottom" && wear && item && !forNow ? null : body;   // (1096: a bottom for another kind of wear gets a top for it too)
+        const got = wornWith(was, k0, item, on, wear ? tops.filter(forIt) : tops, bottoms);
         if (!got) throw new Error("there's no top for this age and sex to go with it");
-        if (wear && k0 === "top" && got.wear.bottom && !bottoms.some(x => x[0] === got.wear.bottom && wearListed(x, wear))) { delete got.wear.bottom; delete got.wear.bname; }   // (nor does a chosen bottom go with a top for another)
+        if (wear && k0 === "top" && got.wear.bottom && !bottoms.some(x => x[0] === got.wear.bottom && forIt(x))) { delete got.wear.bottom; delete got.wear.bname; }   // (nor does a chosen bottom go with a top for another)
         await o.put(got.wear, k0);
-        if (got.picked) say.textContent = `${body?.part !== 4 ? "They were in a full outfit" : wear === "everyday" ? "Their top isn't for every day" : `Their top isn't ${wearWord(wear)}`}, so ${body?.part !== 4 ? "a top" : "another"} was picked to go with it (${wearName(got.wear.oname)}). Choose another under Tops.`;
+        if (got.picked) say.textContent = `${body?.part !== 4 ? "They were in a full outfit" : wear === "everyday" ? "Their top isn't for every day" : `Their top isn't ${bit ? occWord(wear) : wearWord(wear)}`}, so ${body?.part !== 4 ? "a top" : "another"} was picked to go with it (${wearName(got.wear.oname)}). Choose another under Tops.`;
       }, w, "Putting it on…");
       if (e.target.closest("#scWardOwn")) return putOn(() => o.put(null, ""), e.target);
     };
@@ -1231,7 +1233,7 @@
     host.querySelector("#scWardWear")?.addEventListener("change", e => { wear = e.target.value; chose = false; list.scrollTop = 0; draw(); });
     WARD.again = async was => {
       if (!host.isConnected) return;
-      try { for (const k of new Set([kind, "top"])) await wardItems(o.age, o.sex, k); } catch { return; }
+      try { for (const k of new Set([kind, "top"])) await list_(k); } catch { return; }
       if (host.isConnected && !host.dataset.wearing && [...WARD.lists].some(([k, v]) => JSON.stringify(v) !== JSON.stringify(was.get(k)))) { const at = list.scrollTop; await draw(); list.scrollTop = at; }
     };
     draw();

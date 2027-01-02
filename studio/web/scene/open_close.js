@@ -139,13 +139,15 @@
     if (!S.open) return;
     if (what === "photo") photoDialog();
     else if (what === "new") newSim();   // (N1)
+    else if (what === "copy") copySimDialog(S.scene.hood);   // (N2)
+    else if (what?.copy) copyFrom(what.copy.hood, what.copy.guid, what.copy.name);
     else if (what?.photo) {   // (Phase 5, P20) a photo Sim from the Photo Sims page: its window, at Put in the game if asked
       photoSims(true).then(l => {
         const ps = l.find(x => x.id === what.photo);
-        if (!ps) return toast("Couldn't open that photo Sim: it isn't there any more.", true);
+        if (!ps) return toast("Couldn't open that Sim: it isn't there any more.", true);
         PH.goGame = !!what.game;   // (8.35: taken there once In the game is drawn, not after a guessed 400 ms)
         photoDialog(ps);
-      }).catch(er => toast(couldnt("open that photo Sim", er), true));
+      }).catch(er => toast(couldnt("open that Sim", er), true));
     }
   }
   async function close() {
@@ -174,7 +176,7 @@
   // (audit of 8.47, item 5) for leaving.js: what isn't kept by itself, and the scene's copy kept now (false if it couldn't be)
   const unsaved = () => {
     const ph = PH.open, n = STORY.shots.length;
-    return [...(photoLeft() ? [ph.id ? `Your latest changes to the photo Sim${ph.spec.name ? " " + ph.spec.name : ""}` : "A photo Sim that hasn't been saved yet"] : []),
+    return [...(photoLeft() ? [ph.id ? `Your latest changes to ${ph.spec.name || "the Sim you've made"}` : "A new Sim that hasn't been saved yet"] : []),
             ...(n ? [n === 1 ? "The story page's shot" : `The story page's ${n} shots`] : [])];
   };
   const keepNow = async () => { await autosave(true); return !S.autoFail; };

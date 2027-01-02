@@ -168,7 +168,7 @@
   }
   // each piece with a colour of its own made and put in the game (Make for the game's question first), then worn
   async function tintMake(ph, draw, mine) {
-    const t = ph.tint, sp = ph.spec, hood = S.scene?.hood || current || "", who = sp.name || "Photo Sim", doing = t.pieces.filter(p => !tintKeeps(p));
+    const t = ph.tint, sp = ph.spec, hood = S.scene?.hood || current || "", who = sp.name || "Made Sim", doing = t.pieces.filter(p => !tintKeeps(p));
     if (!await window.StudioMaker.askPut(hood) || ph.tint !== t || t.busy) return;
     t.busy = t.making = true; let done = 0;
     for (const p of doing) {

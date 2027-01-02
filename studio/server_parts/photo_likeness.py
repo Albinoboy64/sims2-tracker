@@ -36,7 +36,7 @@ def _photo_makeup(v):
         return {}
     table = photo_makeup()
     if not isinstance(v, dict) or len(v) > len(table) or any(k not in table or v[k] not in table[k] for k in v):
-        raise Bad("that photo Sim is damaged")
+        raise Bad("that Sim is damaged")
     return dict(v)
 
 
@@ -65,7 +65,7 @@ def _photo_acc(v):
         return {}
     looks = photo_accessories()["looks"]
     if not isinstance(v, dict) or any(k not in ACC_MENUS or not isinstance(x, str) or x not in looks[k] for k, x in v.items()):
-        raise Bad("that photo Sim is damaged")
+        raise Bad("that Sim is damaged")
     return dict(v)
 
 
@@ -325,19 +325,19 @@ def _face_prior():
 
 PHOTO_KEYS = ("name", "sex", "fit", "tone", "eye", "brow", "hair", "beard", "style", "sname", "outfit", "oname", "photo",
               "photos", "pick", "strength", "made", "id", "v", "tried", "age", "hshape", "makeup", "acc", "macc", "sims", "body",
-              "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "fhair", "lens", "solid", "xs", "bottom", "bname")   # (hshape and xs: from measuring before 8.89, passed over)
+              "fmt", "skin", "eyeg", "hairg", "cmk", "codes", "marks", "look", "agel", "fhair", "lens", "solid", "xs", "bottom", "bname", "shape", "wears")   # (hshape and xs: from measuring before 8.89, passed over)
 
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -2..2}, tone 1-4, eye, brow, hair}."""
     from studio import beardshape, lensshape
-    v = _dict(v, PHOTO_KEYS, "photo Sim")
+    v = _dict(v, PHOTO_KEYS, "made Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 100 or any(not isinstance(k, str) or not (re.fullmatch(SLIDER, k) or k in TEMPLATES) for k in fit):
-        raise Bad("that photo Sim's face is damaged")
+        raise Bad("that Sim's face is damaged")
     if v.get("sex") not in ("f", "m") or type(v.get("tone")) is not int or v.get("tone") not in (1, 2, 3, 4) or v.get("eye") not in PHOTO_EYES \
             or v.get("brow") not in PHOTO_BROWS or v.get("hair") not in PHOTO_HAIR or v.get("beard", "") not in PHOTO_BEARDS:
-        raise Bad("that photo Sim is damaged")
+        raise Bad("that Sim is damaged")
     name = re.sub(r"[\x00-\x1f\x7f]+", " ", v.get("name") if isinstance(v.get("name"), str) else "").strip()[:60]
     return {"name": name or "A photo Sim", "sex": v["sex"], "fit": {k: _fit_value(k, x) for k, x in fit.items()},
             "tone": v["tone"], "eye": v["eye"], "brow": v["brow"], "hair": v["hair"], "beard": v.get("beard", ""),
@@ -356,6 +356,8 @@ def _photo_spec(v):
             **({"fhair": f} if v.get("fhair") and v["sex"] == "m" and (f := _photo_fhair(v["fhair"])) else {}),   # (P2: facial hair in the photo's own outline)
             **({"solid": x} if v.get("solid") and v["sex"] == "m" and (x := beardshape.checked(v["solid"])) else {}),   # (P9: a solid beard in the photo's outline)
             **({"lens": x} if v.get("lens") and (v.get("acc") or {}).get("glasses") and (x := lensshape.checked(v["lens"])) else {}),   # (P8: their glasses in the shape of the photo's)
+            **({"shape": s} if v.get("v") == PHOTO_SPEC and (s := _text(v.get("shape"), 16, r"[0-9a-f]{16}")) else {}),   # (N2: a copied Sim's face beyond the sliders, own_shape)
+            **({"wears": w} if v.get("wears") and (w := _photo_wears(v["wears"])) else {}),   # (N3: what they wear for other than every day)
             "v": PHOTO_SPEC if v.get("v") == PHOTO_SPEC else 1,   # (0.64: 2 = the fit in the game's own units and sign; 1 = before)
             **({"tried": PHOTO_SPEC} if v.get("tried") == PHOTO_SPEC and v.get("v") != PHOTO_SPEC else {}),   # (0.64: couldn't be moved; not tried again)
             **_photo_custom(v),   # (phase 2: custom skins, colours and make-up, by GUID; format 2)
@@ -371,11 +373,11 @@ PHOTO_ANGLES = ("front", "angled", "side", "back")
 def _photo_more(v):
     """(13 Dec 2026) A photo Sim's other kept photos: up to five {photo: picture id, kind, yaw in radians}."""
     if not isinstance(v, list) or len(v) > 5:
-        raise Bad("that photo Sim is damaged")
+        raise Bad("that Sim is damaged")
     out = []
     for x in v:
         if not isinstance(x, dict) or not isinstance(x.get("photo"), str) or not re.fullmatch(r"[0-9a-f]{16}", x["photo"]) or x.get("kind") not in PHOTO_ANGLES:
-            raise Bad("that photo Sim is damaged")
+            raise Bad("that Sim is damaged")
         out.append({"photo": x["photo"], "kind": x["kind"], "yaw": round(_num(x.get("yaw", 0), -3.2, 3.2), 3)})
     return out
 
@@ -401,21 +403,21 @@ def _photo_custom(v):
         if x in (None, ""):
             continue
         if not isinstance(x, str) or not re.fullmatch(_GUID, x) or re.fullmatch(_GAME_GUID, x):
-            raise Bad("that photo Sim is damaged")
+            raise Bad("that Sim is damaged")
         out[k] = x
     cmk = v.get("cmk")
     if cmk not in (None, {}):
         if not isinstance(cmk, dict) or len(cmk) > len(PHOTO_CUSTOM_KINDS) \
                 or any(k not in PHOTO_CUSTOM_KINDS or not isinstance(x, str) or not re.fullmatch(_GUID, x) for k, x in cmk.items()):
-            raise Bad("that photo Sim is damaged")
+            raise Bad("that Sim is damaged")
         out["cmk"] = dict(sorted(cmk.items()))
     if out or v.get("fmt") == PHOTO_FORMAT:
         if v.get("fmt") not in (None, 1, PHOTO_FORMAT):
-            raise Bad("that photo Sim is damaged")
+            raise Bad("that Sim is damaged")
         if out:
             out["fmt"] = PHOTO_FORMAT
     elif v.get("fmt") not in (None, 1):
-        raise Bad("that photo Sim is damaged")
+        raise Bad("that Sim is damaged")
     return out
 
 
@@ -423,7 +425,7 @@ def _photo_codes(v):
     """(Phase 2, 2.3) The colours read from a photo Sim's photo ({"skin", "eye", "hair": "#rrggbb"}), checked: kept so
     Check for closer matches can still compare colours when the photo itself wasn't kept."""
     if not isinstance(v, dict) or not v or any(k not in ("skin", "eye", "hair") or not isinstance(x, str) or not re.fullmatch(r"#[0-9a-f]{6}", x) for k, x in v.items()):
-        raise Bad("that photo Sim is damaged")
+        raise Bad("that Sim is damaged")
     return dict(sorted(v.items()))
 
 
@@ -447,7 +449,7 @@ def _grid_ok(g):
 
 
 def _photo_look(v):
-    bad = Bad("that photo Sim is damaged")
+    bad = Bad("that Sim is damaged")
     if not isinstance(v, dict) or v.get("v") != 1 or set(v) - {"v", "skin", "cast", "hair"}:
         raise bad
     out = {"v": 1}
@@ -503,13 +505,13 @@ MARKS_SIZE = 512   # (the layer's side: a mole of 2 mm is 2-3 texels, as the gam
 def _photo_marks(v):
     """A photo Sim's skin marks, checked and rounded (see MARK_KINDS)."""
     if not isinstance(v, list) or len(v) > MARKS_MAX:
-        raise Bad("that photo Sim is damaged")
+        raise Bad("that Sim is damaged")
     out = []
     for m in v:
         if not isinstance(m, dict) or set(m) - {"k", "u", "v", "r", "e", "t", "c", "a", "n", "off", "where"} or m.get("k") not in MARK_KINDS \
                 or not re.fullmatch(r"[a-z ]{0,40}", m.get("where", "")) \
                 or not isinstance(m.get("c"), str) or not re.fullmatch(r"#[0-9a-f]{6}", m["c"]) or m.get("off") not in (None, True):
-            raise Bad("that photo Sim is damaged")
+            raise Bad("that Sim is damaged")
         x = {"k": m["k"], "u": round(_num(m.get("u"), 0, 1), 4), "v": round(_num(m.get("v"), 0, 1), 4), "r": round(_num(m.get("r"), 0.0005, 0.08), 5),
              "e": round(_num(m.get("e", 1), 1, 12), 2), "t": round(_num(m.get("t", 0), -3.1416, 3.1416), 3), "c": m["c"], "a": round(_num(m.get("a", 0.6), 0, 1), 3)}
         if m["k"] == "freckles":
@@ -791,7 +793,7 @@ def photo_parent(spec, age=None, planner=None):
     Create-a-Sim on every stage head when it saves a Sim. age: the life stage drawn (4: their elder skin)."""
     game_fit = spec.get("v") == PHOTO_SPEC   # (0.64: in the game's own units; older ones in the tracker's)
     return {"sex": spec["sex"], "shapes": None, "fit": None if game_fit else dict(spec["fit"]), "own": None, "file": None,
-            "game": dict(spec["fit"]) if game_fit else None,
+            "game": dict(spec["fit"]) if game_fit else None, "rest": shape_points(planner, spec.get("shape")) if planner is not None and spec.get("shape") else None,
             "faces": {a: _photo_names(spec, a, planner) for a in (0, 1, 2, 3, 4, 5)}, "tex": _photo_names(spec, 4 if age == 4 else 3, planner), "style": None,
             "outfits": {}, "outfits_by_age": {}, "skin_guid": spec.get("skin", "") if spec.get("fmt") == PHOTO_FORMAT else ""}   # (phase 2: a custom skin's body too)
 
@@ -847,7 +849,7 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             face = planner._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig,
                                         None if age in (None, 3, 4) else age)   # (an elder: from their elder skin, as a saved elder's)
             if not face:
-                raise ValueError("The tracker couldn't make a 3D face for this photo Sim.")
+                raise ValueError("The tracker couldn't make a 3D face for this Sim.")
             if spec.get("marks") and isinstance(face.get("tex"), list) and face["tex"]:   # (phase 2, 2.5: over the skin, under the eyes)
                 mid = marks_layer(planner, spec["marks"])
                 if mid:

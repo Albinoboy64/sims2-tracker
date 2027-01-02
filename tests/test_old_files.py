@@ -25,8 +25,8 @@ class OldFiles(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def test_shared_files_open_and_go_in(self):
-        want = {"photo": ["1 photo Sim"], "scene": ["1 photo Sim", "1 scene"], "lot": ["1 lot"],
-                "all": ["1 photo Sim", "1 scene"]}
+        want = {"photo": ["1 made Sim"], "scene": ["1 made Sim", "1 scene"], "lot": ["1 lot"],
+                "all": ["1 made Sim", "1 scene"]}
         for ver in VERSIONS:
             for name in sorted(os.listdir(os.path.join(OLD, ver))):
                 if not name.endswith(".s2tshare"):

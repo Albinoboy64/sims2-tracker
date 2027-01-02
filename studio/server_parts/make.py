@@ -588,12 +588,12 @@ def photo_sims_wearing(h, sc, body):
     idx = planner.install.idx
     out = {}
     for sim in sc.photo_sims()["sims"]:
-        for field, table, what in (("style", "gzps", "hair"), ("outfit", "outfits", "clothes"), ("bottom", "outfits", "clothes")):
-            v = idx.get(table, {}).get(sim.get(field) or "")
+        for part, table, what in ((sim.get("style"), "gzps", "hair"), *((x, "outfits", "clothes") for x in (sim.get("outfit"), sim.get("bottom"), *(x for pair in (sim.get("wears") or {}).values() for x in pair)))):
+            v = idx.get(table, {}).get(part or "")
             pkgs = idx.get("pkgs") or []
             f = want.get(os.path.normcase(os.path.abspath(pkgs[v[1]]))) if v and isinstance(v[1], int) and 0 <= v[1] < len(pkgs) else None   # (628)
-            if f and {"name": sim.get("name") or "A photo Sim", "what": what} not in out.get(f, []):
-                out.setdefault(f, []).append({"name": sim.get("name") or "A photo Sim", "what": what})
+            if f and {"name": sim.get("name") or "A made Sim", "what": what} not in out.get(f, []):
+                out.setdefault(f, []).append({"name": sim.get("name") or "A made Sim", "what": what})
     return {"wearing": out}
 
 
@@ -615,7 +615,7 @@ def make_items(h, sc, qs, every=False):
             if not key or key not in planner.install.idx.get("gzps", {}) or not (front or side):
                 continue
             views = " and ".join(w for w, x in (("face on", front), ("side", side)) if x)
-            out.append({"key": key, "label": "%s's hairstyle" % sim.get("name", "A photo Sim"), "who": who_ages([sim["age"].lower()], sim.get("sex")) if sim.get("age") in ("Child", "Teen", "Elder") else {"f": "women", "m": "men"}.get(sim.get("sex"), ""),
+            out.append({"key": key, "label": "%s's hairstyle" % sim.get("name", "A made Sim"), "who": who_ages([sim["age"].lower()], sim.get("sex")) if sim.get("age") in ("Child", "Teen", "Elder") else {"f": "women", "m": "men"}.get(sim.get("sex"), ""),
                         "file": "", "what": "hairstyle, made to the photo " + views, "name": sim.get("sname") or "", "sim": sim["id"]})
         items = [x for x in out if not find or any(find in x[f].lower() for f in ("label", "name", "who"))]
         return {"items": items[:MAKE_LIST_MAX], "total": len(items)}

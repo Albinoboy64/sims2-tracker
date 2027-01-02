@@ -14,8 +14,8 @@ const CREDITS = [
   ["Fluent System Icons", "Microsoft", "The icons", "MIT (notice below)"],
   ["MediaPipe Tasks Vision 1.5.0, with its pose, face, hand and selfie models", "Google", "Finding people, faces, hands and hair in photos and videos (Studio)", "Apache 2.0"],
   ["ONNX Runtime Web 1.31.1", "Microsoft", "Running the picture models in the page (Studio)", "MIT"],
-  ["SFace face recogniser", "OpenCV Zoo", "Comparing a photo Sim's face with the photo (Studio)", "Apache 2.0"],
-  ["OSNet", "Kaiyang Zhou (Torchreid); weights from LibreYOLO and Qualcomm AI Hub", "Telling dancers apart in a music video, and a photo Sim's skin tone and hair colour (Studio)", "MIT"],
+  ["SFace face recogniser", "OpenCV Zoo", "Comparing a Sim's face with the photo they're made from (Studio)", "Apache 2.0"],
+  ["OSNet", "Kaiyang Zhou (Torchreid); weights from LibreYOLO and Qualcomm AI Hub", "Telling dancers apart in a music video, and the skin tone and hair colour of a Sim made from a photo (Studio)", "MIT"],
   ["PP-OCRv4 text finder", "PaddlePaddle authors (PaddleOCR), converted by RapidOCR", "Finding the writing in a picture to turn into Simlish (Studio)", "Apache 2.0"],
   ["mp4box.js 2.6.0", "GPAC, Télécom Paris", "Reading MP4 videos (Studio)", "BSD 3-clause"],
   ["Speex 1.2.1", "Xiph.Org Foundation and others", "Playing the game's voices (Studio)", "BSD"],
@@ -24,10 +24,10 @@ const CREDITS = [
   ["The hair maker, fetched once on its button: TripoSG, with the DINOv2 picture reader, the YuNet face finder, Python and its libraries", "VAST AI Research; Meta; Shiqi Yu and others (OpenCV Zoo); the Python Software Foundation; each library's authors", "Hair from a photo (Studio)", "MIT; DINOv2 Apache 2.0; each licence is in the download"],
   ["TS2 Extender, downloaded from its author's GitHub when you install it", "Its author", "The Live link and the game fixes it brings", "No stated licence, so never bundled or shared by the tracker"],
   ["OpenStreetMap data, through the Overpass API", "© OpenStreetMap contributors", "Building outlines in the Lot maker", "ODbL"],
-  ["FairFace", "Kimmo Kärkkäinen and Jungseock Joo (2021)", "Its photos fitted a photo Sim's guess of sex, skin tone and hair colour, and how facial hair, glasses and earrings are seen (Studio)", "CC BY 4.0"],
+  ["FairFace", "Kimmo Kärkkäinen and Jungseock Joo (2021)", "Its photos fitted the guess of sex, skin tone and hair colour, and how facial hair, glasses and earrings are seen (Studio)", "CC BY 4.0"],
   ["Open Images V7", "Google, and the photos' own photographers", "Its photos taught the photo window to see earrings (Studio); none are included", "Labels CC BY 4.0, photos CC BY 2.0"],
   ["Wikimedia Commons", "The photos' own photographers", "Photos of glasses and pale beards set how the photo window sees them (Studio); none are included", "Free licences"],
-  ["3D Facial Norms", "Seth Weinberg and others (2016)", "Its published averages by age shape a photo Sim's child and teen faces (Studio)", "Published figures; no data included"],
+  ["3D Facial Norms", "Seth Weinberg and others (2016)", "Its published averages by age shape a made Sim's child and teen faces (Studio)", "Published figures; no data included"],
   ["Items found online", "Their creators on Mod The Sims, LeeFish, the Internet Archive and Around the Sims 2", "Find online lists them, each linked to its own page", "Each creator's own terms"],
 ];
 /* ---------- help: the player's guide (Phase 7) ----------

@@ -389,7 +389,12 @@ def sample_share(folder):
     from studio import share
     jpeg = b"\xff\xd8\xff\xe0" + b"picture" * 40 + b"\xff\xd9"
     sim = {"id": "00000000000000a1", "name": "Dolma", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed",
-           "hair": "black", "photo": "1111111111111111"}
+           "hair": "black", "photo": "1111111111111111", "v": 2, "wears": {"formal": ["0000000a:0000000b", ""]}}
+    import zlib
+    from studio import studio_server
+    from ts2gen import lxnr
+    face = lxnr.build(5, [3], {3: [(0.01, 0.0, 0.0), (0.1, 0.2, 0.0), (0.0, 0.002, 0.0), (0.3, 0.4, 0.0)]})   # (a copied Sim's own face shape)
+    sim["shape"] = studio_server.shape_id(face)
     scene = {"v": 1, "name": "Two of them", "hood": "", "sims": [
         {"guid": "00000000000000a1", "name": "Dolma", "photo": "00000000000000a1", "place": {"x": 0, "y": 0, "turn": 0}},
         {"guid": "0000a001", "name": "Ann Roselands", "place": {"x": 1, "y": 0, "turn": 0}}], "items": [], "camera": {}}
@@ -397,7 +402,7 @@ def sample_share(folder):
     sound = b"OggS" + b"\0" * 40
     path = os.path.join(folder, "seed.s2tshare")
     share.write(path, "scene", "Two of them", "test", [
-        ("photosims.json", _json.dumps([sim]).encode()), ("pictures/1111111111111111.jpg", jpeg),
+        ("photosims.json", _json.dumps([sim]).encode()), ("pictures/1111111111111111.jpg", jpeg), ("shapes/%s.face" % sim["shape"], zlib.compress(face)),
         ("scenes/0123456789abcdef.json", _json.dumps({"saved": 1, "scene": scene}).encode()),
         ("sounds.json", _json.dumps([{"id": "2222222222222222", "name": "Song", "ext": "ogg", "made": 1}]).encode()),
         ("sounds/2222222222222222.ogg", sound), ("made/recipes.json", _json.dumps([recipe]).encode())])

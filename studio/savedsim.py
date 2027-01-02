@@ -90,6 +90,8 @@ K_HAIR, K_FACE, K_TOP, K_BODY, K_BOTTOM = 0x10001, 0x10002, 0x10004, 0x10008, 0x
 # neighbourhood have hair, face and clothes under each kind, hair and face as the everyday ones (672 of them read). Clothes that aren't for
 # every day (1, 2 or 4) go under the first of these they're made for: under everyday, the game swapped them for something of its own.
 EVERYDAY, WEAR_KINDS = face3d.EVERYDAY_CATS, face3d.WEAR_CATS
+# (N3, 2 Jan 2027) the kinds a photo Sim may have clothes of their own for beside everyday ones ("wears"), all at once; the game's own marks
+WEARS = {"formal": 32, "underwear": 64, "pyjamas": 16, "swimwear": 8, "athletic": 512, "outerwear": 4096}
 
 CPF = bytes.fromhex("e050e7cb")   # a binary property set starts so
 U32, STR, BOOL, F32, S32 = 0xEB61E4F7, 0x0B8BEA18, 0xCBA908E1, 0xABC78708, 0x0C264712
@@ -386,11 +388,13 @@ def _far_offsets(planner, gf, w, age, s01):
             if not m:
                 continue
             x *= gf.scale(s, age, x)
+            done = set()   # (2428: a slider's far mesh has a point for each triangle's corner, so a texture place comes several times and counts once)
             for q, (u, v) in zip(m.v, m.uv):
                 k = face3d._key(u, v)
                 i, js = al.get(k), at.get(k)
-                if i is None or js is None:
+                if i is None or js is None or k in done:
                     continue
+                done.add(k)
                 d = [af.v[i][c] - q[c] for c in range(3)]
                 d = [y if abs(y) >= 1e-4 else 0.0 for y in d]
                 if math.hypot(*d) < 1e-4:
@@ -401,9 +405,10 @@ def _far_offsets(planner, gf, w, age, s01):
     return H, off
 
 
-def face_shapes(planner, w, base_raw):
+def face_shapes(planner, w, base_raw, rest=None):
     """The baked face record (bytes) for face values `w`, on the corners and texture places of a premade's own
-    record `base_raw`; and {key: (old {uv: offset}, new {uv: offset})} for moving the face meshes the same way."""
+    record `base_raw`; and {key: (old {uv: offset}, new {uv: offset})} for moving the face meshes the same way.
+    rest (N2, 2 Jan 2027): {key: {uv: offset}}, a copied Sim's face beyond what the sliders make, added at every age it has."""
     gf = planner.game_faces()
     if gf is None:
         raise Cannot("the game's face sliders aren't read yet")
@@ -425,12 +430,14 @@ def face_shapes(planner, w, base_raw):
         lut = {}
         for uv, o in zip(uvs, offs):
             lut.setdefault(face3d._key(uv[0], uv[1]), o)
-        vec, old, new = shapes[key], {}, {}
+        vec, old, new, more = shapes[key], {}, {}, (rest or {}).get(key) or {}
         res = []
         for k in range(0, len(vec), 2):
             o, uv = vec[k], vec[k + 1]
             kk = face3d._key(uv[0], uv[1])
             x = lut.get(kk, (0.0, 0.0, 0.0))
+            if kk in more:
+                x = [a + b for a, b in zip(x, more[kk])]
             old.setdefault(kk, o)
             new.setdefault(kk, tuple(x))
             res += [tuple(x), uv]
@@ -619,22 +626,23 @@ def wears(raw):
     return next((n for n, bit in WEAR_KINDS.items() if bit in kinds), "")
 
 
-def pick_clothes(planner, outfit, sex, stage, bottom=None):
+def pick_clothes(planner, outfit, sex, stage, bottom=None, worn_as=0):
     """[(AGED part key, part key)] for the photo Sim's clothes at this age, under the kind of wear they're for (wear_kind): a whole outfit, or a
     top with a bottom to go with it (`bottom`, the one chosen for them, where it's made for this age, sex and kind of wear; else one picked).
-    None if their outfit isn't made for this age and sex (the premade's own are kept then)."""
+    None if their outfit isn't made for this age and sex (the premade's own are kept then). worn_as (N3): one of WEARS' marks, worn for that
+    whatever else they're for, as the game lets any Sim do."""
     outfits = planner.install.idx.get("outfits", {})
     v = outfits.get(outfit or "")
     fits = lambda p: (p[2] or 0) & (8 if stage == 3 else face3d.AGE_BITS[stage]) and (not p[3] or p[3] & face3d.GENDER_BITS[sex])   # noqa: E731
     if not v or not fits(v):
         return None
-    part, low, kind = v[5], outfits.get(bottom or ""), wear_kind(v[4])
-    cats = WEAR_KINDS.get(kind, EVERYDAY)
+    part, low, kind = v[5], outfits.get(bottom or ""), worn_as or wear_kind(v[4])
+    cats = worn_as or WEAR_KINDS.get(kind, EVERYDAY)
     at = lambda k: k & 0xFFFF | (cats if kind else 1) << 16   # noqa: E731
     if part == 8:
         return [(at(K_BODY), outfit)]
     if part == 4:
-        if not (low and low[5] == 16 and fits(low) and (not low[4] or low[4] & cats)):
+        if not (low and low[5] == 16 and fits(low) and (worn_as or not low[4] or low[4] & cats)):
             bottom = planner.bottom_for(outfit, stage, sex)   # (1129: as Scene draws)
         return [(at(K_TOP), outfit), (at(K_BOTTOM), bottom)] if bottom else None
     return None
@@ -717,7 +725,7 @@ def file_stem(name, sha256=None):
     return "Sims 2 Tracker " + (clean or "photo Sim") + tag
 
 
-def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None, hair_part=None, acc=None):
+def make(planner, install, spec, photo_names, age=None, extra_families=None, skin_tone=None, any_maker=False, own_hair=None, hair_part=None, acc=None, rest=None):
     """A photo Sim (studio_server's spec) as a saved Sim package: {"raw": bytes, "file": stem, "age", "held": how many
     face values were brought within -2..2 or the dead zone, "kept_clothes": clothes_kept_off's word if their chosen clothes weren't made
     for this age, "bottom": the bottom put on with a top they chose (None without one), "hair": the hair part used}. photo_names(spec, stage): the face's texture layers. extra_families (Phase
@@ -728,7 +736,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     a custom hair colour's GUID, worn if the Sim's style comes in it for this age ("own_hair" in the answer says so).
     An eye layer in extra_families is their eye colour, by its family. acc (656): their glasses and jewellery, (worn.chosen's
     list, worn.pieces' fit, and its made ones if any); "worn" in the answer is what cc_check must know of them, [] when they couldn't be fitted.
-    Raises Cannot."""
+    rest: face_shapes'. Raises Cannot."""
     from studio import worn
     age = age if age in AGES else spec.get("age") if spec.get("age") in AGES else "Adult"
     flag, stage = AGES[age]
@@ -736,7 +744,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     gender, s01 = (1, 1) if sex == "f" else (2, 0)
     tone, colour = spec["tone"], spec["hair"]
     if spec.get("v") != 2:
-        raise Cannot("this photo Sim was made before the tracker used the game's own face sliders; fit the face again first")
+        raise Cannot("this Sim was made before the tracker used the game's own face sliders; fit the face again first")
     base = next((p for p in premades(install) if (p["age"], p["gender"], p["tone"]) == (flag, gender, tone)), None)
     if base is None:
         raise Cannot("the game's own Sims of this age, sex and skin tone couldn't be read")
@@ -745,7 +753,7 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     data = {(e[0], e[2], e[3]): pkg.data(e) for e in ents}
     one = lambda t, i=None: next(v for (tt, ii, _), v in data.items() if tt == t and (i is None or ii == i))   # noqa: E731
     w, held = written_fit(spec["fit"])
-    face_raw, moved = face_shapes(planner, w, one(T_FACE, 1))
+    face_raw, moved = face_shapes(planner, w, one(T_FACE, 1), rest)
 
     # the AGED's parts: hair, face, clothes, then the naked parts Create-a-Sim draws (as the premade has them)
     head, idr = read_parts(one(T_IDR, 1))
@@ -769,6 +777,13 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     clothes = pick_clothes(planner, spec.get("outfit"), sex, stage, spec.get("bottom"))
     kind = clothes[0][0] >> 16 if clothes and clothes[0][0] >> 16 != 1 else 0   # (1096: not for every day: beside the premade's own, which stay on)
     special, clothes = (clothes, None) if kind else ([], clothes)
+    sets, kept_off = {kind: special} if kind else {}, []   # {a kind of wear's mark: its clothes}
+    for name, (top, low) in (spec.get("wears") or {}).items():   # (N3: an outfit for each occasion)
+        got = pick_clothes(planner, top, sex, stage, low, WEARS[name])
+        if got:
+            sets[WEARS[name]] = got
+        else:
+            kept_off.append(name)
     out_wear = []
     for k, r in wear:
         if k == K_HAIR:
@@ -807,8 +822,8 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
     if jewels:
         at = max(n for n, (k, _) in enumerate(listed) if k in (K_FACE, K_TOP, K_BODY, K_BOTTOM)) + 1
         listed.insert(at, (worn.K_JEWEL, jewels))
-    if special:   # (in the keys' order, as the game's are; hair, face and jewellery are the everyday ones, by the same places in the list)
-        again = [(k & 0xFFFF | kind << 16, k) for k, _ in listed if k in (K_HAIR, K_FACE, worn.K_JEWEL)] + [(k, [_ref(x)]) for k, x in special]
+    if sets:   # (in the keys' order, as the game's are; hair, face and jewellery are the everyday ones, by the same places in the list)
+        again = [(k & 0xFFFF | bit << 16, k) for bit in sets for k, _ in listed if k in (K_HAIR, K_FACE, worn.K_JEWEL)] + [(k, [_ref(x)]) for got in sets.values() for k, x in got]
         listed = sorted(listed + again, key=lambda x: x[0])
     new_idr = [idr[0], idr[1], idr[2]] + [r for _, rs in listed if isinstance(rs, list) for r in rs]
     new_idr = [(t, GROUP if g == base["group"] else g, i, i2) for t, g, i, i2 in new_idr]
@@ -889,6 +904,6 @@ def make(planner, install, spec, photo_names, age=None, extra_families=None, ski
         sha = hashlib.sha256(raw).hexdigest()
     return {"raw": raw, "file": file_stem(spec.get("name"), sha), "age": age, "held": held,
             "kept_clothes": bool(clothes is None and not special and spec.get("outfit")) and clothes_kept_off(planner, spec["outfit"], sex, stage, spec.get("bottom")), "bottom": next((x for k, x in clothes or special if k & 0xFFFF == K_BOTTOM & 0xFFFF), None),
-            "wear": next((n for n, bit in WEAR_KINDS.items() if bit == kind), ""), "hair": hair, "sha256": sha, "own_hair": bool(own_colour),
+            "wear": next((n for n, bit in WEAR_KINDS.items() if bit == kind), ""), "hair": hair, "wears": sorted(n for n in spec.get("wears") or {} if n not in kept_off), "unwears": kept_off, "sha256": sha, "own_hair": bool(own_colour),
             "worn": [worn.note(got) for got, _ in fitted] + [worn.note(got) for got in neck], "unworn": unfitted + no_neck,
             "base": "%08x" % base["group"]}

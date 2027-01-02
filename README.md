@@ -1156,9 +1156,10 @@ it, and at the top of the Studio guide). Every Studio tool has a **Guide** butto
 Since 7.83 **Studio** is part of the tracker (it makes the download about 120 MB,
 for its face and pose models). **Faces** opens in the side drawer (Babies is with
 it under Family & love), **Scene**, **Videos** and **Make for the game** fill the
-window, and **Photo Sims** lists every Sim made from a photo with
+window, and **Sim maker** (Photo Sims before this release) lists every Sim you've made with
 their face, each with Change and Pose in Scene, and Put in the game (or Undo), Share,
-Find a partner and See their children (teens and older) under ⋯, and **New photo Sim**. The **Lot maker** (in
+Find a partner and See their children (teens and older) under ⋯, and has **New Sim…**, **From a photo…** and
+**Copy a Sim…**. The **Lot maker** (in
 Studio's side bar) builds lots for the game's lot bin. Its tools for bringing in a
 plan, photo or scan, and a family and a Sims2Pack, are folded until you open them; a
 floor plan picture and its scale are kept with the lot (in this browser) and come back
@@ -1193,7 +1194,14 @@ and painting by hand are under **More**, where **Place it by hand** lets you dra
 a picture into place and size it with the mouse wheel (or press **Fit** or
 **Fill**). Every Studio slider shows its number; double-click one to put it back.
 Scene poses Sims, babies and pets with the game's own furniture, lots and
-animations, and makes music videos from a video you choose. **New photo Sim** makes a
+animations, and makes music videos from a video you choose.
+**New Sim…** in Sim maker makes a Sim from nothing: their sex and age, then the plain face, one of the game's 26 faces, **Random face** or
+**Random Sim**, and everything else the window has for a Sim from a photo. **Copy a Sim…** (or **Copy this Sim** under ⋯ on a Sim's page) starts
+from anyone in your game from child to elder: their face, skin, eyes, hair, make-up, glasses, jewellery and all their clothes, with what couldn't be copied
+listed. The Sim you copy is never changed. About one Sim in five, such as the Goths, has a face no sliders make; the copy keeps its shape,
+and the sliders change it from there. **Clothes for** (on Hair and clothes) chooses an outfit for every day, formal wear, pyjamas, underwear,
+swimwear, athletic wear and outerwear. **Wider sliders**, off to start with, lets each face slider go as far as it still looks right, up to
+twice as far, here and in Scene's Face; 100 is about two thirds of the way along the same slider in Create-a-Sim. **From a photo…** makes a
 Sim from a photo.
 In Scene, what's selected has an outline: drag it, nudge it with the arrow keys,
 turn it with **R**, raise it with Page Up, copy furniture with Ctrl+D, or
@@ -1610,10 +1618,15 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   white or grey you click evens the hair and eyes, not the skin (it made skin
   tones worse when measured).
 
-- **A photo Sim's clothes in the game:** a photo Sim has one outfit. If it's formal wear,
+- **A made Sim's clothes in the game:** choose each kind in **Clothes for**. If the everyday outfit you pick is formal wear,
   pyjamas, swimwear or outerwear, the game picks their everyday clothes. With a coat it may
   give them other hair, such as a style with earmuffs, as it does for its own Sims. Both can
   be changed in Create-a-Sim.
+- **Copied Sims:** alien, vampire, witch and other special skins and eyes become the nearest ordinary ones, and a Sim with a beard and stubble
+  together keeps the beard. Their name comes with them, but not their personality, aspiration or memories, as the game's Sim Bin has no place
+  for those. If the game kept only a Sim's grown-up face, the copy has the same face at every age. In Create-a-Sim the copy's sliders
+  work as usual, but picking one of its ready-made faces there replaces a shape that was kept.
+- **Sims made from a photo and put in the game before this release** look much stronger-featured from across the room than close to. Put them in again to mend it.
 - **Custom colours on photo Sims put in the game:** custom eye colours, make-up,
   eyebrows, facial hair, hair and skin tones go in as chosen. Eyebrows, facial hair and
   some blush are made for one hair colour or skin tone, and the game takes them off a

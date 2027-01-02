@@ -304,7 +304,7 @@ function verWhereHtml(r, h) {
     + row(ic("save"), "Backups", r.backups_folder, "backups")
     + (r.space ? spaceHtml(r.space)
       + (r.space.free != null && r.space.free < 3e9 ? `<div class="banner" role="status" style="margin:8px 0 0">⚠ <div><b>This drive is nearly full.</b> New backups need room: delete backups or versions you don't need, or free up space on the drive.</div></div>` : "") : "")
-    + (window.Studio?.share ? `<div class="space-list" id="verStudio"><h4>Studio work</h4><p class="hint">Scenes, photo Sims, videos and the record of made items. A copy (without video files) goes with each daily data copy.</p>`
+    + (window.Studio?.share ? `<div class="space-list" id="verStudio"><h4>Studio work</h4><p class="hint">Scenes, made Sims, videos and the record of made items. A copy (without video files) goes with each daily data copy.</p>`
       + `<div class="tidy"><button class="btn small" data-ver-studio="export" title="One file to move to another PC or keep safe">Export all my Studio work</button>`
       + `<button class="btn small" data-ver-studio="open" title="An export, or something a friend shared">Open a shared file…</button></div></div>` : "")
     + `<p class="hint" style="margin:6px 0 2px">Backups, and versions that aren't in your game, are kept in the tracker's data folder, apart from the game, so they stay safe. Leave their files as they are: use this screen to switch, restore or delete.</p></div>`;

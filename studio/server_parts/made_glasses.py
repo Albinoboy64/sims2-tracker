@@ -65,5 +65,5 @@ def made_worn(planner, spec, stage):
 def _photo_macc(v, acc):
     """A photo Sim's "macc", checked: {menu: family}, each beside a look of the game's in "acc"."""
     if not isinstance(v, dict) or any(k not in ACC_MENUS or not isinstance(x, str) or not re.fullmatch(_GUID, x) or re.fullmatch(_GAME_GUID, x) for k, x in v.items()):
-        raise Bad("that photo Sim is damaged")
+        raise Bad("that Sim is damaged")
     return {k: x.lower() for k, x in sorted(v.items()) if k in (acc or {})}

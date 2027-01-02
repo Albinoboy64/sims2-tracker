@@ -65,7 +65,7 @@
             : ` <button type="button" class="btn small primary" data-mk-shput="${x.id}" title="Made from your game's files, checked, with Undo"${M.busy ? " disabled" : ""}>Put in the game</button>`)
           + ` <button type="button" class="btn small" data-mk-shdel="${x.id}" title="Takes it off this list"${M.busy ? " disabled" : ""}>Remove</button></li>`).join("")}</ul>`
         : say("Made items in a file a friend shares with you are listed here."))
-      + `<p><button type="button" class="btn small" id="mkOpenShared" title="Made items, scenes or photo Sims a friend shared">Open a shared file…</button></p>`;
+      + `<p><button type="button" class="btn small" id="mkOpenShared" title="Made items, scenes or made Sims a friend shared">Open a shared file…</button></p>`;
   }
   async function loadMade() {
     M.madeErr = [];
@@ -83,8 +83,8 @@
 
   // (Start from: the game's own, Downloads', a photo Sim's in Scene, or the game's with a photo's colours)
   function picker() {
-    const tabs = M.kind === "hairstyles" ? [["scene", "A photo Sim"]]   // (group 4: made to a photo Sim's own photos)
-      : [["game", "The game"], ...(!overlay() && !laidFlat() && !M.only ? [["downloads", "Downloads"]] : []), ...(M.kind === "hair" || M.kind === "clothes" ? [["scene", "A Sim in Scene"]] : M.kind === "skins" ? [["scene", "A photo Sim"]] : []), ["photo", "A photo"]];
+    const tabs = M.kind === "hairstyles" ? [["scene", "A made Sim"]]   // (group 4: made to a photo Sim's own photos)
+      : [["game", "The game"], ...(!overlay() && !laidFlat() && !M.only ? [["downloads", "Downloads"]] : []), ...(M.kind === "hair" || M.kind === "clothes" ? [["scene", "A Sim in Scene"]] : M.kind === "skins" ? [["scene", "A made Sim"]] : []), ["photo", "A photo"]];
     const list = (M.items || []).filter(x => M.from === "downloads" ? x.file : M.from === "scene" ? true : !x.file || M.from === "photo");
     return `<div class="mk-pick"><h3 class="mk-h">Start from</h3><div class="mk-seg" role="tablist">${tabs.map(([k, w]) => `<button type="button" role="tab" class="chip-btn${M.from === k ? " on" : ""}" aria-selected="${M.from === k}" data-mk-from="${k}">${w}</button>`).join("")}</div>`
       + (M.from === "photo" ? `<div class="mk-photo">${photoTool()}<p class="hint">Click the photo to take a colour from it, then choose what to colour.</p><div aria-live="polite">${M.msg}</div></div>` : "")
@@ -94,7 +94,7 @@
       + (M.items === null ? progHtml(null, "Reading the game's list") : list.length
         ? `<ul class="mk-items">${cards(list).map(itemCard).join("")}</ul>`
           + (M.total > list.length && M.from !== "scene" ? say(`Showing ${list.length} of ${M.total}. Type to find others.`) : "")
-        : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? (M.kind === "hairstyles" ? "No photo Sim has their photo's hair outline kept yet. In Scene, open a photo Sim's photo window and press Find the closest to the photo; a turned photo gives the side too." : M.kind === "skins" ? "No photo Sim has a skin colour read from their photo yet. Make one in Photo Sims." : "No photo Sim has a hairstyle or clothes chosen yet. Make one in Photo Sims.") : "Nothing matches."))
+        : say(M.from === "downloads" ? "Nothing from Downloads matches." : M.from === "scene" ? (M.kind === "hairstyles" ? "No made Sim has their photo's hair outline kept yet. In Sim maker, press Change… on one made from a photo and press Find the closest to the photo; a turned photo gives the side too." : M.kind === "skins" ? "No made Sim has a skin colour read from their photo yet. Make one in Sim maker." : "No made Sim has a hairstyle or clothes chosen yet. Make one in Sim maker.") : "Nothing matches."))
       + `</div>`;
   }
   // (8.37, item 47) one card an item, its ages inside it, a picture where the game has one, and Age and Kind filters

@@ -145,10 +145,10 @@
       eq(stg.body.parts[0].mesh.rig, undefined, "the piece itself unchanged");
     });
 
-    await check("Studio: the side bar's Studio group has Faces, Scene, Videos, Photo Sims and Make for the game", async () => {   // (Part 7; 1.07: Videos; Make for the game, stage 1; Phase 5: Photo Sims, Babies in Family & love)
+    await check("Studio: the side bar's Studio group has Faces, Scene, Videos, Sim maker and Make for the game", async () => {   // (Part 7; 1.07: Videos; Make for the game, stage 1; Phase 5: Photo Sims, Babies in Family & love)
       ok(!q("#babyBtn").hidden && !q("#facesBtn").hidden, "Faces and Babies in the side bar");
       eq(q("#babyBtn").closest(".rail-group").getAttribute("aria-label"), "Family & love", "Babies with Family & love");
-      eq([...q("#studioTools").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Scene", "Videos", "Photo Sims", "Make for the game", "Lot maker"], "the Studio group");
+      eq([...q("#studioTools").querySelectorAll(".rail-item:not([hidden])")].map(b => b.querySelector(".lbl").textContent), ["Faces", "Scene", "Videos", "Sim maker", "Make for the game", "Lot maker"], "the Studio group");
       eq(q("#sceneBtn").getAttribute("aria-keyshortcuts"), "D", "Scene's key");
       // (E31) one row: its tools fold under it, and pressing it shows them with its page
       const root = document.documentElement, was = store.get("studioOpen", false);
@@ -170,7 +170,7 @@
         q("#studioHomeBtn").click();
         await until(() => panel?.kind === "studio" && q("#dBody .studio-home"), "the Studio page");
         eq(q("#dName").textContent, "Studio", "its heading");
-        eq(qa("#dBody .studio-home b").map(b => b.textContent), ["Faces", "Scene", "Videos", "Photo Sims", "Make for the game", "Lot maker"], "a line for each tool");
+        eq(qa("#dBody .studio-home b").map(b => b.textContent), ["Faces", "Scene", "Videos", "Sim maker", "Make for the game", "Lot maker"], "a line for each tool");
         ok(q("#dBody .studio-new [data-studio-tour]"), "the tour is offered");
         ok(TOURS.studio && TOURS.studio.need() && TOURS.studio.steps.length <= 7, "the Studio tour");
         q('#dBody [data-studio-home="facesBtn"]').click();
@@ -2141,7 +2141,7 @@
       ok(/^[0-9a-f]{16}$/.test(made?.id || ""), `the photo Sim saved: ${JSON.stringify(made)}`);
       try {
         openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
-        await until(() => qa("#babyB optgroup[label='Your photo Sims'] option").some(o => o.value === "p" + made.id), "the photo Sim in the second picker");
+        await until(() => qa("#babyB optgroup[label=\"Sims you've made\"] option").some(o => o.value === "p" + made.id), "the photo Sim in the second picker");
         const pick = q("#babyB"); pick.value = "p" + made.id; pick.dispatchEvent(new Event("change"));
         await until(() => q("#babyPhotoScene"), "the photo parents' card");
         eq(q("#babyB").value, "p" + made.id, "the photo Sim stays picked");
@@ -2168,7 +2168,7 @@
         } finally { Studio.share = realShare; }
         await closeScene();
         openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
-        await until(() => q("#babyB optgroup[label='Your photo Sims']"), "the photo Sims listed");
+        await until(() => q("#babyB optgroup[label=\"Sims you've made\"]"), "the photo Sims listed");
         q("#babyB").value = b.guid; q("#babyB").dispatchEvent(new Event("change"));
         await until(() => q("#babyColours") && !q("#babyPhotoScene"), "two Sims from the save get the full planner again");
       } finally { await api("/api/studio/photosim/delete", {id: made.id}); }
@@ -2709,7 +2709,7 @@
     await check("Studio: (Phase 6) the Lot maker opens from the side bar on its ways to start, and closes with ×", async () => {
       ok(q("#lotMakerBtn"), "the side bar has the Lot maker");
       ok(!q("#lotsBtn") && toolThere("lotsBtn"), "Lots is the map's tab, with no button of its own (E38)");
-      for (const [words, tool] of [["lot history", "Lot maker"], ["lot check", "Lot maker"], ["sims2pack", "Make for the game"], ["find online", "Photo Sims"], ["video editor", "Videos"]])
+      for (const [words, tool] of [["lot history", "Lot maker"], ["lot check", "Lot maker"], ["sims2pack", "Make for the game"], ["find online", "Sim maker"], ["video editor", "Videos"]])
         ok(finderItems(words).some(x => x.kind === "tool" && x.label === tool), `Find anything finds ${tool} for "${words}" (Phase 7)`);
       eq(["son", "song"].map(w => finderItems(w).find(x => x.label === "Make for the game")?.rank), [4, 3], "three letters aren't its \"songs\", four are (1556)");
       q("#lotMakerBtn").click();
@@ -6471,10 +6471,10 @@
         // a photo Sim not saved yet
         StudioScene.photoDialog({name: "Rana", sex: "f", fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "black"});
         await until(() => q("#scPhSteps"), "the photo Sim window");
-        eq(LV.unsaved(), ["A photo Sim that hasn't been saved yet"], "the photo Sim is named");
+        eq(LV.unsaved(), ["A new Sim that hasn't been saved yet"], "the photo Sim is named");
         ok(leave(), "the window's X closes over an unsaved photo Sim");
         await quitTracker();
-        ok(asked.length === 1 && /unsaved work in Studio/.test(asked[0].title) && /photo Sim that hasn(&#39;|')t been saved/.test(asked[0].html) && asked[0].no === "Keep working", "closing the tracker doesn't name it: " + JSON.stringify(asked));
+        ok(asked.length === 1 && /unsaved work in Studio/.test(asked[0].title) && /new Sim that hasn(&#39;|')t been saved/.test(asked[0].html) && asked[0].no === "Keep working", "closing the tracker doesn't name it: " + JSON.stringify(asked));
         ok(!sent.includes("quit") && q("#scPhSteps") && !trackerClosed, "Keep working closed something");
         StudioScene.closeDialog();
         // the same in Studio's own window (another page of this tracker), which keeps its work before the tracker stops
@@ -6583,7 +6583,7 @@
         // Photo Sims read again when Studio's window may have changed them
         window.api = async (p, b) => { if (p === "/api/studio/photosims") { list++; return {sims: []}; } return real(p, b); };
         openPanel({kind: "photos"});
-        await until(() => list === 1 && /No photo Sims yet/.test(q("#dBody").textContent), "Photo Sims");
+        await until(() => list === 1 && /haven.t made any Sims yet/.test(q("#dBody").textContent), "Photo Sims");
         dispatchEvent(new Event("focus"));
         await until(() => list === 2, "the list read again on coming back");
         const other = new BroadcastChannel("studio-photos"); other.postMessage(1); await until(() => list === 3, "and as soon as another window changes them (1408)"); other.close();

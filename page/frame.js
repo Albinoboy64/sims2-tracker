@@ -270,7 +270,7 @@ let navStack = [], navBack = false;
 const NAV_NAME = {legacy: "Legacy", sim: "the Sim", family: "the household", today: "Today", rotation: "Rotation", recent: "the Timeline",
   challenge: "the challenge", rels: "Relationships", baby: "Babies", faces: "Faces", match: "Find a partner", pictures: "the Album",
   guides: "Careers & Iconic Sims", graves: "the Graveyard", lots: "Lots", health: "the Save check", versions: "Versions & backups", changes: "Tracker's changes", settings: "Settings", help: "Help",
-  map: "the map", tree: "the family tree", stats: "Stats", cc: "the Downloads check", photos: "Photo Sims", studio: "Studio", live: "Live"};
+  map: "the map", tree: "the family tree", stats: "Stats", cc: "the Downloads check", photos: "Sim maker", studio: "Studio", live: "Live"};
 function navName(p) {
   const k = p.panel ? p.panel.kind : p.view, pn = p.panel || {};
   try {
@@ -685,7 +685,7 @@ async function todaySince() {
   for (const x of (gc?.changes || []).filter(x => after(x.at) && !x.undone).slice(0, 4)) rows.push(`<li>${esc(x.what)}${x.detail ? ` <span class="hint">${esc(x.detail)}</span>` : ""}</li>`);
   for (const x of (sc?.scenes || []).filter(x => after(x.saved) && (!x.hood || x.hood === hood)).slice(0, 3)) rows.push(`<li>Saved scene <button class="simlink" type="button" data-since-scene="${esc(x.id)}">${esc(x.name || "A scene")}</button></li>`);
   for (const x of (vid?.videos || []).filter(x => after(x.at)).slice(0, 3)) rows.push(`<li>Worked on video <button class="simlink" type="button" data-since-video="${esc(x.id)}">${esc(x.name || "A video")}</button></li>`);
-  for (const x of (ph?.sims || []).filter(x => after(x.made)).slice(0, 3)) rows.push(`<li>Made photo Sim <b>${esc(x.name || "A photo Sim")}</b> <button class="btn small" type="button" data-since-photos>Photo Sims</button></li>`);
+  for (const x of (ph?.sims || []).filter(x => after(x.made)).slice(0, 3)) rows.push(`<li>Made the Sim <b>${esc(x.name || "A photo Sim")}</b> <button class="btn small" type="button" data-since-photos>Sim maker</button></li>`);
   const waiting = (sh?.items || []).filter(x => !x.done);
   for (const x of waiting.slice(0, 3)) rows.push(`<li>Waiting to go in the game: <b>${esc(x.recipe?.what || `${x.recipe?.kind || "A"} colour “${x.recipe?.name || ""}”`)}</b>`
     + `${x.from ? ` <span class="hint">from “${esc(x.from)}”</span>` : ""} <span class="since-put"><button class="btn small" type="button" data-since-put="${esc(x.id)}" title="Made from your game's files, checked, with Undo">Put in the game</button></span></li>`);

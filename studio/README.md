@@ -13,6 +13,21 @@ Create parts) fill the window.
 
 ## What's new
 
+- **New Sim, Copy a Sim, outfits for each occasion, wider sliders** (N1 to N4, 2 Jan 2027; `server_parts/new_sim.py`, `server_parts/copy_sim.py`,
+  `web/scene/new_sim.js`, `web/scene/copy_sim.js`). All four are the photo Sim's own record and window, so everything that works on one works on the others.
+  - **Wider sliders** (N4): each of the 57 sliders was drawn at both ends at 1.5 and 2 on every age and both sexes, alone and with others, and looked at for eyes, lids, teeth, lashes
+    and hair coming through. `SLIDER_REACH` has each end's reach: about 75 of the 114 hold at 2, most others at 1.5, a few stop at 1. Scene's own are `EXPRESSION_REACH`. A record takes
+    -2 to 2 (`SLIDER_LIMIT`), Create-a-Sim itself 1.5 (`GAME_LIMIT`), and what's drawn is what goes in. The photo fit stays within 1.
+  - **New Sim** (N1): the photo window with no photo (`photoDialog(from, true)`). `randomFit` takes one of the game's face templates part of the way and each slider by the spread real Sims have
+    (`face_prior.json`), never past 1.
+  - **Copy a Sim** (N2), `POST /api/studio/copysim`: reads the Sim's character file and gives a record, which isn't kept until Save. `copied_face` fits the stored face by the sliders; where every point is
+    within 0.15 mm that's all there is (about four Sims in five). Otherwise the record has the nearest ordinary fit and the ID of the rest (`shape`), a file of its own in `<data>/studio/shapes`: how far each point
+    of each of the game's 24 stored faces is from what those sliders make, packed (58 to 80 KB). It's drawn and written on top of the sliders at every age (`GameFaces._shape`'s `rest`,
+    `savedsim.face_shapes`). Glasses and jewellery are known by their meshes, as the game keeps them without their names. 15 random Sims copied, written and read back: near faces
+    within 0.19 mm, no checker problems.
+  - **Outfits** (N3): `wears` in the record, `{kind: [top or full outfit, bottom]}`; `savedsim.make` writes each kind beside the everyday one, as the game lists its own Sims', and the checker wants a whole set for each.
+  - A record with a shape, an outfit for an occasion or a slider past 1.5 makes a shared file version 3, which 9.14 and older say is from a newer tracker.
+  - **2428:** `savedsim._far_offsets` added each slider once for every triangle corner in its far-detail mesh, five to ten times too much, so every photo Sim's face was exaggerated from a distance in the game.
 - **Hair from a photo** (29 Dec 2026; `hair_helper/`, `hairkit.py`, `madehair.py`, `server_parts/photo_hair.py`, `web/makerhair.js`): into the game
   while `PHOTO_HAIR_IN_GAME` is on (since 30 Dec 2026, after five Legacy sittings). Its files are the GitHub pre-release models-3. Four steps:
   1. The page finds the face (MediaPipe) and the hair (the selfie model, on a square 10.4 eye-widths across), guesses the kind of hair by SigLIP 2 against phrases
@@ -2901,7 +2916,7 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
   out; deleting moves a file to `<data>\studio\removed` (Undo puts it back). Requests up to 4 MB (a scene of 64 posed
   Sims is about 1.5 MB).
 - `server_parts/`: the rest of the Studio server, one file per area (lot reading, Lot check, lot objects, moves,
-  scenes, photo Sims, into the game, Make for the game, sharing, lot bin and furniture, Lot maker, routes). Since
+  scenes, photo Sims, new and copied Sims, into the game, Make for the game, sharing, lot bin and furniture, Lot maker, routes). Since
   8.30 `studio_server.py` runs them into its own namespace in the order of `SERVER_PARTS`, so every name is still
   `studio_server.<name>`; a new name in a part is used from other parts without importing.
 - `web/scene.js` and `web/scene/`: Scene's script, one file per area since 8.33; `scene.js` has a line

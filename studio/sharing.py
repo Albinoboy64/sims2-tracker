@@ -203,8 +203,15 @@ def _add_photo_sims(plan, sc, ids, said=True):
         try:
             spec = dict(ss._photo_spec(x), id=pid, made=int(x.get("made") or 0))
         except (ss.Bad, ValueError, TypeError):
-            plan.left_out.append("A photo Sim that couldn't be read")
+            plan.left_out.append("A made Sim that couldn't be read")
             continue
+        if spec.get("shape"):   # (N2: a copied Sim's face beyond the sliders goes with them, or is said to be left behind)
+            kept = os.path.join(sc.root, "shapes", spec["shape"] + ".face")
+            if os.path.isfile(kept) and ss.own_shape(spec["shape"]):
+                plan.add("shapes/%s.face" % spec["shape"], ("file", kept))
+            else:
+                plan.left_out.append("%s's own face shape, which couldn't be read: they go with the nearest the sliders make" % spec["name"])
+                spec.pop("shape")
         out.append(spec)
         photo = spec.get("photo")
         pic = os.path.join(sc.root, "pictures", (photo or "") + ".jpg")
@@ -218,15 +225,16 @@ def _add_photo_sims(plan, sc, ids, said=True):
             plan.needs.append({"what": "custom " + k, "name": g})
         for k, g in (spec.get("macc") or {}).items():   # (P3: without it, a friend's Sim wears the game's own colour of them)
             plan.needs.append({"what": "custom " + {"earrings": "earrings", "nose": "nose jewellery", "necklace": "necklace"}.get(k, "glasses"), "name": g})
-        for k in ("style", "outfit", "bottom"):   # (917: hair and clothes made in Studio, or in Body Shop, by their key)
-            if MADE_PART.fullmatch(spec.get(k) or ""):
-                plan.needs.append({"what": {"style": "custom hairstyle"}.get(k, "custom " + k), "name": spec[k].lower()})
+        for k, part in [(k, spec.get(k)) for k in ("style", "outfit", "bottom")] + [("outfit" if n == 0 else "bottom", x) for pair in (spec.get("wears") or {}).values() for n, x in enumerate(pair)]:
+            # (917: hair and clothes made in Studio, or in Body Shop, by their key; N3: for any occasion)
+            if MADE_PART.fullmatch(part or ""):
+                plan.needs.append({"what": {"style": "custom hairstyle"}.get(k, "custom " + k), "name": part.lower()})
     if out:
         old = json.loads(plan.entries["photosims.json"]) if "photosims.json" in plan.entries else []
         have = {x["id"] for x in old}
         plan.entries["photosims.json"] = _dumps(old + [x for x in out if x["id"] not in have])
         if said:
-            plan.lines.append("%d photo Sim%s: %s (their faces as Sims, not the photos)" % (len(out), "" if len(out) == 1 else "s", ", ".join(x["name"] for x in out[:8])))
+            plan.lines.append("%d made Sim%s: %s (their faces as Sims, not the photos)" % (len(out), "" if len(out) == 1 else "s", ", ".join(x["name"] for x in out[:8])))
         plan.counts["photo_sims"] = plan.counts.get("photo_sims", 0) + len(out)
     return out
 
@@ -285,7 +293,7 @@ def _add_scene(plan, sc, sid, said=True, name_as=None):
             bits.append("%d piece%s of furniture" % (len(doc["items"]), "" if len(doc["items"]) == 1 else "s"))
         plan.lines.append("The scene “%s”: %s" % (doc["name"] or "Untitled scene", ", ".join(bits)))
         if photo_ids:
-            plan.lines.append("%d photo Sim%s it uses%s" % (len(set(photo_ids)), "" if len(set(photo_ids)) == 1 else "s",
+            plan.lines.append("%d made Sim%s it uses%s" % (len(set(photo_ids)), "" if len(set(photo_ids)) == 1 else "s",
                                                            (": " + ", ".join(x["name"] for x in photos[:8])) if photos else ""))
         if game:
             plan.left_out.append("Sims from your neighbourhood (%s): your friend sees them only if they have the same neighbourhood, "
@@ -420,11 +428,11 @@ def plan_for(sc, data_dir, kind, ids, made_rows=()):
     try:
         if kind == "photo":
             if not ids:
-                raise share.ShareError("choose a photo Sim first")
+                raise share.ShareError("choose a made Sim first")
             got = _add_photo_sims(plan := Plan("photo", ""), sc, ids)
             if not got:
-                raise share.ShareError("that photo Sim isn't there any more")
-            plan.title = got[0]["name"] if len(got) == 1 else "%d photo Sims" % len(got)
+                raise share.ShareError("that Sim isn't there any more")
+            plan.title = got[0]["name"] if len(got) == 1 else "%d made Sims" % len(got)
             return plan
         if kind == "scene":
             if len(ids) != 1:
@@ -561,7 +569,7 @@ def plan_all(sc, data_dir, media=True, daily=False):
     except OSError:
         lots = 0
     plan.counts = {"scenes": scenes, "photo_sims": len(rows), "videos": vids, "music_videos": mvs, "made": len(recipes), "lots": lots}
-    plan.lines.append("%d saved scene%s and %d photo Sim%s, with your poses" % (scenes, "" if scenes == 1 else "s", len(rows), "" if len(rows) == 1 else "s"))
+    plan.lines.append("%d saved scene%s and %d made Sim%s, with your poses" % (scenes, "" if scenes == 1 else "s", len(rows), "" if len(rows) == 1 else "s"))
     if vids or mvs:
         plan.lines.append("%d video project%s and %d music video%s" % (vids, "" if vids == 1 else "s", mvs, "" if mvs == 1 else "s"))
     if lots:
@@ -627,7 +635,10 @@ def preview(s, have_custom=None, sc=None):
     adds, missing = [], []
     photos = _read_photo_sims(s)
     if photos:
-        adds.append("%d photo Sim%s: %s" % (len(photos), "" if len(photos) == 1 else "s", ", ".join(x["name"] for x in photos[:8])))
+        adds.append("%d made Sim%s: %s" % (len(photos), "" if len(photos) == 1 else "s", ", ".join(x["name"] for x in photos[:8])))
+        rows = {x.get("id"): x.get("shape") for x in s.json("photosims.json", []) if isinstance(x, dict)}
+        for x in [x for x in photos if rows.get(x["id"]) and not x.get("shape")][:8]:   # (N2)
+            missing.append("%s's own face shape: the nearest the sliders make is used" % x["name"])
     scenes = s.names("scenes/")
     for n in scenes[:20]:
         doc = _read_scene(s, n)
@@ -677,17 +688,26 @@ def _read_photo_sims(s):
     ss = _ss()
     rows = s.json("photosims.json", [])
     if not isinstance(rows, list) or len(rows) > ss.Scenes.MAX_PHOTO_SIMS:
-        raise share.ShareError("the photo Sims in it can't be read")
+        raise share.ShareError("the made Sims in it can't be read")
     out = []
     for x in rows:
         if not isinstance(x, dict) or not ID.fullmatch(str(x.get("id", ""))):
-            raise share.ShareError("the photo Sims in it can't be read")
+            raise share.ShareError("the made Sims in it can't be read")
         try:
             spec = dict(ss._photo_spec(x), id=x["id"], made=int(x.get("made") or 0) if type(x.get("made")) is int else 0)
         except (ss.Bad, ValueError, TypeError):
-            raise share.ShareError("a photo Sim in it is damaged") from None
+            raise share.ShareError("a made Sim in it is damaged") from None
         if spec.get("photo") and "pictures/%s.jpg" % spec["photo"] not in s.files:
             spec.pop("photo")
+        if spec.get("shape"):   # (N2)
+            name = "shapes/%s.face" % spec["shape"]
+            if name not in s.files:
+                spec.pop("shape")   # (the sliders' nearest; preview says so)
+            else:
+                try:
+                    ss.read_shape(s.data(name), spec["shape"])
+                except ss.Bad:
+                    raise share.ShareError("a made Sim in it is damaged") from None
         out.append(spec)
     return out
 
@@ -761,6 +781,11 @@ def check_contents(s):
         head = s.data(n)[:16]
         if len(head) < 12 or not any(test(head) for _, _, test in sound.OWN_TYPES):
             raise share.ShareError("a sound in it isn't one Studio plays")
+    for n in s.names("shapes/"):
+        try:
+            ss.read_shape(s.data(n), n[7:23])
+        except ss.Bad:
+            raise share.ShareError("a made Sim in it is damaged") from None
     for n in s.names("pictures/"):
         raw = s.data(n)
         if not raw.startswith(bytes((0xFF, 0xD8, 0xFF))):
@@ -812,7 +837,7 @@ def _room_for(s, sc, data_dir):
         have = sc._photo_file(strict=True)
         ids = {x.get("id") for x in have if isinstance(x, dict)}
         if len(have) + len([x for x in photos if x["id"] not in ids]) > sc.MAX_PHOTO_SIMS:
-            raise share.ShareError("there would be more than %d photo Sims; remove some first" % sc.MAX_PHOTO_SIMS)
+            raise share.ShareError("there would be more than %d made Sims; remove some first" % sc.MAX_PHOTO_SIMS)
     scenes = s.names("scenes/")
     if scenes and os.path.isdir(sc.dir):
         if len([f for f in os.listdir(sc.dir) if f.endswith(".json")]) + len(scenes) > ss.MAX_SCENES:
@@ -871,7 +896,7 @@ def add_to_studio(s, sc, data_dir, hood=""):
     remap = {}
     # pictures, sounds and copied-from videos are named by their content's hash (or are the sender's own ID for a
     # video): one already here is the same file
-    for n in s.names("pictures/") + s.names("videos/"):
+    for n in s.names("pictures/") + s.names("videos/") + s.names("shapes/"):   # (shapes: N2, each read through by check_contents)
         dest = os.path.join(root, *n.split("/"))
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         if not os.path.exists(dest):
@@ -913,10 +938,10 @@ def add_to_studio(s, sc, data_dir, hood=""):
                     x = dict(x, id=remap[x["id"]])
                 new.append(dict(x, made=int(time.time())))
             if len(have) + len(new) > sc.MAX_PHOTO_SIMS:
-                raise share.ShareError("there would be more than %d photo Sims; remove some first" % sc.MAX_PHOTO_SIMS)
+                raise share.ShareError("there would be more than %d made Sims; remove some first" % sc.MAX_PHOTO_SIMS)
             if new:
                 safefile.write_json(os.path.join(root, "photosims.json"), new + have)
-                added.append("%d photo Sim%s" % (len(new), "" if len(new) == 1 else "s"))
+                added.append("%d made Sim%s" % (len(new), "" if len(new) == 1 else "s"))
     scenes = s.names("scenes/")
     if scenes:
         n_new = 0

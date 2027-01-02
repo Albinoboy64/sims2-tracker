@@ -259,7 +259,7 @@
         scMusHear: () => { const m = S.scene.music; if (m) hear(m.src, t.closest("button")); },
         scMvOpen: () => motionDialog(selSims()[0]),
         scWard: () => wardrobeDialog(selSims()[0]),
-        scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that photo Sim: it isn't there any more.", true); },
+        scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that Sim: it isn't there any more.", true); },
         scMvFix: () => fixDialog(selSims()[0]),
         scMvLoop: () => makeLoop(selSims()[0]),
         scMvOff: async () => { const i = selSims()[0]; MOTION_REPORTS.delete(simRec(i)?.guid || ""); await change(["s" + i], () => { simRec(i).motion = null; delete simRec(i).more; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
@@ -599,7 +599,7 @@
     const sims = list => list.map(x => row(`data-sc-addsim="${x.guid}"`, fullName(x), x.age || "", inScene.has(x.guid), facePic(d, hood, x))).join("");
     const cc = ccPieces();
     const body = hoodPick(hood)
-      + `<div class="sc-tools"><button type="button" class="btn small" id="scAddFam">A household…</button><button type="button" class="btn small" id="scAddPhoto">New photo Sim…</button></div>`
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scAddFam">A household…</button><button type="button" class="btn small" id="scAddNew">New Sim…</button><button type="button" class="btn small" id="scAddPhoto">From a photo…</button><button type="button" class="btn small" id="scAddCopy">Copy a Sim…</button></div>`
       + `<label class="sc-field"><span class="sr">Find</span><input type="search" id="scAddFind" placeholder="Find a Sim, pet or piece of furniture" aria-label="Find a Sim, pet or piece of furniture"></label>`
       + `<div class="sc-seg sc-addkinds" role="group" aria-label="What to list">${KINDS.map(([k, t]) => `<button type="button" class="chip-btn" data-sc-kind="${k}">${t}</button>`).join("")}</div>`
       + `<div class="sc-addbox" id="scAddList">`
@@ -607,8 +607,8 @@
       + group("Townies and other Sims", sims(able.filter(x => !x.playable)))
       + group("Sims who have died (as ghosts)", sims(gone))
       // (Phase 5, P20) each photo Sim can be shared from here too, without opening its photo window
-      + group("Your photo Sims", (PH.sims || []).map(x => row(`data-sc-addphoto="${x.id}"`, x.name, "Photo Sim", S.scene.sims.some(r => r.guid === x.id))
-          .replace("</li>", `<button type="button" class="btn small subtle sc-addshare" data-sc-sharephoto="${esc(x.id)}" title="One file to send to a friend with the tracker" aria-label="Share ${esc(x.name || "this photo Sim")}">Share…</button></li>`)).join(""))
+      + group("Sims you've made", (PH.sims || []).map(x => row(`data-sc-addphoto="${x.id}"`, x.name, "Made Sim", S.scene.sims.some(r => r.guid === x.id))
+          .replace("</li>", `<button type="button" class="btn small subtle sc-addshare" data-sc-sharephoto="${esc(x.id)}" title="One file to send to a friend with the tracker" aria-label="Share ${esc(x.name || "this Sim")}">Share…</button></li>`)).join(""))
       + group("Pets", pets.map(x => row(`data-sc-addsim="${x.guid}"`, x.first, x.species || "Pet", inScene.has(x.guid), facePic(d, hood, x))).join(""))
       + group("Furniture", furniture().map(([k, t]) => row(`data-sc-additem="${k}"`, t, "", false)).join("")
         + row(`data-sc-additem="+dining"`, "A dining set", "Table and four chairs", false)
@@ -619,6 +619,8 @@
       wireHood(box);
       box.querySelector("#scAddFam").onclick = () => addDialog("family", hood, true);
       box.querySelector("#scAddPhoto").onclick = () => photoDialog();
+      box.querySelector("#scAddNew").onclick = () => newSim();   // (N1)
+      box.querySelector("#scAddCopy").onclick = () => copySimDialog(hood);   // (N2)
       const find = box.querySelector("#scAddFind");
       find.oninput = () => {
         const q = find.value.trim().toLowerCase(), only = S.addKind || "";

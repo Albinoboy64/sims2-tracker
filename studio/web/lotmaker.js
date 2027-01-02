@@ -431,9 +431,9 @@
         + `<div class="lm-go"><button type="button" class="btn small" id="lmFamUndo" title="Takes the lot and the Sims out again; nothing is deleted"${FAM.busy ? " disabled" : ""}>Undo all</button>`
         + `<button type="button" class="btn small" id="lmFamDone">Done</button></div>`;
     }
-    if (!FAM.sims) return say("Photo Sims to move in, put in with the lot all at once.")
+    if (!FAM.sims) return say("Sims you've made, to move in: put in with the lot all at once.")
       + (FAM.err ? errP(FAM.err) : "") + `<p><button type="button" class="btn small" id="lmFamLoad"${FAM.busy ? " disabled" : ""}>Choose a family…</button></p>`;
-    if (!FAM.sims.length) return say("No photo Sims yet. Make one from a photo in Scene first.");
+    if (!FAM.sims.length) return say("You haven't made any Sims yet. Make one in Sim maker first.");
     const n = Object.keys(FAM.pick).length;
     return `<ul class="lm-fam">${FAM.sims.map(s => `<li><label><input type="checkbox" data-lm-fam="${s.id}"${FAM.pick[s.id] ? " checked" : ""}> ${esc(s.name || "Unnamed")}</label>`
         + ` <select data-lm-famage="${s.id}" aria-label="${esc(s.name || "Their")} age"${FAM.pick[s.id] ? "" : " disabled"}>${FAM_AGES.map(a => `<option${(FAM.pick[s.id] || famAge(s)) === a ? " selected" : ""}>${a}</option>`).join("")}</select></li>`).join("")}</ul>`
@@ -463,14 +463,14 @@
   const drawFam = () => { const b = $l("#lmFam"); if (b) b.innerHTML = familyBox(putReady()); };
   async function familyLoad() {
     FAM.busy = true; FAM.err = ""; drawFam();
-    try { const r = await api("/api/studio/photosims"); FAM.sims = r.sims || []; } catch (e) { FAM.err = couldnt("list your photo Sims", e); }
+    try { const r = await api("/api/studio/photosims"); FAM.sims = r.sims || []; } catch (e) { FAM.err = couldnt("list the Sims you've made", e); }
     FAM.busy = false;
     if (L.open) draw();
   }
   async function familyPut() {
     const sims = Object.entries(FAM.pick).map(([id, age]) => ({id, age}));
     if (!await canGo()) return seeAnswer();
-    if (!await window.ask({title: "Put the lot and family in the game?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin and ${plural(sims.length, "photo Sim", "photo Sims")} in the game. The Sims 2 must be closed. Undo all takes them out again.</p>${walkLeft()}`, ok: "Put them in the game"})) return;   // (8.37, item 26: the tracker's own box)
+    if (!await window.ask({title: "Put the lot and family in the game?", html: `<p>“${esc(L.name.trim() || "My lot")}” goes in the lot bin and ${plural(sims.length, "made Sim", "made Sims")} in the game. The Sims 2 must be closed. Undo all takes them out again.</p>${walkLeft()}`, ok: "Put them in the game"})) return;   // (8.37, item 26: the tracker's own box)
     FAM.busy = L.busy = true; FAM.err = ""; draw();
     let r;
     try { r = await api("/api/studio/lots/family", {...ask(), sims}); } catch (e) { r = {error: couldnt("put them in the game", e)}; }

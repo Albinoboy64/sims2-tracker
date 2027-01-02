@@ -5274,6 +5274,9 @@ class Planner:
                 if gf and key in gf.stages:
                     st = gf.stages[key]
                     off = gf.project(P["game"], age, sex01)
+                    more = (P.get("rest") or {}).get((age, sex01))   # (Studio, N2: a copied Sim's face beyond what the sliders make)
+                    if more and len(more) == len(off):
+                        off = [[a + b for a, b in zip(o, m)] for o, m in zip(off, more)]
                     return [[h + o for h, o in zip(hv, ov)] for hv, ov in zip(st["v"], off)]
             except Exception as e:   # (an odd install: the older fitted face, if there is one)
                 log.warning("3D faces: couldn't build a face the game's way: %s", e)

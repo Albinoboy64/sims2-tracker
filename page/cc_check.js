@@ -512,7 +512,7 @@ async function ccAside(files, why, then) {   // then: (8.35) run once they're se
   if (window.Studio && ccLast?.folder) {
     try { wearing = (await api("/api/studio/photosims/wearing", {folder: ccLast.folder, files: files.slice(0, 500)})).wearing || {}; } catch { /* not said */ }
   }
-  const worn = f => (wearing[f] || []).map(w => `${esc(w.name)} (a photo Sim) wears this ${w.what === "hair" ? "hair" : "outfit"}; they'll show the closest game ${w.what === "hair" ? "hair" : "clothes"} instead.`).join(" ");
+  const worn = f => (wearing[f] || []).map(w => `${esc(w.name)} (a made Sim) wears this ${w.what === "hair" ? "hair" : "outfit"}; they'll show the closest game ${w.what === "hair" ? "hair" : "clothes"} instead.`).join(" ");
   const list = files.slice(0, 12).map(x => `<li>${esc(x)}${worn(x) ? `<br><small>${worn(x)}</small>` : ""}</li>`).join("") + (files.length > 12 ? `<li>…and ${files.length - 12} more</li>` : "");
   if (!await ask({title: `Set aside ${files.length === 1 ? "this file" : `${files.length} files`}?`,
       html: `<ul class="ask-list">${list}</ul><p>${files.length === 1 ? "It moves" : "They move"} out of your Downloads folder into the tracker's set-aside folder: nothing is deleted. Before the first change the tracker records every file in Downloads, so <b>Undo</b> puts everything back exactly. The game must be closed.</p>`,

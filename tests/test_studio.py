@@ -1056,7 +1056,7 @@ class SceneFiles(TempCase):
         sc["sims"][1].update(look="0000a001")
         got = studio.check_scene(sc)
         self.assertEqual((got["light"], got["free"], got["sims"][0]["face"], got["sims"][1]["look"]), ("sunset", True, {"r_brow": 0.5, "l_brow": -0.25}, "0000a001"))
-        for bad in ({"face": {"r_brow": 2}}, {"face": {"a b": 0}}, {"face": [1]}, {"oseed": -1}, {"oseed": True}, {"look": "the camera"}):
+        for bad in ({"face": {"r_brow": 2.1}}, {"face": {"a b": 0}}, {"face": [1]}, {"oseed": -1}, {"oseed": True}, {"look": "the camera"}):
             with self.subTest(bad=bad):
                 sc2 = a_scene()
                 sc2["sims"][0].update(bad)
@@ -1665,7 +1665,7 @@ class SceneFiles(TempCase):
         self.assertEqual(self.sc.save_photo_sim(dict(good, name="Dolma 2"), pid)["id"], pid)   # (changed in place)
         self.assertEqual([x["name"] for x in self.sc.photo_sims()["sims"]], ["Dolma 2"])
         for bad in (dict(good, sex="x"), dict(good, tone=5), dict(good, tone=2.0), dict(good, tone=True), dict(good, eye="alien"), dict(good, hair="pink"), dict(good, brow="none"),
-                    dict(good, fit={"uumodnose": 2}), dict(good, fit={"../x": 0.1}), dict(good, fit={"nose": 0.1}), dict(good, extra=1), dict(good, fit=[1])):
+                    dict(good, fit={"uumodnose": 2.1}), dict(good, fit={"../x": 0.1}), dict(good, fit={"nose": 0.1}), dict(good, extra=1), dict(good, fit=[1])):
             with self.subTest(bad=str(bad)[:60]):
                 with self.assertRaises(studio.Bad):
                     self.sc.save_photo_sim(bad)
@@ -1950,7 +1950,7 @@ class SceneFiles(TempCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(studio.Bad):
                     self.sc.save_photo_sim(dict(good, beard=bad))
-        for fit in ({"Alien": 0.5}, {"Heart": 1.2}, {"Heart": -0.1}, {"uumodnosesmallbig": 1.6}):   # (not the alien template; nothing out of range)
+        for fit in ({"Alien": 0.5}, {"Heart": 1.2}, {"Heart": -0.1}, {"uumodnosesmallbig": 2.1}):   # (not the alien template; nothing out of range)
             with self.subTest(fit=fit):
                 with self.assertRaises(studio.Bad):
                     self.sc.save_photo_sim(dict(good, fit=fit))

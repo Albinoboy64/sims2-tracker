@@ -78,10 +78,10 @@ const TOURS = {
   // (8.37, item 6) Studio's own tour: offered on the Studio page until taken, and at the top of the Studio guide
   studio: {icon: "palette", title: "Studio", about: "What each Studio tool makes, and where to find it",
     need: () => !!window.Studio && !!document.querySelector("#studioHomeBtn"), steps: [
-    {at: "#facesBtn", title: "Studio and Faces", text: "Studio makes things from your Sims: pictures, videos, photo Sims and new things for the game. <b>Faces</b> shows your Sims' faces in 3D, and what two Sims' babies might look like."},
+    {at: "#facesBtn", title: "Studio and Faces", text: "Studio makes things from your Sims: pictures, videos, made Sims and new things for the game. <b>Faces</b> shows your Sims' faces in 3D, and what two Sims' babies might look like."},
     {at: "#sceneBtn", title: "Scene", text: "Pose Sims together on a lot, add furniture and save a picture or a short video."},
     {at: "#videosBtn", title: "Videos", text: "Put clips, pictures, titles and music together into a video."},
-    {at: "#photosBtn", title: "Photo Sims", text: "Make a Sim from a photo, then share them with a friend or put them in the game."},
+    {at: "#photosBtn", title: "Sim maker", text: "Make a Sim from nothing, from a photo or from a Sim in your game, then share them with a friend or put them in the game."},
     {at: "#makerBtn", title: "Make for the game", text: "New colours of hair, clothes, make-up and furniture, and walls, floors and more. They go in the game only when you press <b>Put in the game</b>, each with Undo."},
     {at: "#lotMakerBtn", title: "Lot maker", text: "Make a lot, from an empty one to a house with rooms and a roof, and put it in the game's lot bin."},
     {go: tourPanel({kind: "studio"}), at: '#dActions [data-studio-guide]', title: "The Studio page and the guide", text: "<b>Studio</b> in the side bar opens this page, and shows its tools under it: each tool in a line, with Open. Every Studio tool has a <b>Guide</b> button that explains it in words; the same pages are in Help, under Studio."}]},

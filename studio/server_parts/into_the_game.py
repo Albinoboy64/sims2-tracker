@@ -441,7 +441,7 @@ def photo_sims_in_game(h, sc, hood_key, style="", sex=""):
             "needs": len(r.get("needs_downloads") or [])}
            for r in m["made"] if r.get("place") == "savedsims" and not r.get("undone")
            and (r["state"] != "pending" or os.path.isfile(os.path.join(made.saved_sims, r["file"])))]
-    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "necklace": NECKLACE_IN_GAME, "lens": LENS_IN_GAME, "solid": SOLID_IN_GAME, "fhair": FHAIR_IN_GAME,
+    return {"sims": out, "made_acc": MADE_ACC_IN_GAME, "necklace": NECKLACE_IN_GAME, "lens": LENS_IN_GAME, "solid": SOLID_IN_GAME, "fhair": FHAIR_IN_GAME, "shapes": SHAPES_IN_GAME, "outfits": OUTFITS_IN_GAME,
             **({"hair": kind, **({"hair_ages": ages} if kind and (ages := _hair_ages(h, made, style)) else {}),
                 **({"hair_own": mine} if kind and (mine := _hair_ages(h, made, style, own=True)) else {}),
                 **({"hair_grey": True} if kind and _hair_grey(h, made, style, sex) else {})} if style else {})}
@@ -490,6 +490,10 @@ MADE_ACC_IN_GAME = True   # (P3, 30 Dec 2026: the same in a colour made in Make 
 WEAR_IN_GAME = True   # (1096, 1134: a photo Sim's clothes that aren't for every day, written under what they're for. Seen on the Legacy copy,
 # 26 Dec 2026: the Sim Bin, Create-a-Sim, moved in and saved; on by the owner's yes. Off, they wear the game's choice,
 # as they did in 8.79, where the game swapped the clothes itself, and Put it back leaves out Sims made with them: 1143)
+
+
+OUTFITS_IN_GAME = False   # (N3, 2 Jan 2027: an outfit for each occasion, "wears", underwear too. Off until its sitting on the Legacy copy: they go in without, and the page says so)
+SHAPES_IN_GAME = False    # (N2, 2 Jan 2027: a copied Sim's own face shape, beyond what the sliders make. Off until its sitting: the nearest the sliders make, and the page says so)
 
 
 def clothes_in_game(planner, outfit, sex, bottom=None):
@@ -709,7 +713,7 @@ def photo_sim_into_game(h, sc, body):
         raise Bad("bad request")
     spec = next((x for x in sc.photo_sims()["sims"] if x["id"] == sid), None)
     if spec is None:
-        raise Bad("that photo Sim can't be found")
+        raise Bad("that Sim can't be found")
     planner = h._get_planner()
     if not h._planner_ready(planner) or planner.game_faces() is None:
         return {"error": "Couldn't put them in the game: the game's 3D files aren't read yet. Try again in a moment."}
@@ -731,6 +735,9 @@ def photo_sim_into_game(h, sc, body):
     low = _bottom_they_have(planner, made, sid, spec)
     if low:
         spec = dict(spec, bottom=low)
+    if spec.get("wears") and not OUTFITS_IN_GAME:   # (N3)
+        spec = {k: v for k, v in spec.items() if k != "wears"}
+    rest = own_shape(spec["shape"]) if spec.get("shape") and SHAPES_IN_GAME else None   # (N2)
     hair_by = _hair_switch(planner, made, spec.get("style"))
     part, spec = _made_hair(planner, spec, stage) if globals().get(hair_by) is True else (None, spec)   # (934: their hair colour is the hair's own, before their brows and beard are named)
     if part and hair_by == "MADE_HAIR_IN_GAME" and spec.get("hairg") != asked.get("hairg"):
@@ -810,6 +817,8 @@ def photo_sim_into_game(h, sc, body):
             more = {**({"extra_families": extra} if names is not _photo_names else {}), **({"own_hair": spec["hairg"]} if spec.get("hairg") else {})}
             if part:
                 more["hair_part"] = part
+            if rest:
+                more["rest"] = rest
             wanted, bare = worn.chosen({**(asked.get("acc") or {}), **solid_worn(spec, stage)}, photo_accessories(), stage, 1 if spec["sex"] == "f" else 0,
                                        ACC_IN_GAME + ((worn.NECKLACE,) if NECKLACE_IN_GAME else ()) + ((SOLID_MENU,) if SOLID_IN_GAME else ()))
             if wanted:
@@ -837,7 +846,7 @@ def photo_sim_into_game(h, sc, body):
         while os.path.lexists(os.path.join(made.saved_sims, stem + ".package")):
             stem, n = "%s %d" % (got["file"], n), n + 1
         same = None if made_now or body.get("again") else _there_already(made, sid, got["raw"])
-        uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + (("MADE_ACC_IN_GAME",) if any(x.get("made") for x in got.get("worn") or ()) else ()) \
+        uses = (("WEAR_IN_GAME",) if got.get("wear") else ()) + (("OUTFITS_IN_GAME",) if got.get("wears") else ()) + (("SHAPES_IN_GAME",) if rest else ()) + (("MADE_ACC_IN_GAME",) if any(x.get("made") for x in got.get("worn") or ()) else ()) \
             + (("LENS_IN_GAME",) if LENS_IN_GAME and asked.get("lens") and any(not x.get("jewellery") and not x.get("necklace") and "beard" not in dict(x.get("parts") or ()) for x in got.get("worn") or ()) else ()) \
             + (("SOLID_IN_GAME",) if any("beard" in dict(x.get("parts") or ()) for x in got.get("worn") or ()) else ()) \
             + (("NECKLACE_IN_GAME",) if any(x.get("necklace") for x in got.get("worn") or ()) else ()) + ((hair_by,) if part and hair_by != "MADE_HAIR_IN_GAME" else ())
@@ -858,11 +867,13 @@ def photo_sim_into_game(h, sc, body):
                              ("bottom", asked.get("bottom") and got.get("bottom") and got["bottom"].lower() != asked["bottom"].lower()),   # (943)
                              ("blush", extra and extra != custom and ((asked.get("makeup") or {}).get("blush") or (asked.get("cmk") or {}).get("blush"))),
                              *(("acc_" + menu, menu in bare) for menu in ACC_MENUS + (SOLID_MENU,)),   # (914, 1021: each by name)
+                             ("shape", asked.get("shape") and not rest), ("wears", asked.get("wears") and not OUTFITS_IN_GAME),   # (N2, N3)
                              ("fhair", no_fhair), ("body", whole.get("body"))) if gone]
     # (details: the files of their face details and facial hair, so a family put in together can take it out again with them)
     return {"file": rec["file"], "age": got["age"], "held": got["held"], "kept_clothes": "off" if worn_for else got["kept_clothes"],
             "needs": len(rec.get("needs_downloads") or []), **({"made_tone": True} if tone else {}),
             **({"left": left} if cc_check.CUSTOM_LOOKS and (left := _custom_left(asked, spec, tone, got)) else {}),
+            **({"unwears": got["unwears"]} if got.get("unwears") else {}),   # (N3: the occasions whose clothes aren't made for this age)
             **({"wear": got["wear"]} if got.get("wear") else {}),   # (1096: clothes that aren't for every day, under the wear they're for)
             **({"off": off} if off else {}), **({"details": made_now} if made_now else {}), **({"same": True} if same else {})}
 

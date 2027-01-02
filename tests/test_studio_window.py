@@ -58,8 +58,8 @@ localStorage.setItem("s2tp.studioAsk.scene2", JSON.stringify({ask: {guids: ["000
   addEventListener("error", e => errors.push(e.message)); addEventListener("unhandledrejection", e => errors.push(String(e.reason?.stack || e.reason)));
   await new Promise(r => addEventListener("load", r));
   const box = () => document.querySelector("#scDialog h3")?.textContent || "";
-  for (let i = 0; i < 1800 && box() !== "New photo Sim"; i++) await wait(50);   // (it opens once the Sim has loaded: up to 67 s on a PC flat out, 28 Dec)
-  add("the photo box is open", box() === "New photo Sim", box());
+  for (let i = 0; i < 1800 && box() !== "New Sim from a photo"; i++) await wait(50);   // (it opens once the Sim has loaded: up to 67 s on a PC flat out, 28 Dec)
+  add("the photo box is open", box() === "New Sim from a photo", box());
   add("and the Sim asked for is in the scene", JSON.stringify(window.StudioScene?.state?.scene?.sims || []).includes("0000a001"), JSON.stringify(window.StudioScene?.state?.scene).slice(0, 200));
   add("both taken", !Object.keys(localStorage).some(k => k.startsWith("s2tp.studioAsk.")), Object.keys(localStorage).join());
   await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors})});

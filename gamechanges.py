@@ -208,7 +208,7 @@ def _made(data_dir, user_dir, studio_on, now):
                             "undo": None, "undone": when})
             continue
         if place == "savedsims":
-            what, detail = f"Photo Sim: {name.replace('Sims 2 Tracker ', '').removeprefix('the saved Sim ')}, saved for Create-a-Sim", "Create-a-Sim's saved Sims"
+            what, detail = f"Made Sim: {name.replace('Sims 2 Tracker ', '').removeprefix('the saved Sim ')}, saved for Create-a-Sim", "Create-a-Sim's saved Sims"
         elif place == "lotcatalog":   # (Phase 6: a lot from the Lot maker)
             what, detail = f"Lot {name} put in the lot bin", "Lot maker · LotCatalog\\" + r["file"]
         elif place == "music":

@@ -1136,6 +1136,48 @@
         wide(false); eq([ends(), ph.spec.fit.uumodnoselongshort], [["-170", "100", "-170"], -1.7], "unticked: the face stays as it was");
       } finally { store.set("scWideSliders", was); S.photoReach = null; if (!q("#scDialog").hidden) { x()?.click(); q("#scPhLeaveGo")?.click(); } await closeScene(); }
     });
+    await check("N2, N3: a copied Sim opens in the same window, with what couldn't be copied said, an outfit for each occasion and its own face", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      const S = StudioScene.state, real = window.api, sent = [], x = () => q("#scDialog [data-sc-dlg-close]"), turn = (el, v) => { el.value = v; el.dispatchEvent(new Event("change", {bubbles: true})); };
+      const spec = {name: "Arthur Roseland", sex: "m", age: "Elder", fit: {Cara: 1}, tone: 1, eye: "green", brow: "bushy", hair: "black", style: "", outfit: "", v: 2, shape: "a".repeat(16), wears: {formal: ["w:1", ""]}};
+      const items = {full: [["w:1", "embodytux_black", "", 8, 32]], under: [["w:2", "embodyunderwear_white", "", 8, 64]]};
+      window.api = async (u, b) => u === "/api/studio/copysim" ? (sent.push(b), sent.length === 1 ? {error: "they weren't there"} : {spec: JSON.parse(JSON.stringify(spec)), lost: ["their skin", "their eyes"], own: true, plain: false})
+        : String(u).includes("face3d/status") ? {state: "ready"} : String(u).includes("/api/studio/wardrobe.json") ? {items: String(u).includes("kind=underwear") ? items.under : String(u).includes("kind=outfit") ? items.full : []} : real(u, b);
+      try {
+        StudioScene.forMaker("copy"); await until(() => q("#scCopyList [data-sc-copy]"), "who to copy");
+        turn(q("#scCopyFind"), "roseland"); q("#scCopyFind").oninput();
+        const shown = qa("#scCopyList [data-sc-copy]").filter(b => !b.closest("li").hidden); ok(shown.length && shown.every(b => /roseland/i.test(b.textContent)), "found by name");
+        ok(!qa("#scCopyList [data-sc-copy]").some(b => /Toddler|Baby/.test(b.textContent)), "children and older only");
+        shown.find(b => /Arthur/.test(b.textContent)).click();
+        ok(/weren't there/.test((await until(() => q("#scCopyAgain"), "said")).closest("#scCopyWait").textContent), "why it couldn't"); q("#scCopyAgain").click();
+        await until(() => q("#scNwBox") && !q("#scNwBox").inert, "their window");
+        const ph = StudioScene.photoOpen; eq([sent[1].guid, ph.spec.name, ph.age, ph.spec.shape], [sim("Arthur").guid, "Arthur Roseland", "Elder", "a".repeat(16)]);
+        ok(/Copied from Arthur Roseland\. Arthur stays as they are\..*couldn't be copied: their skin and their eyes/s.test(q(".sc-copysaid").textContent), "what couldn't be copied");
+        ok(q("#scPhShapeSay"), "said that the face keeps its own shape");
+        q('[data-nw-face="Cban"]').click(); ok(!ph.spec.shape && !q("#scPhShapeSay"), "another face: that shape goes"); q("#scNwBack").click(); eq(ph.spec.shape, "a".repeat(16), "and comes back with the last face");
+        q('[data-ph-step="wear"]').click(); eq(qa("#scPhOcc option").map(o => o.textContent), ["Every day", "Formal wear (chosen)", "Pyjamas", "Underwear", "Swimwear", "Athletic wear", "Outerwear"]);
+        turn(q("#scPhOcc"), "formal"); await until(() => /^Tux/i.test(q("#scPhOccSay")?.textContent), "its name"); ok(!q("#scPhOutfit"), "only that occasion's");
+        turn(q("#scPhOcc"), "underwear"); eq(q("#scPhOccSay").textContent, "The game's choice."); ok(!q("#scPhOccOff"), "nothing to take off");
+        q("#scPhWardOpen").click(); (await until(() => q('[data-ward-wear="w:2"]'), "underwear to choose")).click();
+        await until(() => ph.spec.wears?.underwear, "chosen"); eq(ph.spec.wears, {formal: ["w:1", ""], underwear: ["w:2", ""]});
+        turn(q("#scPhOcc"), "formal"); q("#scPhOccOff").click(); eq(ph.spec.wears, {underwear: ["w:2", ""]}, "the game's choice again");
+        turn(q("#scNwSex"), "f"); eq([ph.spec.wears, ph.spec.shape, ph.spec.age], [undefined, "a".repeat(16), "Elder"], "the other sex: clothes start again, the face and age stay");
+        q("#scNwCopy").click(); ok(/isn't saved yet/.test((await until(() => q("#scPhLeave"), "asked")).textContent), "asked before another is copied"); q("#scPhLeaveGo").click();
+        await until(() => q("#scCopyList [data-sc-copy]"), "the list again");
+      } finally { window.api = real; if (!q("#scDialog").hidden) { x()?.click(); q("#scPhLeaveGo")?.click(); } await closeScene(); }
+    });
+    await check("N1: a saved Sim with no photo opens with the faces to start from, and nothing that needs a photo", async () => {
+      const kept = {name: "Nobody", sex: "f", fit: {}, tone: 2, eye: "green", brow: "combed", hair: "black", style: "", outfit: "", v: 2}, ids = [];
+      try {
+        for (const s of [kept, {...kept, name: "Snapped", codes: {skin: "#aa8866"}}]) ids.push((await api("/api/studio/photosim", {sim: s})).id);
+        await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+        for (const [n, bare] of [[0, true], [1, false]]) {
+          StudioScene.forMaker({photo: ids[n]}); await until(() => q("#scPhSet [data-ph-grp]"), "their window");
+          eq([!!q("#scNwBox"), !!q("#scPhCheck"), !!q("#scPhSims"), !!q("#scNwCopy"), q("[data-ph-step]").textContent.trim()], [bare, !bare, !bare, false, bare ? "1 Start" : "1 Photo"], n ? "made from a photo that wasn't kept" : "made without one");
+          q("#scDialog [data-sc-dlg-close]").click();
+        }
+      } finally { for (const id of ids) await api("/api/studio/photosim/delete", {id}).catch(() => 0); await closeScene(); }
+    });
     await check("2391, 2392: a saved scene renamed, an unsaved one opened is kept at once, and the arrows move in Scene's menus", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       const S = StudioScene.state, body = name => ({...StudioScene.blank(), hood: current, name, sims: [{guid: sim("Arthur").guid, name: "Arthur", place: {x: 0, y: 0, z: 0, turn: 0}}]});

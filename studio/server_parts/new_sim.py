@@ -37,3 +37,37 @@ def face_spread(gf):
         return {}
     real = _face_prior()
     return {s: {k: real[s][v["name"]] for k, v in gf.sliders.items() if v.get("name") in real[s]} for s in real}
+
+
+# ---------------------------------------------------------------- an outfit for each occasion (N3)
+# What a photo Sim wears for other than every day, beside their everyday clothes ("outfit"): {kind: [top or whole outfit, bottom or ""]}, the game's own
+# marks for the kinds. Underwear has no list of its own in face3d (WEAR_CATS), as the Baby planner never asks for it.
+WEARS = {"formal": 32, "underwear": 64, "pyjamas": 16, "swimwear": 8, "athletic": 512, "outerwear": 4096}
+
+
+def _photo_wears(v):
+    """A photo Sim's other outfits, checked."""
+    bad = Bad("that Sim is damaged")
+    if not isinstance(v, dict) or set(v) - set(WEARS):
+        raise bad
+    out = {}
+    for kind in WEARS:
+        x = v.get(kind)
+        if x is None:
+            continue
+        if not isinstance(x, list) or len(x) != 2 or not isinstance(x[0], str) or not re.fullmatch(WEAR_KEY, x[0]) or not (x[1] == "" or isinstance(x[1], str) and re.fullmatch(WEAR_KEY, x[1])):
+            raise bad
+        out[kind] = list(x)
+    return out
+
+
+def underwear_parts(planner, age, sex):
+    """The tops, bottoms and full outfits marked as underwear that a Sim of this age and sex can wear, by the rules studio_outfits has for the
+    other kinds: none hidden, the game's Create-a-Sim copies left out."""
+    import face3d
+    idx = planner.install.idx
+    cc_from, bit = idx.get("cc_from", 1 << 30), 8 if age == 3 else face3d.AGE_BITS[age]
+    return [k for k, v in sorted(idx.get("outfits", {}).items(), key=lambda x: (x[1][0] or "", x[0]))
+            if len(v) > 6 and v[5] in (4, 8, 16) and (v[4] or 0) & WEARS["underwear"] and (v[2] or 0) & bit and (not v[3] or v[3] & face3d.GENDER_BITS[sex])
+            and not (v[6] or 0) & 1 and not face3d.OUTFIT_BAD.search(v[0] or "")
+            and (isinstance(v[1], int) and v[1] >= cc_from or (v[0] or "")[:1] == "pctaeb"[age])]

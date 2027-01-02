@@ -133,7 +133,7 @@
   const HOME = [["facesBtn", "Faces", "Your Sims' faces in 3D, and what their babies might look like"],
     ["sceneBtn", "Scene", "Pose Sims together on a lot, add furniture and save a picture or a video"],
     ["videosBtn", "Videos", "Put clips, pictures, titles and music together into a video"],
-    ["photosBtn", "Photo Sims", "Make a Sim from a photo, share them, or put them in the game"],
+    ["photosBtn", "Sim maker", "Make a Sim from nothing, a photo or one in your game, and put them in the game"],
     ["makerBtn", "Make for the game", "New colours of hair, clothes, make-up and furniture, walls, floors and more"],
     ["lotMakerBtn", "Lot maker", "Make a lot and put it in the game's lot bin"]];
   Studio.homePanel = () => {
@@ -165,8 +165,8 @@
   drawIcons(group);
   $("#videosBtn").onclick = () => { if (data) Studio.scene({videos: true}); };
   // (Phase 5, P20) Photo Sims: every photo Sim in one list, with what's done to them on their row
-  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="photosBtn" type="button" data-also="create a sim from a photo share find online likeness" title="Your Sims made from photos: change, share or put in the game">`
-    + `<span class="ic-slot" data-ic="contact_card" aria-hidden="true"></span><span class="lbl">Photo Sims</span></button>`);
+  group.insertAdjacentHTML("beforeend", `<button class="rail-item" id="photosBtn" type="button" data-also="new sim create a sim from a photo sims photos copy a sim clone share find online likeness" title="Make Sims: change, share or put them in the game">`
+    + `<span class="ic-slot" data-ic="contact_card" aria-hidden="true"></span><span class="lbl">Sim maker</span></button>`);
   drawIcons(group);
   $("#photosBtn").onclick = () => { if (data) openPanel({kind: "photos"}); };
   KIND_BTN.photos = "photosBtn";
@@ -208,7 +208,7 @@
   // ---- (Phase 7) the Studio guide: plain "how do I..." pages, in Help's Studio group and in Studio's own guide
   // (Studio.guide, from Scene's ⋯ menu and the Guide button in each Studio part). Each page: {id, part, t, b}, as
   // index.html's HELP. KEEP UP TO DATE with the buttons' own words.
-  const GUIDE_PARTS = [["scene", "Scene"], ["faces", "Faces"], ["photo", "Photo Sims"], ["maker", "Make for the game"], ["lots", "Lot maker"],
+  const GUIDE_PARTS = [["scene", "Scene"], ["faces", "Faces"], ["photo", "Sim maker"], ["maker", "Make for the game"], ["lots", "Lot maker"],
                        ["moves", "Dances and music videos"], ["videos", "Videos"], ["share", "Sharing"]];
   // (plan 130) deleted videos are kept for Undo until they're cleared: what they take and a way to clear them, in the lists
   // they're deleted from (it was only in Scene's Keys and help). `el` gets the line; nothing when there's nothing kept
@@ -228,7 +228,7 @@
   Studio.help = [
     {id: "scene", part: "scene", t: "How do I pose Sims together?", b: `
       <p>Open <b>Scene</b> (key D) in the side bar, or press <b>Pose in Scene</b> on Faces, Babies, a Sim's page, a household page or the family tree. Scene opens in a window of its own; add Sims, pets and furniture with <b>Add…</b> under <b>In the scene</b>.</p>
-      <p><b>Add…</b> has <b>A household…</b> (a whole household, a legacy line-up, or a couple with their children), <b>New photo Sim…</b>, and a search box for any Sim, pet or piece of furniture, including Sims who have died (as ghosts), your photo Sims and furniture from your Downloads. Click a Sim or piece in the picture, or in <b>In the scene</b>, to select it; the panel's tabs then change it. <b>Remove from scene</b> is at the bottom of the panel.</p>
+      <p><b>Add…</b> has <b>A household…</b> (a whole household, a legacy line-up, or a couple with their children), <b>New Sim…</b>, <b>From a photo…</b>, <b>Copy a Sim…</b>, and a search box for any Sim, pet or piece of furniture, including Sims who have died (as ghosts), the Sims you've made and furniture from your Downloads. Click a Sim or piece in the picture, or in <b>In the scene</b>, to select it; the panel's tabs then change it. <b>Remove from scene</b> is at the bottom of the panel.</p>
       <p>Three tools sit in the top bar: <b>Select</b> (V), <b>Pose</b> (P) and <b>Camera</b> (L). With Camera, drag to turn and tilt the view, right-drag to slide it, and scroll or <b>+</b> and <b>−</b> to zoom; with nothing selected the arrow keys turn and tilt it, W A S D slide it, <b>Home</b> goes back to the starting view and <b>F</b> fits everyone in. Every 3D view in Studio works the same way. With Select, the arrow keys nudge what's selected, <b>R</b> turns it, Page Up and Page Down raise it, Ctrl+D copies furniture, Ctrl+A selects everything. A right-click on a Sim has <b>Do</b> (things to do with things, like playing the piano; what's missing is added), <b>Sit down on</b>, <b>Hold</b>, <b>Look at</b>, <b>Change outfit</b> and <b>With another Sim</b>; on a seat it offers the Sims who could sit there. <b>View</b> has Front, Side, Top, Close-up, Create-a-Sim and Game portrait, <b>Fit everyone in</b> and <b>Follow the selected Sim</b>. <b>Undo</b> and <b>Redo</b> (Ctrl+Z, Ctrl+Y) undo anything.</p>`},
     {id: "scene-pose", part: "scene", t: "How do I pose a Sim?", b: `
       <p>Select the Sim and open the <b>Pose</b> tab: pick a <b>Body pose</b>, <b>Hands</b>, something for them to hold, or <b>On furniture</b> to sit or lie on a piece in the scene or on the lot. <b>Choose by picture…</b> shows them in each pose. For your own pose, click a part of the body and turn it with the rings or the sliders.</p>
@@ -260,32 +260,41 @@
       <p>In Faces, press <b>Pose in Scene</b>, or double-click a face. They stand there head to toe: drag to turn, scroll to zoom in on the face, and choose what they do in the <b>Pose</b> and <b>Moves</b> tabs.</p>
       <p><b>Save picture or video</b> in Scene's top bar keeps what you see, or adds it to one of your videos.</p>`},
 
+    {id: "sim-new", part: "photo", t: "How do I make a Sim from nothing?", b: `
+      <p>Open <b>Sim maker</b> in the side bar and press <b>New Sim…</b> (it's in Scene's Add… too). Choose their sex and age, then start from the plain face, one of the game's faces, <b>Random face</b> or <b>Random Sim</b>. The sliders for the head, brows, eyes, nose, mouth, jaw and ears are on the <b>Face</b> tab; skin, eyes, hair, make-up, clothes, glasses and jewellery are on the others. Press <b>Save</b>, then <b>Put in the game</b>.</p>
+      <p><b>Put the last face back</b> undoes a new face. For more than one kind of wear, choose it in <b>Clothes for</b> on the <b>Hair and clothes</b> tab. Their name, personality and aspiration are chosen in Create-a-Sim, as the Sim Bin has no place for them.</p>`},
+    {id: "sim-copy", part: "photo", t: "How do I copy a Sim and change them?", b: `
+      <p>On a Sim's page, press <b>⋯</b>, then <b>Copy this Sim</b>. Or press <b>Copy a Sim…</b> in <b>Sim maker</b>, and choose anyone from child to elder. The copy has their face, skin, eyes, hair, make-up, glasses, jewellery and all their clothes, for you to change. The Sim you copied stays as they are.</p>
+      <p>Anything that couldn't be copied is listed in the window. Some Sims' faces, such as the Goths', can't be made with sliders: the copy keeps that shape, and the sliders change it from there. Picking a new face to start from drops it.</p>`},
+    {id: "sim-wide", part: "photo", t: "How do I move the face sliders further?", b: `
+      <p>Tick <b>Wider sliders</b> under the face sliders, or under Scene's own <b>Face</b> sliders. Each then goes as far as the face still looks right, up to twice as far. 100 here is about two thirds of the way along the same slider in Create-a-Sim.</p>
+      <p>Unticking it never changes a face: a slider already past 100 stays where it is.</p>`},
     {id: "photo", part: "photo", t: "How do I make a Sim from a photo?", b: `
-      <p>Open <b>Photo Sims</b> in the side bar and press <b>New photo Sim…</b> (it's in Scene's Add… too). Choose a photo, their sex and age, and Studio makes a Sim whose face, colours, hair and clothes follow it.</p>
+      <p>Open <b>Sim maker</b> in the side bar and press <b>From a photo…</b> (it's in Scene's Add… too). Choose a photo, their sex and age, and Studio makes a Sim whose face, colours, hair and clothes follow it.</p>
       <p>A clear photo, face on, works best, and a second one from the side helps a lot: <b>Add photos from other angles…</b> takes up to five more. The window goes in steps across the top (Photo, Face, Hair and clothes, Save, In the game), with tabs for <b>Face</b>, <b>Colours</b>, <b>Hair and clothes</b> and <b>Extras</b>. Their photos are kept with them, on this PC only, so you can change them from those photos later: untick <b>Keep the photos with them</b> if you'd rather not.</p>`},
-    {id: "photo-likeness", part: "photo", t: "How do I make a photo Sim look more like the photo?", b: `
+    {id: "photo-likeness", part: "photo", t: "How do I make a Sim look more like the photo?", b: `
       <p>On the <b>Face</b> tab, press <b>Find a closer likeness</b>, or move the sliders for the head, brows, eyes, nose, mouth, jaw and ears yourself. <b>How closely to follow the photo</b> and <b>Bolder features, like a game Sim</b> change how Sim-like the face is.</p>
       <p>If the photo's light makes their skin hard to tell, the Sim is shown in two tones: click the closer. Nothing changes until you do. The <b>Colours</b> tab sets skin, eyes, hair, brows, facial hair and make-up. A man's facial hair is painted <b>As in the photo</b> when it shows some: tick the parts that have hair, and choose how thick and its colour. A long or thick one is a <b>Solid beard</b>: drag the dots until the line follows its edge. <b>Click something white or grey</b> on the photo corrects its colours first. On the <b>Extras</b> tab are glasses and jewellery (choose a necklace yourself: it isn't read from the photo), <b>Shape the glasses to the photo</b> (drag the outline until it sits on the edge of the lenses), age lines, and moles, freckles, scars and birthmarks (<b>Add from the photo</b>, or <b>Place on their face</b> to put one where you click). For a Sim you've already saved, <b>Check for closer matches</b> shows what's changed since, before and after, to take or leave.</p>`},
     {id: "photo-hair", part: "photo", t: "How do I find hair and clothes to match the photo?", b: `
       <p>It's done for you: once the photo is read, the closest hairstyle is put on, and the closest clothes too if the photo shows them from the shoulders to the hips, trousers or a skirt with a top among them. Buns, braids and short cuts are told apart better with the picture-matching model Find online uses: press <b>Get the model</b> in the Hairstyle box. Others are in the lists on the <b>Hair and clothes</b> tab, and <b>Look again</b> searches again. <b>Choose a top, bottom or outfit…</b> lists everything you have, so a top and a bottom can be chosen apart; both go into the game.</p>
       <p>For clothes of the right shape in the wrong colour, tick <b>Match the shape, whatever its colour</b>, then press <b>In the photo's colours…</b>. The top, bottom and shoes are each shown on your Sim in the photo's colour, to change or untick. <b>Put in the game…</b> makes them, with Undo, and your Sim wears them. Patterns and prints aren't copied.</p>
       <p><b>Find online…</b> lists Mod The Sims' newest hair or clothes, closest to the photo first. It reads the site only when you press <b>Look on Mod The Sims</b>, and compares each cover picture with the photo on this PC, which needs a picture-matching model fetched once from the tracker's own GitHub page (<b>Get the model</b>). <b>Try the closest on them</b> puts a few on your Sim without touching the game, and <b>Add</b> checks one and puts it in your Downloads, with the game closed and with Undo. <b>Look in other places too</b> adds links to a few other sites, which open in your browser. Make for the game can also make a hairstyle to the photo (see <b>How do I make new colours for the game?</b>).</p>`},
-    {id: "photo-game", part: "photo", t: "How do I put a photo Sim in the game?", b: `
-      <p>Close The Sims 2, open the Sim's window (<b>Change…</b> in Photo Sims) and press <b>Put in the game</b> under <b>In the game</b>, then <b>Put them in</b>. They go into the game's Sim Bin, ready to move into a household from Create-a-Family.</p>
+    {id: "photo-game", part: "photo", t: "How do I put a Sim I've made in the game?", b: `
+      <p>Close The Sims 2, open the Sim's window (<b>Change…</b> in Sim maker) and press <b>Put in the game</b> under <b>In the game</b>, then <b>Put them in</b>. They go into the game's Sim Bin, ready to move into a household from Create-a-Family.</p>
       <p>The window lists the steps in the game. Choose their <b>Age in the game</b> first; <b>Eyes in the photo's colour…</b>, <b>Hair in the photo's colour…</b>, <b>Lipstick in the photo's colour…</b>, <b>Glasses in the photo's colour…</b> and the others make those colours for the game too, through Make for the game. Their facial hair, glasses, jewellery and any hair colour you made go in with them. A fit or fat body isn't carried; the window says what was left out. <b>Undo</b> in Tracker's changes takes them out of the Sim Bin again (a Sim already in a household stays there).</p>`},
-    {id: "photo-list", part: "photo", t: "Where are all my photo Sims?", b: `
-      <p>In <b>Photo Sims</b>, in the side bar: every Sim you've made from a photo, with whether they're in the game. Each has <b>Change…</b>, <b>Put in the game…</b>, <b>Share…</b> and <b>Pose in Scene</b>.</p>
+    {id: "photo-list", part: "photo", t: "Where are all the Sims I've made?", b: `
+      <p>In <b>Sim maker</b>, in the side bar: every Sim you've made, with whether they're in the game. Each has <b>Change…</b>, <b>Put in the game…</b>, <b>Share…</b> and <b>Pose in Scene</b>.</p>
       <p>Teens and older also have <b>Find a partner</b>, the single Sims in this neighbourhood who could suit them, and <b>See their children</b>, which opens Babies with them as a parent.</p>`},
 
     {id: "maker", part: "maker", t: "How do I make new colours for the game?", b: `
-      <p>Open <b>Make for the game</b> in the side bar and choose what to make: hair, clothes, furniture, make-up, brows and beards, eye colours, glasses and jewellery, skin tones, paintings, walls and floors, and hairstyles from a photo Sim. Pick the game's own item to start from, change its colours, and watch it in 3D as you go.</p>
+      <p>Open <b>Make for the game</b> in the side bar and choose what to make: hair, clothes, furniture, make-up, brows and beards, eye colours, glasses and jewellery, skin tones, paintings, walls and floors, and hairstyles from a made Sim. Pick the game's own item to start from, change its colours, and watch it in 3D as you go.</p>
       <p>To recolour what a Sim already wears, open their page or household, or choose their house on the Map, before you open Make for the game: their hair and clothes are listed first.</p>
-      <p><b>Start from</b> has the game's own items, your Downloads, a Sim in Scene, a photo Sim or a photo; type in <b>Find</b> to narrow the list. Furniture has the names, prices and groups it has in Buy and Build mode. Under <b>Change it</b>, choose the colour, take one from a photo, or add a pattern. For clothes, <b>Each part on its own</b> gives a top, bottom and shoes a colour each; hair can have streaks, ombré or tips. <b>Front</b>, <b>Side</b>, <b>Back</b> and <b>Turn round</b> turn the preview, and the age buttons show it on each age. The <b>In the game</b> tab says where it will show up in the game.</p>
+      <p><b>Start from</b> has the game's own items, your Downloads, a Sim in Scene, a made Sim or a photo; type in <b>Find</b> to narrow the list. Furniture has the names, prices and groups it has in Buy and Build mode. Under <b>Change it</b>, choose the colour, take one from a photo, or add a pattern. For clothes, <b>Each part on its own</b> gives a top, bottom and shoes a colour each; hair can have streaks, ombré or tips. <b>Front</b>, <b>Side</b>, <b>Back</b> and <b>Turn round</b> turn the preview, and the age buttons show it on each age. The <b>In the game</b> tab says where it will show up in the game.</p>
       <p><b>Roofs, fences and ground</b> and <b>Pet coats</b> work the same way. <b>Furniture from sizes</b> (drawn in 3D as you set them; a bed's mattress and bedding stay the game's), <b>Decor from a photo</b> and <b>New shapes</b> (clothes, hair, glasses and jewellery made longer, looser or larger) are made here too, and go in the game the same way.</p>`},
     {id: "maker-photohair", part: "maker", t: "How do I make a hairstyle from a photo?", b: `
       <p>In Make for the game, choose <b>Hair from a photo</b> and press <b>Open a photo…</b>. Check the hair it tinted, who it's <b>For</b> and what kind of <b>Hair</b> it is, then press <b>Make the hair</b>. It's a new style of its own, in the photo's colour, for adults, elders (in grey), teens, children and toddlers.</p>
       <p>The first time, press <b>Get the hair maker</b>: a large download, once, from the tracker's own GitHub page. It takes about a minute a hair with a graphics card that has 8 GB of memory or more, and about twenty minutes without. Everything is done on this PC, so your photo never leaves it. <b>Remove it from this PC</b>, under <b>The hair maker</b>, gives the space back; hair already in the game stays.</p>
-      <p>A clear photo from the front works best, with all of the hair in it and no hat. The back is worked out, as the photo can't show it. If the hair is in a bun, tick <b>It's tied up</b>. If the waves or curls look wrong, choose another kind and press <b>Make it again</b>, which is much quicker. Photo Sims can wear it too: it's in their <b>Hairstyle</b> list. It can't be shared as a recipe, but <b>Sims2Pack</b> works.</p>`},
+      <p>A clear photo from the front works best, with all of the hair in it and no hat. The back is worked out, as the photo can't show it. If the hair is in a bun, tick <b>It's tied up</b>. If the waves or curls look wrong, choose another kind and press <b>Make it again</b>, which is much quicker. Sims you've made can wear it too: it's in their <b>Hairstyle</b> list. It can't be shared as a recipe, but <b>Sims2Pack</b> works.</p>`},
     {id: "maker-paint", part: "maker", t: "How do I put my own picture or painting on something?", b: `
       <p>In Make for the game, under <b>Your own picture</b>, press <b>Choose a picture…</b>, then set its size, position and how see-through it is. For a painting, choose one of the game's paintings and put your photo in its frame, or a short video, which then plays in the game.</p>
       <p><b>Paint by hand</b> → <b>Paint on its picture</b> lets you paint straight onto the texture with a brush, with <b>Rub out</b> and <b>Clear the painting</b>. Walls and floors can keep the game's light and shade under your picture.</p>`},
@@ -319,8 +328,8 @@
       <p>Close The Sims 2 and press <b>Put in the lot bin…</b> at the top; it's checked first. It goes in the lot bin as a new lot; place it from the bin in the neighbourhood view. It's listed under <b>In your lot bin</b>, and <b>Undo</b> is in Tracker's changes.</p>
       <p>Undo takes it out of the lot bin; a lot you've already placed in a neighbourhood stays there. Some kinds of lot wait for a test in the game before they can go in: when one does, the Lot maker says so above Check only, and Check only still shows what would go in. <b>Save as a Sims2Pack</b>, under <b>For another player</b>, makes a file a friend installs with the Clean Installer.</p>`},
     {id: "lots-family", part: "lots", t: "How do I move a family into a lot I made?", b: `
-      <p>In the builder, under <b>A family for it</b>, press <b>Choose a family…</b>, tick up to eight photo Sims and their ages, then <b>Put in with the family…</b>. The lot and the Sims go in together; if one can't go in, none does.</p>
-      <p>The steps to move them in from the game's Lots and Houses and Family Bin are listed afterwards, with <b>Undo all</b>. Make photo Sims in Photo Sims first.</p>`},
+      <p>In the builder, under <b>A family for it</b>, press <b>Choose a family…</b>, tick up to eight made Sims and their ages, then <b>Put in with the family…</b>. The lot and the Sims go in together; if one can't go in, none does.</p>
+      <p>The steps to move them in from the game's Lots and Houses and Family Bin are listed afterwards, with <b>Undo all</b>. Make the Sims in Sim maker first.</p>`},
     {id: "lots-check", part: "lots", t: "How do I check my neighbourhood's lots?", b: `
       <p>Open the Lot maker and press <b>Check them</b> under <b>Lots in this neighbourhood</b>: it looks for missing custom content, rooms Sims can't reach, busy lots and lots that crashed the game. For one lot, choose it on the Map before you open the Lot maker: <b>Check this lot</b> and <b>Lot history</b> are then at the top. They're in the lot's panel on the Map too.</p>
       <p><b>A lot's history</b> shows a lot as it is now and in each backup, with pictures of each, so you can see what changed. Pools, lifts and some stairs aren't followed yet when looking for rooms out of reach. The crash explanation can check the lot the game was on when it crashed.</p>`},
@@ -356,10 +365,10 @@
       <p>Click a clip and choose its <b>Speed</b>; its own sound slows or quickens with it. <b>Show the next clip with this one</b> plays the two together: choose side by side, one above the other, or one small in a corner.</p>
       <p>To change the volume partway, put the red line there and press <b>Change the volume here…</b>. For cuts on the beat, click the music, press <b>Find the beat</b>, then <b>Put the cuts on the beat</b>. Shift+click picks several clips, titles or sounds: drag any of them to move them all.</p>`},
     {id: "share", part: "share", t: "How do I share my Studio work with a friend?", b: `
-      <p>Press <b>Share</b> on a photo Sim, a scene, a made item, a video or a lot you're making, then <b>Save the file</b>. It goes to Windows' Downloads folder, for a friend who also has the tracker.</p>
-      <p>The window lists what's in the file and what's left out. Photos and video of real people go only if you tick them (only send someone's photo or video if they're happy for you to); a photo Sim travels as their face as a Sim, not the photo. Neighbourhood Sims and radio songs stay out. <b>Export all my Studio work</b>, under Versions &amp; backups → Storage, puts everything in one file.</p>`},
+      <p>Press <b>Share</b> on a made Sim, a scene, a made item, a video or a lot you're making, then <b>Save the file</b>. It goes to Windows' Downloads folder, for a friend who also has the tracker.</p>
+      <p>The window lists what's in the file and what's left out. Photos and video of real people go only if you tick them (only send someone's photo or video if they're happy for you to); a made Sim travels as their face as a Sim, not the photo. Neighbourhood Sims and radio songs stay out. <b>Export all my Studio work</b>, under Versions &amp; backups → Storage, puts everything in one file.</p>`},
     {id: "share-open", part: "share", t: "How do I open something a friend shared?", b: `
-      <p>Press <b>Ctrl+O</b>, or <b>Open a shared file…</b> in Photo Sims, Make for the game, Videos or Versions &amp; backups → Storage, and choose the file. You see what's in it before <b>Add to my Studio</b>; nothing of yours is replaced.</p>
+      <p>Press <b>Ctrl+O</b>, or <b>Open a shared file…</b> in Sim maker, Make for the game, Videos or Versions &amp; backups → Storage, and choose the file. You see what's in it before <b>Add to my Studio</b>; nothing of yours is replaced.</p>
       <p>Made items wait in Make for the game (and on Today) until you put them in the game yourself. A shared lot joins your Lots you're making.</p>`},
   ];
   // the guide on its own, in a box over whatever Studio part is open: the same pages, searchable, opened at one
@@ -399,7 +408,7 @@
   // server chooses what goes in (studio/sharing.py); photos and video of real people go only when ticked here.
   const shSize = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
   const shList = (head, lines) => lines?.length ? `<h3 class="sh-h">${head}</h3><ul class="sh-list">${lines.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-  const SH_WHAT = {photo: "A photo Sim to send to a friend who also has the tracker.", scene: "A scene to send to a friend who also has the tracker.",
+  const SH_WHAT = {photo: "A made Sim to send to a friend who also has the tracker.", scene: "A scene to send to a friend who also has the tracker.",
                    made: "Made items to send to a friend who also has the tracker. Their tracker makes them again from their own game.",
                    video: "A video project to send to a friend who also has the tracker.",
                    lot: "A lot to send to a friend who also has the tracker. Their Lot maker builds it from their own game's walls, floors and things.",
@@ -462,7 +471,7 @@
         const pv = await api("/api/studio/share/read", {token, hood: current});
         note?.remove(); note = null;
         if (pv.error) { token = ""; return toast(pv.error, true); }
-        const WORDS = {photo: "Photo Sims", scene: "A scene", made: "Made items", video: "A video project", all: "All of someone's Studio work", lot: "A lot"};
+        const WORDS = {photo: "Sims", scene: "A scene", made: "Made items", video: "A video project", all: "All of someone's Studio work", lot: "A lot"};
         const html = `<p>${esc(WORDS[pv.kind] || "Studio work")} shared from Sims 2 Tracker ${esc(pv.made_with || "")}${pv.made ? ` on ${esc(shDate(pv.made))}` : ""}.</p>`
           + shList("Will be added to your Studio", pv.adds) + shList("Not on this PC", pv.missing)
           + (pv.made_items ? `<h3 class="sh-h">Made items for your game</h3><p>${pv.made_items === 1 ? "1 made item" : `${pv.made_items} made items`}. ${pv.made_items === 1 ? "It's" : "They're"} made again from your own game's files and checked like everything Studio makes, and ${pv.made_items === 1 ? "goes" : "go"} into your game only when you press <b>Put in the game</b> in Make for the game, with Undo.</p>` : "")
@@ -494,26 +503,28 @@
   const PHOTO_AGES_WORDS = {"Young Adult": "Young adult"};
   Studio.photosPanel = async () => {
     const shown = panel, hood = current, gone = () => panel !== shown || current !== hood;
-    $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("person")}</span><div class="d-title"><h2 id="dName">Photo Sims</h2><p>Sims made from photos, kept in Studio</p></div>` + closeBtn;
-    $("#dActions").innerHTML = `<button class="btn small primary" type="button" id="phNew">New photo Sim…</button><button class="btn small" type="button" id="phOpen">Open a shared file…</button><button class="btn small" type="button" data-studio-guide="photo" title="How to make, change and share photo Sims">Guide</button>`;
+    $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("person")}</span><div class="d-title"><h2 id="dName">Sim maker</h2><p>Sims you make here, kept in Studio</p></div>` + closeBtn;
+    $("#dActions").innerHTML = `<button class="btn small primary" type="button" id="phBlank">New Sim…</button><button class="btn small" type="button" id="phNew">From a photo…</button><button class="btn small" type="button" id="phCopy">Copy a Sim…</button><button class="btn small" type="button" id="phOpen">Open a shared file…</button><button class="btn small" type="button" data-studio-guide="photo" title="How to make, change and share made Sims">Guide</button>`;
     setTabs([]);
     $("#phNew").onclick = () => Studio.scene({maker: "photo", back: "photos"});
+    $("#phBlank").onclick = () => Studio.scene({maker: "new", back: "photos"});   // (N1)
+    $("#phCopy").onclick = () => Studio.scene({maker: "copy", back: "photos"});   // (N2)
     $("#phOpen").onclick = () => Studio.openShared(() => { if (panel?.kind === "photos") renderPanel(); });
-    if (!shown.list) $("#dBody").innerHTML = loadingHtml("Reading your photo Sims");
+    if (!shown.list) $("#dBody").innerHTML = loadingHtml("Reading the Sims you've made");
     let list, inGame;
     try { [list, inGame] = await Promise.all([api("/api/studio/photosims"), api(`/api/studio/photosim/ingame?hood=${encodeURIComponent(hood)}`).catch(() => ({sims: []}))]); }
-    catch (e) { if (!gone()) $("#dBody").innerHTML = errorCard("Couldn't read your photo Sims", e, () => !gone() && renderPanel()); return; }
+    catch (e) { if (!gone()) $("#dBody").innerHTML = errorCard("Couldn't read the Sims you've made", e, () => !gone() && renderPanel()); return; }
     if (gone()) return;
     shown.list = photoList = list.sims || [];
     if (shown.partner) { const x = photoParents().find(v => v.id === shown.partner); if (x) return photoPartner(x); shown.partner = ""; }
     const sims = shown.list.slice().sort((a, b) => (b.made || 0) - (a.made || 0)), recs = inGame.sims || [];
-    $("#phNew").hidden = !sims.length;   // (2411) with none yet, the button is under the words instead
+    for (const id of ["phNew", "phBlank", "phCopy"]) $("#" + id).hidden = !sims.length;   // (2411) with none yet, the button is under the words instead
     if (!sims.length) {
-      $("#dBody").innerHTML = `<div class="empty"><h2>No photo Sims yet</h2>Make a Sim from one or more photos of a face, then pose them in Scene, share them or put them in the game.`
-        + `<p><button class="btn small primary" type="button" data-ph-new>New photo Sim…</button></p></div>`;
+      $("#dBody").innerHTML = `<div class="empty"><h2>You haven't made any Sims yet</h2>Start with a plain face, a photo of someone, or a copy of a Sim in your game. Then pose them in Scene, share them or put them in the game.`
+        + `<p><button class="btn small primary" type="button" data-ph-start="new">New Sim…</button> <button class="btn small" type="button" data-ph-start="photo">From a photo…</button> <button class="btn small" type="button" data-ph-start="copy">Copy a Sim…</button></p></div>`;
       return;
     }
-    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 photo Sim" : `${sims.length} photo Sims`}. Ones marked “In the game” are in Create-a-Sim's Sim Bin.</p><p class="hint" id="phWait" role="status" hidden></p>`
+    $("#dBody").innerHTML = `<p class="hint">${sims.length === 1 ? "1 Sim" : `${sims.length} Sims`}. Ones marked “In the game” are in Create-a-Sim's Sim Bin.</p><p class="hint" id="phWait" role="status" hidden></p>`
       + `<div class="ph-list">` + sims.map(x => {
         const mine = recs.filter(r => r.tag === x.id), last = mine[mine.length - 1];
         // one line a Sim: their face, who they are, the two things done most, and the rest under ⋯
@@ -588,12 +599,18 @@
     e.preventDefault(); e.stopPropagation();
     items[e.key === "Home" ? 0 : e.key === "End" ? n - 1 : e.key === "ArrowDown" ? (i + 1) % n : (i < 1 ? n : i) - 1].focus();
   }, true);
+  // (N2) Copy this Sim, on a Sim's page: whether they can be (children and older, pets not), and the window with their copy in it
+  Studio.copySim = x => !x.gone && !x.species && ["Child", "Teen", "Young Adult", "Adult", "Elder"].includes(x.age);
+  document.addEventListener("click", e => {
+    const b = e.target.closest?.("[data-sim-copy]"), x = b && byGuid.get(b.dataset.simCopy);
+    if (x) Studio.scene({maker: {copy: {hood: current, guid: x.guid, name: fullName(x)}}});
+  });
   document.addEventListener("click", async e => {
     if (panel?.kind !== "photos") return;
-    const t = e.target.closest("[data-ph-new],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose],[data-ph-partner],[data-ph-kids],[data-ph-all],[data-ph-with]");
+    const t = e.target.closest("[data-ph-start],[data-ph-edit],[data-ph-game],[data-ph-share],[data-ph-pose],[data-ph-partner],[data-ph-kids],[data-ph-all],[data-ph-with]");
     if (!t || !$("#dBody").contains(t)) return;
     const id = t.closest("[data-ph]")?.dataset.ph;
-    if (t.hasAttribute("data-ph-new")) return Studio.scene({maker: "photo", back: "photos"});
+    if (t.dataset.phStart) return Studio.scene({maker: t.dataset.phStart, back: "photos"});
     if (t.hasAttribute("data-ph-edit") || t.hasAttribute("data-ph-game")) return Studio.scene({maker: {photo: id, game: t.hasAttribute("data-ph-game")}, back: "photos"});
     if (t.hasAttribute("data-ph-share")) return Studio.share("photo", [id]);
     if (t.hasAttribute("data-ph-pose")) return Studio.scene({photos: [id]});
@@ -612,9 +629,9 @@
     const score = p => (p.like === false ? -10 : p.like ? 2 : 0) + p.hits.length * 3 - p.offs.length * 3 + (p.o.playable ? 1 : 0);
     pool.sort((p, q) => score(q) - score(p) || fullName(p.o).localeCompare(fullName(q.o)));
     const LIMIT = 60, to = me.gender === "Male" ? "men" : "women", say = p => [p.like === false ? `Not attracted to ${to}` : p.like ? `Attracted to ${to}` : "", p.hits.length ? `Likes ${p.hits.join(", ")}` : "", p.offs.length ? `Put off by ${p.offs.join(", ")}` : ""].filter(Boolean).join(" · ") || "Nothing either way";
-    $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("heart")}</span><div class="d-title"><h2 id="dName">A partner for ${esc(me.first)}</h2><p>Photo Sim · single Sims they could date or marry</p></div>` + closeBtn;
+    $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("heart")}</span><div class="d-title"><h2 id="dName">A partner for ${esc(me.first)}</h2><p>Made Sim · single Sims they could date or marry</p></div>` + closeBtn;
     $("#dActions").innerHTML = "";
-    $("#dBody").innerHTML = `<p><button class="btn small" type="button" data-ph-all>‹ All photo Sims</button></p>`
+    $("#dBody").innerHTML = `<p><button class="btn small" type="button" data-ph-all>‹ All the Sims you've made</button></p>`
       + `<p class="hint">Sorted by who'd be attracted to ${esc(me.first)} and likes their hair colour. Turn-ons, star sign and aspiration are chosen in Create-a-Sim, so they aren't counted yet.</p>`
       + (pool.length ? pool.slice(0, LIMIT).map(p => `<div class="rel-row">${faceHtml(p.o)}<div class="who2"><button class="simlink" data-open-sim="${p.o.guid}">${esc(fullName(p.o))}</button> ${whereTag(p.o)}`
           + `<small>${esc([p.o.age, p.o.aspiration && p.o.aspiration + " aspiration", p.o.zodiac].filter(Boolean).join(" · "))}</small><small class="chem">${esc(say(p))}</small></div>`
@@ -838,7 +855,7 @@
     if (!selA || !selB) return false;
     if (photoList) for (const k of ["pa", "pb"]) if (panel[k] && !list.some(x => x.id === panel[k])) panel[k] = "";
     if (list.length) {
-      const grp = `<optgroup label="Your photo Sims">${list.map(x => `<option value="p${x.id}">${esc(x.name || "A photo Sim")} · photo Sim</option>`).join("")}</optgroup>`;
+      const grp = `<optgroup label="Sims you've made">${list.map(x => `<option value="p${x.id}">${esc(x.name || "A photo Sim")} · made Sim</option>`).join("")}</optgroup>`;
       selA.insertAdjacentHTML("beforeend", grp); selB.insertAdjacentHTML("beforeend", grp);
     }
     const wire = (sel, slot, key) => sel.onchange = e => {
@@ -859,14 +876,14 @@
     const card = document.createElement("div");
     card.className = "baby-card";
     // (Phase 5, P20) a photo Sim parent can be shared from here
-    const who = x => x.photo ? `<div class="parent"><div><b>${esc(x.name)}</b> <span class="tag">Photo Sim</span> <button class="btn small subtle" type="button" data-baby-share="${esc(x.id.slice(1))}" title="One file to send to a friend with the tracker" aria-label="Share ${esc(x.name)}">Share…</button><small>Genes from their photo's colours</small></div></div>`
+    const who = x => x.photo ? `<div class="parent"><div><b>${esc(x.name)}</b> <span class="tag">Made Sim</span> <button class="btn small subtle" type="button" data-baby-share="${esc(x.id.slice(1))}" title="One file to send to a friend with the tracker" aria-label="Share ${esc(x.name)}">Share…</button><small>Genes from their photo's colours</small></div></div>`
       : `<div class="parent">${faceHtml(x.sim)}<div><button class="simlink" data-open-sim="${x.id}">${esc(x.name)}</button> ${whereTag(x.sim)}<small>${esc(genesText(x.sim) || "Genes not known")}</small></div></div>`;
     const young = [P, Q].find(x => x && !x.photo && !PARENT_AGES.test(x.sim.age || ""));
     if (!P || !Q || P.id === Q.id) card.innerHTML = `<p class="hint">Choose two different Sims.</p>`;
     else if (young) card.innerHTML = `<div class="parents">${who(P)}<span class="plus">+</span>${who(Q)}</div><p class="hint">${esc(young.first)} is too young to be a parent. Choose a teen or older Sim.</p>`;
     else card.innerHTML = `<div class="parents">${who(P)}<span class="plus">+</span>${who(Q)}</div>`
       + `<section class="f3d-hero" id="babyPhotoF3d" aria-labelledby="babyPhotoH"><h3 id="babyPhotoH">Their children in 3D</h3>`
-      + `<p class="lead">A possible child, made from both faces the way the game mixes them, with the photo Sim's colours as their genes. It opens in Scene, where Another child rolls again.</p>`
+      + `<p class="lead">A possible child, made from both faces the way the game mixes them, with the made Sim's colours as their genes. It opens in Scene, where Another child rolls again.</p>`
       + `<div class="f3d-bar"><button class="btn primary big" id="babyPhotoScene" type="button">Pose in Scene</button></div>`
       + `<p class="hint">Colour chances, face parts and hidden genes need genes from a save, so they're shown only for two Sims from your neighbourhood.</p></section>`;
     // (Part 7) the save Sims' children in 3D and their warnings go: this card takes their place
@@ -1119,7 +1136,7 @@
   // ---- the family tour: Scene after Faces and Babies
   const famTour = TOURS.family?.steps, famAt = famTour ? famTour.findIndex(s => s.title === "More") : -1;
   if (famAt >= 0 && !famTour.some(s => s.at === "#sceneBtn"))
-    famTour.splice(famAt + 1, 0, {at: "#sceneBtn", title: "Scene", text: "Pose Sims together with the game's furniture, lots and animations, and save pictures. <b>Pose in Scene</b> on Faces, Babies and a Sim's page brings them in. Sims made from a photo are listed in <b>Photo Sims</b>."});
+    famTour.splice(famAt + 1, 0, {at: "#sceneBtn", title: "Scene", text: "Pose Sims together with the game's furniture, lots and animations, and save pictures. <b>Pose in Scene</b> on Faces, Babies and a Sim's page brings them in. Sims you've made are listed in <b>Sim maker</b>."});
   if (famAt >= 0 && !famTour.some(s => s.at === "#videosBtn"))   // (1.07)
     famTour.splice(famTour.findIndex(s => s.at === "#sceneBtn") + 1, 0, {at: "#videosBtn", title: "Videos", text: "Put Scene clips, music videos, pictures, titles and music together, and save one video. In Scene, <b>Save picture or video</b> then <b>Add to my video</b> makes a clip."});
 

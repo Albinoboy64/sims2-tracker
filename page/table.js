@@ -876,6 +876,7 @@ function renderSimPanel() {
     + (f3dAble(s) ? more(`data-faces3d="${s.guid}"`, "See in 3D", `${esc(s.first)}'s face, as the game saved it`) : "")
     + (!heirOffered(s) ? "" : more(`data-heir="${s.guid}" aria-pressed="${isHeir(s)}"`, isHeir(s) ? "No longer the heir" : "Mark as heir", isHeir(s) ? "They're their generation's heir now" : esc(inPlaceOf(s))))
     + `<button type="button" class="menu-item" data-lookalikes="${s.guid}">Similar faces<small>Sims with a face like ${esc(s.first)}'s, to rate them all at once</small></button>`
+    + (window.Studio?.copySim && Studio.copySim(s) ? more(`data-sim-copy="${s.guid}"`, "Copy this Sim", "A new Sim in Sim maker, for you to change") : "")   // (N2)
     + `<button type="button" class="menu-item" data-sim-cc>Missing custom content<small>Hair or clothes that aren't in Downloads</small></button></div></details>`;
   setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["history", "Timeline"]]);
   const body = $("#dBody");

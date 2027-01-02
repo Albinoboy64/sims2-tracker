@@ -179,7 +179,7 @@ def handle_get(h, path, qs):
             if not h._planner_ready(planner):
                 return h._send(200, {"error": "The game's 3D files aren't read yet."})
             age, sex, kind = AGES.get(qs.get("age", [""])[0]), qs.get("sex", [""])[0], qs.get("kind", [""])[0]
-            if age is None or sex not in ("f", "m") or kind not in ("outfit", "bottom", "hair"):
+            if age is None or sex not in ("f", "m") or kind not in ("outfit", "bottom", "hair", "underwear"):
                 raise Bad("bad request")
             game = _game_of(h, qs.get("hood", [""])[0])
             if not game:
@@ -289,7 +289,7 @@ def handle_get(h, path, qs):
                 try:
                     spec = _photo_spec(json.loads(qs.get("spec", ["{}"])[0][:16000]))
                 except (ValueError, RecursionError):
-                    raise Bad("that photo Sim is damaged") from None
+                    raise Bad("that Sim is damaged") from None
             if spec and _finder(h).trial and (spec.get("style") or spec.get("outfit")):   # (Phase 4b, 2c: one being tried on)
                 tr = trial_for(h, planner, game)
                 if tr and (spec.get("style") in tr["keys"] or spec.get("outfit") in tr["keys"]):
@@ -307,6 +307,9 @@ def handle_get(h, path, qs):
                 wear, whair, low = _wear_args(qs)
                 out = photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face", lists=qs.get("lists", ["1"])[0] != "0", partner=mate)
                 own = [(None, own_style_at(planner, spec, age), None)] if spec.get("style") and not whair else []   # (0.48: their own hairstyle; 1092: as it is at this age)
+                kept = (spec.get("wears") or {}).get(qs.get("outfit", [""])[0])   # (N3: their own clothes for this kind of wear)
+                if kept and not wear and qs.get("view", [""])[0] != "face":
+                    own.append((kept[0], None, kept[1] or None))
                 if spec.get("outfit") and not wear and qs.get("outfit", ["everyday"])[0] in ("", "everyday") and qs.get("view", [""])[0] != "face":   # (0.50: their own everyday clothes; the dialog's face alone needs none)
                     low1 = spec.get("bottom")
                     if not low1:
@@ -320,7 +323,9 @@ def handle_get(h, path, qs):
                 for o, hk, lo in own:   # (one not made for this age, or gone, leaves the game's)
                     try:
                         out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"], skin_guid=spec.get("skin", ""),
-                                      shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0), bottom=lo, partner=mate)
+                                      shape=face3d.body_shape(PHOTO_BODIES.get(spec.get("body"), 0) if age in (None, 2, 3, 4) else 0), bottom=lo, partner=mate, theirs=True)
+                        if kept and o == kept[0]:
+                            out["face"]["body"]["own"] = True
                     except Bad:
                         pass
                     except Exception as e:  # noqa: BLE001 - an odd custom content file shouldn't stop the Sim being drawn
@@ -338,9 +343,9 @@ def handle_get(h, path, qs):
                 out["hair_cant"] = bool(spec.get("style") and _hair_cant(planner, spec["style"], 3 if age is None else age, spec["sex"]))   # (2287: the list says it only once it's been looked for)
                 return h._send(200, out)
             except ValueError as e:
-                return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't draw that photo Sim: part of the game's face files couldn't be read."})
+                return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't draw that Sim: part of the game's face files couldn't be read."})
             except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
-                return h._send(200, {"error": "Couldn't draw that photo Sim: part of the game's face files couldn't be read. Try again."})
+                return h._send(200, {"error": "Couldn't draw that Sim: part of the game's face files couldn't be read. Try again."})
         if path == "/api/studio/video":
             from studio import video
             try:
@@ -666,6 +671,8 @@ def handle_post(h, path, body):
                 return h._send(400, {"error": str(e), "final": True})
         if path == "/api/studio/photosim":
             return h._send(200, sc.save_photo_sim(body.get("sim"), body.get("id")))
+        if path == "/api/studio/copysim":   # (N2: a Sim in the player's game, read into a record to change; nothing of theirs is written to)
+            return h._send(200, copy_sim(h, sc, body))
         if path == "/api/studio/photosim/delete":
             return h._send(200, sc.delete_photo_sim(body.get("id")))
         if path == "/api/studio/photosims/wearing":   # (Phase 5, P8: before Set aside, which photo Sims wear these files)
@@ -958,7 +965,7 @@ GET_ROUTES = ["/api/studio/photohair.json", "/api/studio/photohair/view.json", "
               "/api/studio/mv/list", "/api/studio/mv/project", "/api/studio/mv/video", "/api/studio/mv/part", "/api/studio/mv/file",
               "/api/studio/edit/list", "/api/studio/edit/project", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/pictures", "/api/studio/edit/file", "/api/studio/edit/sim",
               "/api/studio/lots/thingpic.json", "/api/studio/furniture.json", "/api/studio/made/again.json", "/api/studio/made/pic.json", "/api/studio/made/ready.json", "/api/studio/wardrobe/pic.json", "/api/studio/share/file", "/api/studio/share/made", "/api/studio/make/worn.json", "/api/studio/convert", "/api/studio/convert/file"]
-POST_ROUTES = ["/api/studio/photohair/get", "/api/studio/photohair/stopget", "/api/studio/photohair/remove", "/api/studio/photohair/start", "/api/studio/photohair/cancel",
+POST_ROUTES = ["/api/studio/copysim", "/api/studio/photohair/get", "/api/studio/photohair/stopget", "/api/studio/photohair/remove", "/api/studio/photohair/start", "/api/studio/photohair/cancel",
                "/api/studio/photohair/check", "/api/studio/photohair/put", "/api/studio/pieces", "/api/studio/photo/hairlooks", "/api/studio/photo/clotheslooks", "/api/studio/photosims/wearing", "/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/unsaved", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/drop", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photosim/ingame", "/api/studio/photosim/ingame/undo", "/api/studio/online/find", "/api/studio/online/stop", "/api/studio/online/model/get", "/api/studio/decor/model/get", "/api/studio/online/try", "/api/studio/online/try/clear", "/api/studio/gamesong/piece", "/api/studio/gamesong", "/api/studio/gamesong/undo", "/api/studio/recolour/undo", "/api/studio/made/putback", "/api/studio/made/again", "/api/studio/made/downloads", "/api/studio/made/downloads/undo", "/api/studio/make/draft/keep", "/api/studio/make/draft", "/api/studio/make/draft/forget", "/api/studio/make/draft/unforget", "/api/studio/make/plan", "/api/studio/make/preview", "/api/studio/make", "/api/studio/make/check", "/api/studio/convert", "/api/studio/shapes/plan", "/api/studio/shapes/move", "/api/studio/shapes/obj", "/api/studio/shapes/check", "/api/studio/shapes/put", "/api/studio/tables/shape", "/api/studio/tables/check", "/api/studio/tables/put", "/api/studio/decor/shape", "/api/studio/decor/check", "/api/studio/decor/put", "/api/studio/lots/preview", "/api/studio/lots/view", "/api/studio/lots/check", "/api/studio/lots/keep", "/api/studio/lots/sims2pack", "/api/studio/lots/area", "/api/studio/lots/building", "/api/studio/lots/colours", "/api/studio/lots/scan", "/api/studio/lots/planread", "/api/studio/made/sims2pack", "/api/studio/lots/plan", "/api/studio/lots/forget", "/api/studio/lots/unforget", "/api/studio/lots/put", "/api/studio/lots/undo", "/api/studio/lots/family", "/api/studio/lots/family/undo", "/api/studio/photo/fit", "/api/studio/bench",
                "/api/studio/mv/save", "/api/studio/mv/part", "/api/studio/mv/out", "/api/studio/mv/drop", "/api/studio/mv/delete", "/api/studio/mv/restore",
                "/api/studio/edit/save", "/api/studio/edit/media", "/api/studio/edit/scene", "/api/studio/edit/picture", "/api/studio/edit/mv", "/api/studio/edit/out", "/api/studio/edit/delete", "/api/studio/edit/restore", "/api/studio/edit/offpage", "/api/studio/edit/onpage",

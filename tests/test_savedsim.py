@@ -100,6 +100,20 @@ class PickClothes(unittest.TestCase):
         self.assertEqual(ss.pick_clothes(p, "a:1", "f", 3), [(ss.K_TOP, "a:1"), (ss.K_BOTTOM, "a:3")])
 
 
+class FarFaces(unittest.TestCase):
+    def test_a_slider_counts_once_at_each_place(self):
+        """2428: a slider's far-detail mesh has a point for each triangle's corner, so its move went on five to ten times over and a photo Sim's face
+        was far too strong from across the room."""
+        mesh = lambda v, uv: types.SimpleNamespace(v=v, uv=uv)   # noqa: E731
+        a, b = (0.1, 0.2), (0.3, 0.4)
+        meshes = {"amFaceLOD15": mesh([(0.0, 0.0, 1.0), (0.1, 0.0, 1.0)], [a, b]), "afFaceLOD15": mesh([(0.0, 0.0, 1.0), (0.1, 0.0, 1.0)], [a, b]),
+                  "uumodnoseLOD15": mesh([(0.01, 0.0, 1.0)] * 5 + [(0.1, 0.0, 1.0)] * 2, [a] * 5 + [b] * 2)}
+        gf = types.SimpleNamespace(stages={}, TEMPLATES=[], names_sliders=["uumodnose"], scale=lambda s, age, x: 1.0)
+        _, off = ss._far_offsets(types.SimpleNamespace(model=types.SimpleNamespace(mesh=meshes.get)), gf, {"uumodnose": 0.5}, 3, 0)
+        self.assertAlmostEqual(off[0][0], -0.005, 9)
+        self.assertEqual(off[1], [0.0, 0.0, 0.0])
+
+
 class FakePlanner:
     """Enough of face3d.Planner for savedsim.make: the faces above, no far-detail meshes, one hairstyle (the
     premade's own, in every colour) and no outfits (so the premade's own clothes are kept)."""
@@ -998,7 +1012,7 @@ class WornTests(unittest.TestCase):
         a = self.aged(self.make({}, plain=True))
         parts = [k for k in range(a["listcnt"]) if int(a["lk%d" % k]) in (ss.K_TOP, ss.K_BODY, ss.K_BOTTOM)]
         self.assertTrue(parts)
-        for n, bit in enumerate(cc.SAVED_WEAR):   # (a whole outfit and a top with a bottom by turns, two of them with glasses and jewellery)
+        for n, bit in enumerate(b for b in cc.SAVED_WEAR if b != 64):   # (a whole outfit and a top with a bottom by turns, two of them with glasses and jewellery)
             clothes = [(bit << 16 | 4, "2c17b74a:00000004"), (bit << 16 | 16, "2c17b74a:00000010")] if n % 2 else [(bit << 16 | 8, "2c17b74a:00000008")]
             acc = self.look() if n in (1, 2) else None
             got = self.dressed(clothes, acc)
@@ -1011,6 +1025,30 @@ class WornTests(unittest.TestCase):
             for part in (1, 2) + ((0x20,) if acc else ()):
                 self.assertEqual(at[bit << 16 | part], at[0x10000 | part])
             self.assertTrue(all(int(a["lk%d" % k]) in at for k in parts), "their everyday clothes stay")
+
+    def test_an_outfit_for_every_occasion(self):
+        """N3: each kind beside the everyday clothes, with the same hair, face and jewellery; ones not made for the age are named and left off."""
+        picks = {"a:%d" % n: [(bit << 16 | 8, "2c17b74a:00000008")] if n % 2 else [(bit << 16 | 4, "2c17b74a:00000004"), (bit << 16 | 16, "2c17b74a:00000010")]
+                 for n, bit in enumerate(ss.WEARS.values())}
+        chosen = {name: ["a:%d" % n, ""] for n, name in enumerate(ss.WEARS)}
+        real = spec
+        with mock.patch.object(ss, "pick_clothes", side_effect=lambda p, k, sex, stage, low=None, worn_as=0: picks.get(k)), \
+                mock.patch.dict(globals(), {"spec": lambda **kw: real(**kw, wears=dict(chosen, swimwear=["a:9", ""]))}):
+            got = self.make(self.look())
+        self.assertEqual((got["unwears"], got["wears"]), (["swimwear"], sorted(set(ss.WEARS) - {"swimwear"})))
+        self.assertEqual(self.report(got, world=self.world_of(got)).problems, [])
+        now = self.aged(got)
+        at = {int(now["lk%d" % k]): [now["le%d_%d" % (k, m)] for m in range(int(now["ls%d" % k]))] for k in range(now["listcnt"])}
+        self.assertEqual(list(at), sorted(at))
+        for name, bit in ss.WEARS.items():
+            self.assertEqual([p for p in (1, 2, 4, 8, 16, 32) if bit << 16 | p in at], [] if name == "swimwear" else [1, 2, 8, 32] if ss.WEARS[name] in (64, 8, 4096) else [1, 2, 4, 16, 32], name)
+        # one of them half dressed, or with somebody else's face: still refused
+        k = {int(now["lk%d" % n]): n for n in range(now["listcnt"])}
+        world = self.world_of(got)
+        world.add_worn(got["worn"])
+        for vals in ({"lk%d" % k[32 << 16 | 4]: str(32 << 16 | 8)}, {"le%d_0" % k[64 << 16 | 2]: now["le%d_0" % k[64 << 16 | 8]]}, {"lk%d" % k[64 << 16 | 1]: str(128 << 16 | 1)}):
+            rep = cc.check_saved_sim(replace(got["raw"], ss.T_AGED, lambda d, vals=vals: ss.with_values(d, {x: (ss.STR if isinstance(v, str) else ss.U32, v) for x, v in vals.items()})), world)
+            self.assertTrue(rep.problems, vals)
 
     def test_switched_off_the_ones_from_before_the_note_stay_out(self):
         """1143: 8.80 and 8.81 kept no note of the kind of wear, so Put it back returned them with the switch off."""

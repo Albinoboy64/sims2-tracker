@@ -782,7 +782,7 @@ def lots_family(h, sc, body):
                          % held}
     known = {x["id"]: x for x in sc.photo_sims()["sims"]}
     if any(s["id"] not in known for s in sims):
-        raise Bad("that photo Sim can't be found")
+        raise Bad("that Sim can't be found")
     got = _lot_build(h, sc, body, "put them in the game", for_game=True)   # (built and checked before anything goes in)
     if isinstance(got, dict):
         return got

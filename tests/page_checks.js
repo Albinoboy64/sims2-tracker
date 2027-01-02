@@ -4714,8 +4714,8 @@
         eq(sent, {folder: "C:\\Game\\Downloads", files: ["Hair\\bob.package", "dress.package"]}, "the files asked about");
         const box = document.createElement("div"); box.innerHTML = asked;
         const rows = [...box.querySelectorAll("li")];
-        ok(/Wendy <b> \(a photo Sim\) wears this hair; they'll show the closest game hair instead/.test(rows[0].textContent) && !box.querySelector("li b"), "the photo Sim named on its file, as text");
-        ok(!/photo Sim/.test(rows[1].textContent), "nothing said on a file no one wears");
+        ok(/Wendy <b> \(a made Sim\) wears this hair; they'll show the closest game hair instead/.test(rows[0].textContent) && !box.querySelector("li b"), "the photo Sim named on its file, as text");
+        ok(!/made Sim/.test(rows[1].textContent), "nothing said on a file no one wears");
       } finally { window.api = realApi; window.ask = realAsk; ccLast = kept; if (!hadStudio) delete window.Studio; }
     });
 

@@ -990,3 +990,9 @@ dialog.studio-guide .sg-tour { margin: 0 0 8px; }
 .sc-nwface.on { outline: 2px solid var(--accent-strong); outline-offset: -1px; }
 .sc-nwface:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
 #scNwBox[inert] { opacity: .55; }
+#scNwBox + #scPhAgain { margin-top: 12px; }
+#scPhClothesBox + .sc-tools { margin-top: 10px; }
+.sc-copyhint { margin-bottom: 12px; }
+/* (N2) what a copied Sim's window says about them, above the faces to start from */
+.sc-copysaid { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.sc-copysaid .hint + .hint { margin-top: 6px; }

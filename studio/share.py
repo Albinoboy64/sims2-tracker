@@ -32,11 +32,11 @@ from studio.plaintext import file_words
 
 FORMAT = "sims2-tracker-share"
 # (806: 2 only for a file with a chosen bottom in it, which 8.63 and older take for a damaged one; N4: 3 only for a face moved past the
-# old ends of its sliders, which 9.14 and older do; 1 otherwise)
+# old ends of its sliders, N2: a copied Sim's own face shape or N3: an outfit for each occasion, which 9.14 and older do; 1 otherwise)
 VERSION = 3
 EXT = ".s2tshare"
 KINDS = ("photo", "scene", "made", "video", "all", "lot")
-KIND_WORDS = {"photo": "photo Sims", "scene": "a scene", "made": "made items", "video": "a video project",
+KIND_WORDS = {"photo": "made Sims", "scene": "a scene", "made": "made items", "video": "a video project",
               "all": "all Studio work", "lot": "a lot"}
 
 MAX_FILE = 6_000_000_000      # the whole shared file (Export all with every video file of a big Studio)
@@ -53,6 +53,7 @@ SAFE_OUT = r"[A-Za-z0-9 _().,'-]{1,120}"   # (a finished video's own name, as vi
 NAMES = (
     (r"photosims\.json", 8_000_000),
     (r"scenes/%s\.json" % ID, 4_000_000),
+    (r"shapes/%s\.face" % ID, 1_200_000),     # (N2: a copied Sim's own face shape, named by what's in it)
     (r"pictures/%s\.jpg" % ID, 25_000_000),
     (r"sounds\.json", 1_000_000),
     (r"sounds/%s\.(?:wav|mp3|ogg|m4a|webm)" % ID, 8_000_000),
@@ -75,11 +76,11 @@ NAMES = (
 _NAMES = [(re.compile(p), n) for p, n in NAMES]
 # what each kind may hold (Export all: everything above)
 KIND_NAMES = {
-    "photo": ("photosims.json", "pictures/"),
-    "scene": ("photosims.json", "pictures/", "scenes/", "sounds.json", "sounds/", "videos/", "made/recipes.json"),
+    "photo": ("photosims.json", "pictures/", "shapes/"),
+    "scene": ("photosims.json", "pictures/", "shapes/", "scenes/", "sounds.json", "sounds/", "videos/", "made/recipes.json"),
     "made": ("made/recipes.json",),
     "lot": ("lotplans/",),
-    "video": ("photosims.json", "pictures/", "scenes/", "sounds.json", "sounds/", "edits/", "made/recipes.json"),
+    "video": ("photosims.json", "pictures/", "shapes/", "scenes/", "sounds.json", "sounds/", "edits/", "made/recipes.json"),
 }
 # packed or not: pictures, sounds and video are already packed, so they're stored as they are
 _STORED = re.compile(r".*\.(?:jpg|png|mp4|webm|mp3|ogg|m4a)")
@@ -125,6 +126,8 @@ def needs_version(data):
     while todo:
         x = todo.pop()
         if isinstance(x, dict):
+            if isinstance(x.get("shape"), str) and x["shape"] and isinstance(x.get("fit"), dict) or isinstance(x.get("wears"), dict) and x["wears"]:
+                return VERSION
             for key, most in (("fit", 1.5), ("face", 1)):
                 amounts = x.get(key)
                 if isinstance(amounts, dict) and any(isinstance(v, (int, float)) and abs(v) > most for v in amounts.values()):

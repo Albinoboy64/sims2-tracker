@@ -24,7 +24,7 @@ FHAIR_IN_GAME = True
 def _photo_fhair(v):
     """A photo Sim's own facial hair, checked: {"rgb": "#rrggbb", part: how thick (0 to 1), ...}, only the parts that have some."""
     if not isinstance(v, dict) or set(v) - {"rgb", *FHAIR_PARTS} or not isinstance(v.get("rgb"), str) or not re.fullmatch(r"#[0-9a-f]{6}", v["rgb"]):
-        raise Bad("that photo Sim is damaged")
+        raise Bad("that Sim is damaged")
     parts = {k: n for k in FHAIR_PARTS if k in v and (n := round(_num(v[k], 0, 1), 2)) >= 0.05}
     return {"rgb": v["rgb"], **parts} if parts else None
 
